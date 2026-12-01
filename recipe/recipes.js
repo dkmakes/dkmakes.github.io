@@ -413,7 +413,7 @@ const RECIPES = [
    "1 pinch ground cloves"
   ]},
   {name:"Cookies", items:[
-   "[[g:250]] unsalted butter, 1 German block (about [[v:1.125]] cups)",
+   "[[g:250]] unsalted butter (about [[v:1.125]] cups)",
    "[[v:1.75]] cups all-purpose flour, Type 550, spooned and levelled ([[g:223]])",
    "[[v:2.75]] teaspoons ground cinnamon, scant ([[g:7]])",
    "[[v:1.25]] teaspoons ground ginger, heaped ([[g:2.5]])",
@@ -425,7 +425,7 @@ const RECIPES = [
    "[[v:0.5]] teaspoon baking soda, scant (Natron, [[g:2.5]])",
    "[[v:0.5]] teaspoon salt, scant ([[g:2.5]])",
    "[[v:1.125]] cups light brown sugar, packed ([[g:246]])",
-   "[[n:3.5]] yolks from large eggs, room temperature (about [[g:60]]): 3 yolks plus half of a fourth",
+   "[[n:3.5]] yolks from large eggs, room temperature (about [[g:60]])",
    "[[v:1.75]] teaspoons vanilla extract ([[g:7]])",
    "[[v:1.25]] teaspoons heavy cream (Schlagsahne, [[g:7]])",
    "[[v:1.25]] teaspoons molasses (Melasse or Zuckerrübensirup, [[g:9]])"
@@ -444,7 +444,7 @@ const RECIPES = [
  ],
  notes:[
   "Scaled from the original (280 g butter, 22 cookies) by 0.89 to use one 250 g block; the spiced sugar is kept at the full amount so there is plenty for rolling.",
-  "Half a yolk: beat the fourth yolk with a fork and add about half (8–9 g). Using all 4 yolks also works; the cookies are just slightly richer.",
+  "At the original amount (1 block of butter), use 3 yolks plus half a yolk. Half a yolk: beat the fourth yolk with a fork and add about half (8–9 g). Using all 4 yolks also works; the cookies are just slightly richer.",
   "Weigh the flour for the most consistent results.",
   "Optional icing from the original FAQ: powdered sugar, a pinch of nutmeg and a little eggnog, mixed thick."
  ]
