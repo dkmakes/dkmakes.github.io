@@ -448,6 +448,44 @@ const RECIPES = [
   "Weigh the flour for the most consistent results.",
   "Optional icing from the original FAQ: powdered sugar, a pinch of nutmeg and a little eggnog, mixed thick."
  ]
+},
+{
+ id:"overnight-sourdough", art:"sourdough", title:"Overnight Sourdough Loaf", ko:"사워도우 빵", sub:"Workday schedule · fridge proof", cat:"Bread",
+ base:1, unit:{en:"loaf", ko:"개"}, makesNote:"about 950 g dough",
+ preheat:"250°C with a lidded Dutch oven inside, 45 minutes before baking", chill:"Shaped loaf in the fridge overnight, 10–20 hours",
+ scaleNote:"For 2 loaves, divide the dough after bulk and bake one at a time; baking times stay the same.",
+ source:{name:"Our own recipe"},
+ groups:[
+  {name:"Levain (starter feed)", items:[
+   "[[g:25]] active starter",
+   "[[g:50]] flour, Type 550",
+   "[[g:50]] lukewarm water (about 28–30°C)"
+  ]},
+  {name:"Dough", items:[
+   "[[g:450]] bread flour, Type 550",
+   "[[g:50]] wholemeal flour, Type 1050 or Vollkorn",
+   "[[g:350]] water ([[g:330]] to start, [[g:20]] held back)",
+   "[[g:100]] levain (from above)",
+   "[[g:10]] salt"
+  ]}
+ ],
+ steps:[
+  "Feed the levain 8–10 hours before you plan to mix (for example, before leaving for work). Mark the jar level with a rubber band and keep it in the warmest spot you have, away from cold windowsills. It is ready when roughly doubled, domed and bubbly.",
+  "Mix both flours with 330 g water until no dry bits remain. Cover and rest 30 minutes.",
+  "Add 100 g levain, the salt and the remaining 20 g water. Squeeze and fold 3–4 minutes until fully combined.",
+  "Do 4 sets of stretch and folds, 30 minutes apart. With wet hands, lift one side of the dough, stretch it up and fold it over; turn the bowl and repeat on all four sides.",
+  "Bulk rise, covered, in a warm spot (24–26°C), about 3–4 hours from mixing in. An oven switched off with only the light on works well; check it with a thermometer. It is ready when grown 50–75%, domed on top, bubbly at the sides and wobbly when the bowl is moved.",
+  "Pre-shape into a loose round and rest 15 minutes. Shape tightly and place seam side up in a floured banneton or a bowl lined with a well-floured tea towel.",
+  "Cover and refrigerate overnight, 10–20 hours. Bake in the morning or after work the next day.",
+  "Preheat the oven to 250°C with the lidded Dutch oven inside for 45 minutes. Turn the loaf out onto baking paper, score it and bake straight from the fridge: 20 minutes with the lid on, then 20–25 minutes lid off at 230°C until deep brown.",
+  "Cool on a rack for at least 1 hour before slicing."
+ ],
+ notes:[
+  "Cold kitchen: use warmer water (up to 30°C) for both the levain and the dough, and give the bulk rise a warm spot. Judge bulk by how the dough looks, not by the clock.",
+  "Levain peaked and fell before you were ready to mix: feed 1:3:3 next time (20 g starter, 60 g flour, 60 g water). Levain slow to double: use warmer water or a warmer spot.",
+  "Bulk still slow late in the evening: shape anyway and give it the full fridge time. The long cold proof makes up for some of the lost rise.",
+  "The leftover levain (about 25 g) becomes your starter: keep it in the fridge between bakes."
+ ]
 }
 ];
 
@@ -561,4 +599,12 @@ ART.crepe = `<circle cx="60" cy="60" r="56" fill="#fdf0d6"/><ellipse cx="60" cy=
 <circle cx="52" cy="70" r="0.9" fill="#fff"/><circle cx="58" cy="78" r="0.9" fill="#fff"/><circle cx="66" cy="80" r="0.9" fill="#fff"/><circle cx="48" cy="82" r="0.9" fill="#fff"/>
 <path d="M74 52 C74 42 84 38 90 42 C96 38 104 44 100 52 C98 56 76 56 74 52 Z" fill="#fffaf2"/><path d="M80 50 C84 46 90 46 94 48" stroke="#efe3cf" stroke-width="2" fill="none" stroke-linecap="round"/>
 <g transform="translate(28 40)"><circle r="12" fill="#f2c94c"/><circle r="9.5" fill="#fbe58a"/><path d="M0 -9 V9 M-9 0 H9 M-6.4 -6.4 L6.4 6.4 M-6.4 6.4 L6.4 -6.4" stroke="#f2c94c" stroke-width="1.4"/><circle r="1.6" fill="#f2c94c"/></g>`;
+ART.sourdough = `<circle cx="60" cy="60" r="56" fill="#f3e6d2"/><ellipse cx="60" cy="100" rx="44" ry="8" fill="#d9c09a"/>
+<path d="M18 92 C14 62 34 38 60 38 C86 38 106 62 102 92 C90 100 30 100 18 92 Z" fill="#a8652c"/>
+<path d="M22 88 C20 64 38 44 60 44 C82 44 100 64 98 88" fill="none" stroke="#8a4f1f" stroke-width="2"/>
+<path d="M30 74 C40 54 62 46 84 56" stroke="#f1dcb8" stroke-width="7" fill="none" stroke-linecap="round"/>
+<path d="M32 70 C42 54 62 48 82 56" stroke="#6e3a14" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M34 60 C38 58 40 62 44 60 M70 70 C74 68 76 72 80 70 M50 80 C54 78 56 82 60 80 M76 82 C80 80 82 84 86 82" stroke="#e8cfa6" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/>
+<circle cx="40" cy="80" r="1.2" fill="#f6e8cf"/><circle cx="66" cy="62" r="1.2" fill="#f6e8cf"/><circle cx="88" cy="74" r="1.1" fill="#f6e8cf"/><circle cx="56" cy="90" r="1.1" fill="#f6e8cf"/>
+<g transform="translate(92 28)"><rect x="-9" y="-6" width="18" height="22" rx="4" fill="#fff" stroke="#c9b08a" stroke-width="1.5"/><rect x="-9" y="4" width="18" height="2.5" fill="#d36b4a"/><path d="M-7 14 V0 C-4 -2 4 -2 7 0 V14 Z" fill="#efe2c8"/><circle cx="-3" cy="8" r="1" fill="#fff"/><circle cx="3" cy="11" r="1.2" fill="#fff"/><circle cx="1" cy="4" r=".8" fill="#fff"/></g>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
