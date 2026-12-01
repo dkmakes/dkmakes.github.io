@@ -395,6 +395,59 @@ const RECIPES = [
   "To rewarm a stack, cover with a plate and microwave about 30 seconds, then lift the plate off quickly so they don't go soggy.",
   "Grams other than the flour are our conversions."
  ]
+},
+{
+ id:"brown-sugar-chai-cookies", art:"chai", title:"Brown Sugar Chai Cookies", ko:"브라운슈거 차이 쿠키", sub:"Adjusted for a 250 g block of butter", cat:"Cookies",
+ base:20, unit:{en:"cookies", ko:"개"}, makesNote:"about",
+ preheat:"350°F (175°C, 155°C fan): turn on once the brown butter has firmed up (step 3)", chill:"Brown butter in the fridge until solid but still soft, roughly 1–2 hours",
+ scaleNote:"Cookie size (2-tablespoon scoop) and baking time stay the same; only the number of trays changes (8 per tray).",
+ source:{name:"In Bloom Bakery", url:"https://inbloombakery.com/chai-cookies/"},
+ groups:[
+  {name:"Spiced sugar (for rolling)", items:[
+   "[[v:6]] tablespoons granulated sugar ([[g:75]])",
+   "[[v:0.5]] teaspoon ground cinnamon ([[g:1]])",
+   "[[v:0.25]] teaspoon ground ginger ([[g:0.5]])",
+   "[[v:0.125]] teaspoon ground allspice (Piment, [[g:0.3]])",
+   "[[v:0.125]] teaspoon ground nutmeg ([[g:0.3]])",
+   "[[v:0.25]] teaspoon ground cardamom ([[g:0.5]])",
+   "1 pinch ground cloves"
+  ]},
+  {name:"Cookies", items:[
+   "[[g:250]] unsalted butter, 1 German block (about [[v:1.125]] cups)",
+   "[[v:1.75]] cups all-purpose flour, Type 550, spooned and levelled ([[g:223]])",
+   "[[v:2.75]] teaspoons ground cinnamon, scant ([[g:7]])",
+   "[[v:1.25]] teaspoons ground ginger, heaped ([[g:2.5]])",
+   "[[v:0.5]] teaspoon ground allspice, scant (Piment, [[g:1]])",
+   "[[v:0.5]] teaspoon ground nutmeg, scant ([[g:1]])",
+   "[[v:1]] teaspoon ground cardamom, scant ([[g:2]])",
+   "[[v:0.25]] teaspoon ground cloves, scant ([[g:0.5]])",
+   "[[v:0.5]] teaspoon baking powder, scant (Backpulver, [[g:2]])",
+   "[[v:0.5]] teaspoon baking soda, scant (Natron, [[g:2.5]])",
+   "[[v:0.5]] teaspoon salt, scant ([[g:2.5]])",
+   "[[v:1.125]] cups light brown sugar, packed ([[g:246]])",
+   "[[n:3.5]] yolks from large eggs, room temperature (about [[g:60]]): 3 yolks plus half of a fourth",
+   "[[v:1.75]] teaspoons vanilla extract ([[g:7]])",
+   "[[v:1.25]] teaspoons heavy cream (Schlagsahne, [[g:7]])",
+   "[[v:1.25]] teaspoons molasses (Melasse or Zuckerrübensirup, [[g:9]])"
+  ]}
+ ],
+ steps:[
+  "Spiced sugar: whisk the sugar with all its spices in a small bowl.",
+  "Brown the butter over medium heat until it foams, smells nutty and turns brown, 5–8 minutes. Pour into a small bowl and refrigerate until completely cool and solid but still soft enough to press.",
+  "Preheat the oven and line two baking trays with baking paper.",
+  "Whisk the flour, cookie spices, baking soda, baking powder and salt in a medium bowl.",
+  "Beat the cooled brown butter on high for about 1 minute until fluffy. Add the brown sugar and beat on high about 2 minutes until creamy.",
+  "Beat in the egg yolks, vanilla, cream and molasses on medium for 1 minute until pale and fluffy, scraping down the bowl.",
+  "Add the dry ingredients and mix on low just until combined.",
+  "Scoop 2-tablespoon portions, roll into balls and roll each in the spiced sugar.",
+  "Bake 8 per tray for 11–12 minutes. Rest 5 minutes on the tray, then cool completely on a rack."
+ ],
+ notes:[
+  "Scaled from the original (280 g butter, 22 cookies) by 0.89 to use one 250 g block; the spiced sugar is kept at the full amount so there is plenty for rolling.",
+  "Half a yolk: beat the fourth yolk with a fork and add about half (8–9 g). Using all 4 yolks also works; the cookies are just slightly richer.",
+  "Weigh the flour for the most consistent results.",
+  "Optional icing from the original FAQ: powdered sugar, a pinch of nutmeg and a little eggnog, mixed thick."
+ ]
 }
 ];
 
