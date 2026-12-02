@@ -486,6 +486,40 @@ const RECIPES = [
   "Bulk still slow late in the evening: shape anyway and give it the full fridge time. The long cold proof makes up for some of the lost rise.",
   "The leftover levain (about 25 g) becomes your starter: keep it in the fridge between bakes."
  ]
+},
+{
+ id:"fluffy-waffles", art:"waffle", title:"Fluffy Homemade Waffles", ko:"폭신한 와플", sub:"Whipped egg whites", cat:"Breakfast",
+ base:6, unit:{en:"servings", ko:"인분"}, makesNote:"",
+ preheat:"Waffle iron at the start (400°F / 200°C if it has a gauge)", chill:"None",
+ scaleNote:"Cook time per waffle stays the same; only the number of batches changes.",
+ source:{name:"Spend With Pennies", url:"https://www.spendwithpennies.com/fluffy-homemade-waffle-recipe/"},
+ groups:[{items:[
+  "[[v:2]] cups all-purpose flour, Type 550 ([[g:250]])",
+  "[[v:2]] tablespoons granulated sugar ([[g:25]])",
+  "[[v:1]] tablespoon baking powder (Backpulver, [[g:12]])",
+  "[[v:0.5]] teaspoon salt ([[g:3]])",
+  "[[n:2]] large eggs, separated, room temperature (about [[g:100]])",
+  "[[v:1.667]] cups milk ([[g:400]])",
+  "[[v:0.333]] cup unsalted butter, melted ([[g:75]]), or vegetable oil ([[g:67]])",
+  "[[v:1]] teaspoon vanilla extract ([[g:4]])"
+ ]}],
+ steps:[
+  "Preheat the waffle iron as the manufacturer says, or to 400°F (200°C) if it has a temperature gauge.",
+  "Whisk the flour, sugar, baking powder and salt in a large bowl.",
+  "In a small bowl, mix the egg yolks, milk, melted butter and vanilla.",
+  "In a clean bowl, beat the egg whites on medium-high until stiff peaks form.",
+  "Stir the yolk mixture into the dry ingredients until just combined; the batter should be slightly lumpy. Gently fold in the whipped whites.",
+  "Lightly oil the iron. Spoon in enough batter to nearly reach the edges, close the lid and cook 3–5 minutes, until golden brown.",
+  "Keep finished waffles warm in a 200°F (95°C) oven while you cook the rest."
+ ],
+ notes:[
+  "Salted butter: leave out the salt.",
+  "No time to whip the whites: reduce the milk to [[v:1.5]] cups ([[g:360]]) and add the whole eggs to the butter mixture.",
+  "Buttermilk waffles: use buttermilk (Buttermilch) instead of milk, reduce the baking powder to [[v:1.5]] teaspoons ([[g:6]]) and add [[v:0.5]] teaspoon baking soda (Natron, [[g:2.5]]).",
+  "Wipe the iron with a little oil rather than cooking spray.",
+  "Store leftovers in the fridge for a few days or freeze for a few months; reheat in a toaster.",
+  "Grams are our conversions; the original gives cups and spoons only."
+ ]
 }
 ];
 
@@ -607,4 +641,14 @@ ART.sourdough = `<circle cx="60" cy="60" r="56" fill="#f3e6d2"/><ellipse cx="60"
 <path d="M34 60 C38 58 40 62 44 60 M70 70 C74 68 76 72 80 70 M50 80 C54 78 56 82 60 80 M76 82 C80 80 82 84 86 82" stroke="#e8cfa6" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/>
 <circle cx="40" cy="80" r="1.2" fill="#f6e8cf"/><circle cx="66" cy="62" r="1.2" fill="#f6e8cf"/><circle cx="88" cy="74" r="1.1" fill="#f6e8cf"/><circle cx="56" cy="90" r="1.1" fill="#f6e8cf"/>
 <g transform="translate(92 28)"><rect x="-9" y="-6" width="18" height="22" rx="4" fill="#fff" stroke="#c9b08a" stroke-width="1.5"/><rect x="-9" y="4" width="18" height="2.5" fill="#d36b4a"/><path d="M-7 14 V0 C-4 -2 4 -2 7 0 V14 Z" fill="#efe2c8"/><circle cx="-3" cy="8" r="1" fill="#fff"/><circle cx="3" cy="11" r="1.2" fill="#fff"/><circle cx="1" cy="4" r=".8" fill="#fff"/></g>`;
+ART.waffle = `<circle cx="60" cy="60" r="56" fill="#fdf0d6"/><ellipse cx="60" cy="104" rx="44" ry="7" fill="#efdcb2"/><ellipse cx="60" cy="100" rx="40" ry="6" fill="#fff"/>
+<g transform="rotate(-8 60 76)"><rect x="24" y="56" width="72" height="40" rx="8" fill="#c98a3a"/><rect x="24" y="52" width="72" height="40" rx="8" fill="#e8b25e"/>
+<g fill="#c98a3a"><rect x="30" y="58" width="11" height="9" rx="2"/><rect x="44" y="58" width="11" height="9" rx="2"/><rect x="58" y="58" width="11" height="9" rx="2"/><rect x="72" y="58" width="11" height="9" rx="2"/>
+<rect x="30" y="70" width="11" height="9" rx="2"/><rect x="44" y="70" width="11" height="9" rx="2"/><rect x="58" y="70" width="11" height="9" rx="2"/><rect x="72" y="70" width="11" height="9" rx="2"/>
+<rect x="30" y="82" width="11" height="6" rx="2"/><rect x="44" y="82" width="11" height="6" rx="2"/><rect x="58" y="82" width="11" height="6" rx="2"/><rect x="72" y="82" width="11" height="6" rx="2"/></g>
+<rect x="86" y="58" width="5" height="30" rx="2" fill="#d99c48"/>
+<path d="M50 56 C52 64 48 70 52 76 C54 80 50 84 52 88" stroke="#a5531c" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>
+<rect x="54" y="50" width="16" height="10" rx="2" fill="#fff6d6"/><rect x="54" y="50" width="16" height="4" rx="2" fill="#fffbea"/></g>
+<circle cx="30" cy="38" r="5" fill="#c4372c"/><circle cx="28" cy="36" r="1.2" fill="#f2b3ab"/><path d="M30 33 L31 29" stroke="#4f9e45" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="42" cy="34" r="4" fill="#3d4aa0"/><circle cx="41" cy="33" r="1" fill="#a8b2e8"/><circle cx="90" cy="36" r="4.5" fill="#3d4aa0"/><circle cx="89" cy="35" r="1" fill="#a8b2e8"/>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
