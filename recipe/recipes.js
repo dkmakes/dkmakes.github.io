@@ -520,6 +520,53 @@ const RECIPES = [
   "Store leftovers in the fridge for a few days or freeze for a few months; reheat in a toaster.",
   "Grams are our conversions; the original gives cups and spoons only."
  ]
+},
+{
+ id:"chewy-chai-gingerbread", art:"gingerchai", title:"Chewy Chai Gingerbread", ko:"쫀득한 차이 진저브레드", sub:"Chai tea glaze", cat:"Cookies",
+ base:36, unit:{en:"cookies", ko:"개"}, makesNote:"about",
+ preheat:"350°F (175°C, 155°C fan): turn on after the dough has rested (step 4), not at the start", chill:"Dough rests 30 min at room temperature (or wrapped in the fridge up to 2 days)",
+ scaleNote:"Cookie size (2.5 cm balls) and baking time stay the same; only the number of trays changes. Bake one tray at a time.",
+ source:{name:"Shared recipe"},
+ groups:[
+  {name:"Cookies", items:[
+   "[[v:2]] cups all-purpose flour, Type 550 ([[g:260]])",
+   "[[v:1]] teaspoon baking soda (Natron, [[g:5]])",
+   "[[v:0.5]] teaspoon fine salt ([[g:3]])",
+   "[[v:0.5]] cup granulated sugar ([[g:100]])",
+   "[[v:3.75]] teaspoons ground chai spice blend ([[g:8]]), shop-bought or mixed below",
+   "[[v:0.5]] cup grapeseed, canola (Rapsöl) or other neutral oil ([[g:96]])",
+   "[[n:1]] large egg (about [[g:50]])",
+   "[[v:0.333]] cup molasses, not blackstrap (Melasse or Zuckerrübensirup, [[g:117]])"
+  ]},
+  {name:"Homemade chai spice blend", items:[
+   "[[v:2]] teaspoons ground ginger ([[g:4]])",
+   "[[v:1]] teaspoon ground cardamom ([[g:2]])",
+   "[[v:0.5]] teaspoon ground cinnamon ([[g:1]])",
+   "[[v:0.125]] teaspoon ground cloves ([[g:0.3]])",
+   "[[v:0.125]] teaspoon freshly ground black pepper ([[g:0.3]])"
+  ]},
+  {name:"Glaze", items:[
+   "[[v:1.5]] cups powdered sugar (Puderzucker, [[g:180]])",
+   "1 pinch fine salt",
+   "[[v:2]] tablespoons brewed chai tea, room temperature ([[g:30]]), plus more as needed"
+  ]}
+ ],
+ steps:[
+  "Whisk the flour, baking soda and salt in a small bowl.",
+  "In a medium bowl, whisk the sugar and chai spice to break up any clumps. Whisk in the oil until smooth, then the egg until just combined, then the molasses until smooth.",
+  "Add the dry ingredients and stir gently with a spatula until no flour remains.",
+  "Let the dough rest at room temperature for at least 30 minutes so the flour hydrates and the dough is less sticky. (Or wrap and refrigerate up to 2 days.)",
+  "Preheat the oven with a rack in the centre. Line 2 baking trays with baking paper.",
+  "Roll the dough into 2.5 cm (1-inch) balls and space them 5 cm apart on the trays.",
+  "Bake one tray at a time until the tops are dry, puffed and cracked, about 10 minutes. Cool completely on the trays.",
+  "Glaze: mix the powdered sugar and salt, add the tea and stir until smooth. It should be runny but not thin; add more tea 1 teaspoon at a time if needed.",
+  "Drizzle over the cooled cookies and let set."
+ ],
+ notes:[
+  "The spice blend makes exactly 3¾ teaspoons, the amount the cookies need.",
+  "Plain cookies keep up to 3 days airtight; glazed cookies are best the day they are glazed.",
+  "Grams for baking soda, salt, spice, egg and tea are our conversions; the rest are from the recipe."
+ ]
 }
 ];
 
@@ -651,4 +698,14 @@ ART.waffle = `<circle cx="60" cy="60" r="56" fill="#fdf0d6"/><ellipse cx="60" cy
 <rect x="54" y="50" width="16" height="10" rx="2" fill="#fff6d6"/><rect x="54" y="50" width="16" height="4" rx="2" fill="#fffbea"/></g>
 <circle cx="30" cy="38" r="5" fill="#c4372c"/><circle cx="28" cy="36" r="1.2" fill="#f2b3ab"/><path d="M30 33 L31 29" stroke="#4f9e45" stroke-width="1.6" stroke-linecap="round"/>
 <circle cx="42" cy="34" r="4" fill="#3d4aa0"/><circle cx="41" cy="33" r="1" fill="#a8b2e8"/><circle cx="90" cy="36" r="4.5" fill="#3d4aa0"/><circle cx="89" cy="35" r="1" fill="#a8b2e8"/>`;
+ART.gingerchai = `<circle cx="60" cy="60" r="56" fill="#f3e4d4"/><ellipse cx="60" cy="106" rx="42" ry="7" fill="#e2cbb0"/><ellipse cx="60" cy="102" rx="38" ry="6" fill="#fff"/>
+<g transform="translate(30 32) rotate(20)"><ellipse rx="10" ry="6" fill="#d9b98a"/><path d="M-8 0 H8" stroke="#b8935e" stroke-width="1.4"/><path d="M-4 -4 L-2 4 M2 -4 L4 4" stroke="#b8935e" stroke-width="1"/></g>
+<g transform="translate(92 34)"><circle r="7" fill="#8a5a3b"/><circle r="4.5" fill="#a86d45"/><circle r="1.6" fill="#5e3a22"/></g>
+<ellipse cx="76" cy="82" rx="24" ry="12" fill="#5b3018"/><ellipse cx="76" cy="78" rx="24" ry="11" fill="#7a4220"/>
+<path d="M60 76 L70 82 L66 74 L78 80 L76 72 M82 74 L86 84 L90 76" stroke="#9c5c30" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<ellipse cx="48" cy="92" rx="28" ry="11" fill="#55301a"/><ellipse cx="48" cy="86" rx="28" ry="13" fill="#824823"/>
+<path d="M28 84 L36 90 L34 80 L44 88 L46 78 M54 80 L58 92 L62 82 M38 92 L48 94" stroke="#a0602f" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M24 86 C30 78 34 94 40 82 C44 74 48 94 54 80 C58 72 62 92 68 84" stroke="#fff8ee" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M56 78 C62 70 66 86 72 74 C76 68 80 84 86 72 C88 68 92 76 96 74" stroke="#fff8ee" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="30" cy="80" r="0.9" fill="#f5e6d0"/><circle cx="62" cy="90" r="0.9" fill="#f5e6d0"/><circle cx="90" cy="82" r="0.9" fill="#f5e6d0"/>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
