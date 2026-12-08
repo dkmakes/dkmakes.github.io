@@ -13,7 +13,15 @@ let pos = 0, single = null; // single: {id, kind}
 const main = document.getElementById("main"), one = document.getElementById("one"), app = document.getElementById("app");
 const $ = s => document.querySelector(s);
 
-const todayDay = () => { for (const d of D.days) if ((listens[d.day] || 0) < NEED) return d.day; return D.days[D.days.length - 1].day; };
+// Today's Tag stays fixed for the whole calendar day; it moves on the next day only if it reached NEED listens.
+const dateKey = () => { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0"); };
+const firstOpen = () => { for (const d of D.days) if ((listens[d.day] || 0) < NEED) return d.day; return D.days[D.days.length - 1].day; };
+const todayDay = () => {
+  const cur = store.get("cur", null), today = dateKey();
+  if (cur && cur.date === today && dayObj(cur.day)) return cur.day;
+  const day = cur && dayObj(cur.day) && (listens[cur.day] || 0) < NEED ? cur.day : firstOpen();
+  store.set("cur", { day, date: today }); return day;
+};
 const dayObj = d => D.days.find(x => x.day === d);
 const trackFile = (d, learn) => `audio/tracks/Tag${String(d).padStart(2, "0")}-${learn ? "1_Lernen" : "2_Nur_Deutsch"}.mp3`;
 const clip = (id, k) => `audio/clips/${id}_${k}.mp3`;
@@ -27,7 +35,7 @@ function addListens(d, k) {
   const before = listens[d] || 0; listens[d] = before + k; store.set("listens", listens);
   const n = new Date(), day = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
   const log = store.get("daylog", {}); log[day] = (log[day] || 0) + k; if (before < NEED && listens[d] >= NEED) log[day + "_done"] = 1; store.set("daylog", log);
-  if (before < NEED && listens[d] >= NEED) toast(`Tag ${d} 완료! 다음 날로 넘어가요.`); else toast(`전체 듣기 ${Math.min(NEED, listens[d])} / ${NEED}회`);
+  if (before < NEED && listens[d] >= NEED) toast(`Tag ${d} 오늘 완료! 더 들어도 좋아요. 내일 다음 Tag로 넘어가요.`); else toast(`전체 듣기 ${Math.min(NEED, listens[d])} / ${NEED}회`);
 }
 // rounds already counted for the current play of the file live in resume.rc
 function countRounds(t, d, ended) {
