@@ -87,7 +87,7 @@ function renderHub() {
   </section>
   <section class="card ${d.d ? "done" : ""}">
     <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">독일어</span><span class="cmeta">${g ? `Tag ${g.day} · ${g.count}문장` : ""}</span>${chk("d", "#F59E0B", "독일어")}</div>
-    ${g ? `<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:#6B675F"><span>${esc(g.title)}</span><span>전체 듣기 ${g.n} / 3회</span></div><div class="pbar"><div style="width:${(g.n / 3) * 100}%"></div></div></div>` : ""}
+    ${g && d.d ? `<div style="font-size:14px;font-weight:600;color:#0F766E">오늘 완료 ✓ · 다음은 Tag ${g.day} ${esc(g.title)}</div>` : g ? `<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:#6B675F"><span>${esc(g.title)}</span><span>전체 듣기 ${g.n} / 3회</span></div><div class="pbar"><div style="width:${(g.n / 3) * 100}%"></div></div></div>` : ""}
     <a class="go" href="deutsch/" style="background:#F59E0B;color:#1C1B19">${PLAY}${g && g.n ? "이어서 듣기" : "듣기"}</a>
   </section>
   <section class="card black ${d.w ? "done" : ""}">

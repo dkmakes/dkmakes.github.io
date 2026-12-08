@@ -17,6 +17,25 @@ const todayDay = () => { for (const d of D.days) if ((listens[d.day] || 0) < NEE
 const dayObj = d => D.days.find(x => x.day === d);
 const trackFile = (d, learn) => `audio/tracks/Tag${String(d).padStart(2, "0")}-${learn ? "1_Lernen" : "2_Nur_Deutsch"}.mp3`;
 const clip = (id, k) => `audio/clips/${id}_${k}.mp3`;
+/* German-only file = 10 sentences x 3 rounds: each finished round counts as one full listen. */
+const unitLen = d => en ? (main.duration || 0) : dayObj(d).round_de;
+const units = d => en ? 1 : Math.max(1, Math.round((main.duration || dayObj(d).round_de * 3) / dayObj(d).round_de));
+const roundAt = (t, d) => en ? 0 : Math.min(units(d) - 1, Math.floor(t / dayObj(d).round_de));
+const roundPct = (t, d) => { const L = unitLen(d); if (!L) return 0; return en ? t / L * 100 : Math.min(100, (t - roundAt(t, d) * L) / L * 100); };
+function addListens(d, k) {
+  if (k <= 0) return;
+  const before = listens[d] || 0; listens[d] = before + k; store.set("listens", listens);
+  const n = new Date(), day = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
+  const log = store.get("daylog", {}); log[day] = (log[day] || 0) + k; if (before < NEED && listens[d] >= NEED) log[day + "_done"] = 1; store.set("daylog", log);
+  if (before < NEED && listens[d] >= NEED) toast(`Tag ${d} 완료! 다음 날로 넘어가요.`); else toast(`전체 듣기 ${Math.min(NEED, listens[d])} / ${NEED}회`);
+}
+// rounds already counted for the current play of the file live in resume.rc
+function countRounds(t, d, ended) {
+  if (!resume || resume.day !== d) return;
+  const done = ended ? units(d) : (en ? 0 : Math.min(units(d), Math.floor((t + 0.3) / dayObj(d).round_de)));
+  const rc = resume.rc || 0;
+  if (done > rc) { resume.rc = done; store.set("resume", resume); addListens(d, done - rc); render(); }
+}
 const chunkFile = (c, slow) => `audio/clips/${c}${slow ? "_slow" : ""}.mp3`;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2600); }
 function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -33,6 +52,7 @@ function loadDay(d, fromStart) {
   if (!main.src.endsWith(src)) main.src = src;
   let t = 0;
   if (!fromStart && resume && resume.day === d && resume.en === en) t = resume.t || 0;
+  else resume = { day: d, en, t: 0, i: 0, rc: 0 };
   const go = () => { try { main.currentTime = t; } catch (e) {} };
   if (main.readyState >= 1) go(); else main.addEventListener("loadedmetadata", go, { once: true });
 }
@@ -46,19 +66,23 @@ main.addEventListener("timeupdate", () => {
   if (!playlist || playlist.kind !== "day") return;
   const d = playlist.day, i = idxAt(main.currentTime, d);
   if (i !== pos) { pos = i; markNow(); }
-  resume = { day: d, en, t: main.currentTime, i }; if (!main.paused) store.set("resume", resume);
-  const p = document.querySelector(`[data-prog="${d}"]`); if (p && main.duration) p.style.width = (main.currentTime / main.duration * 100) + "%";
+  const rc = resume && resume.day === d && resume.en === en ? resume.rc || 0 : 0;
+  resume = { day: d, en, t: main.currentTime, i, rc }; if (!main.paused) store.set("resume", resume);
+  countRounds(main.currentTime, d, false);
+  const p = document.querySelector(`[data-prog="${d}"]`); if (p && main.duration) p.style.width = roundPct(main.currentTime, d) + "%";
+  const rl = document.querySelector(`[data-round="${d}"]`); if (rl && !en) rl.textContent = `${roundAt(main.currentTime, d) + 1} / ${units(d)}바퀴`;
 });
 main.addEventListener("play", render); main.addEventListener("pause", () => { store.set("resume", resume); render(); });
 main.addEventListener("ended", () => {
   if (playlist && playlist.kind === "day") {
-    const d = playlist.day; listens[d] = (listens[d] || 0) + 1; store.set("listens", listens);
-    { const k = new Date(); const day = k.getFullYear() + "-" + String(k.getMonth() + 1).padStart(2, "0") + "-" + String(k.getDate()).padStart(2, "0"); const log = store.get("daylog", {}); log[day] = (log[day] || 0) + 1; if (listens[d] === NEED) log[day + "_done"] = 1; store.set("daylog", log); }
-    resume = { day: d, en, t: 0, i: 0 }; store.set("resume", resume);
-    if (listens[d] === NEED) toast(`Tag ${d} 완료! 다음 날로 넘어가요.`); else toast(`전체 듣기 ${listens[d]} / ${NEED}회`);
+    const d = playlist.day; countRounds(main.duration || 0, d, true);
+    resume = { day: d, en, t: 0, i: 0, rc: 0 }; store.set("resume", resume);
     render();
   }
 });
+const saveNow = () => { if (resume) store.set("resume", resume); };
+window.addEventListener("pagehide", saveNow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); else if (playlist && playlist.kind === "day" && main.src) countRounds(main.currentTime, playlist.day, main.ended); });
 function setMedia(d) {
   if (!("mediaSession" in navigator)) return;
   const o = dayObj(d);
@@ -113,7 +137,7 @@ function dayView(d, isToday) {
   <div class="row" style="margin-top:10px"><div class="bar"><div style="width:${Math.min(n, NEED) / NEED * 100}%"></div></div><span style="font-size:13px;font-weight:600;color:var(--tealD)">전체 듣기 ${Math.min(n, NEED)} / ${NEED}회</span></div>
   <section class="player" aria-labelledby="ph"><div><h2 id="ph">① 10문장 전체 듣기</h2><div class="muted" style="color:#C9C5BB">한 번 누르면 끝까지 자동으로 이어져요. 화면을 꺼도 계속 나와요.</div></div>
    <div class="row"><button class="big" data-main="${d}">${playing ? "❚❚" : "▶"} ${label}</button><button class="dark" data-restart="${d}">처음부터</button></div>
-   <div class="row"><div class="pbar"><div data-prog="${d}" style="width:${r && main.duration && playlist && playlist.day === d ? r.t / main.duration * 100 : 0}%"></div></div></div>
+   <div class="row"><div class="pbar"><div data-prog="${d}" style="width:${r ? (en ? (main.duration && playlist && playlist.day === d ? r.t / main.duration * 100 : 0) : (r.t % o.round_de) / o.round_de * 100) : 0}%"></div></div>${en ? "" : `<span data-round="${d}" style="font-size:12px;color:#C9C5BB;font-variant-numeric:tabular-nums;min-width:56px;text-align:right">${r ? Math.min(3, Math.floor(r.t / o.round_de) + 1) : 1} / 3바퀴</span>`}</div>
    <button class="switch" role="switch" aria-checked="${en}" data-en="1"><span>영어 뜻도 함께 듣기</span><span class="knob"><i></i></span></button>
   </section>
   <div class="sec"><h2>② 한 문장씩 듣고 연습하기</h2><div class="muted">카드의 버튼은 그 문장만 재생해요. 전체 듣기는 잠시 멈춰요. 잘 안 외워지는 문장만 ☆를 눌러 두세요.</div></div>
