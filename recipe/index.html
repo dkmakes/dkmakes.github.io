@@ -70,6 +70,10 @@ mark{background:var(--yolk-soft);color:inherit;border-radius:3px;padding:0 2px}
 #detail{display:none}
 body.reading #list,body.reading header.top{display:none}
 body.reading #detail{display:block}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wake{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:.85rem;cursor:pointer;color:var(--muted)}
+.wake[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
+.wake[hidden]{display:none}
 .back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--accent);font-weight:700;padding:16px 0 8px;cursor:pointer}
 .d-head h2{font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,5vw,2.3rem);line-height:1.15;margin:4px 0 2px;text-wrap:balance}
 .d-head .ko{color:var(--muted)}
@@ -141,7 +145,7 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;padding:8px 0 32px}
 
 <footer class="wrap">Measures: original cups and spoons, with grams in brackets. US all-purpose flour = Type 550. When you change the amount, weigh in grams for accuracy.</footer>
 
-<script src="recipes.js?v=9"></script>
+<script src="recipes.js?v=10"></script>
 <script>
 function artFor(r){ const key = ART[r.art] ? r.art : CAT_ART[r.cat]; return `<svg viewBox="0 0 120 120" aria-hidden="true">${ART[key]}</svg>`; }
 
@@ -272,7 +276,7 @@ function renderDetail(r){
   const warn = f !== 1 && r.scaleNote ? `<div class="warn">${esc(r.scaleNote)}</div>` : "";
 
   $("#detail").innerHTML = `
-    <button type="button" class="back" id="back">← All recipes</button>
+    <div class="topbar"><button type="button" class="back" id="back">← All recipes</button><button type="button" class="wake" id="wake" aria-pressed="false" hidden>☀︎ <span id="wakeTxt">Screen stays on · 화면 켜짐</span></button></div>
     <div class="d-head"><span class="d-art">${artFor(r)}</span><div>
       <span class="cat" style="color:${CATS[r.cat].c}">${r.cat} · ${CATS[r.cat].ko}</span>
       <h2>${esc(r.title)}</h2>
@@ -312,6 +316,7 @@ function renderDetail(r){
     const checked = [...document.querySelectorAll(".ing input")].map(c => c.checked);
     renderDetail(r);
     document.querySelectorAll(".ing input").forEach((c, i) => c.checked = !!checked[i]);
+    updateWakeBtn();
   };
   $("#back").addEventListener("click", () => { location.hash = ""; });
   $("#minus").addEventListener("click", () => set(n - 1));
@@ -321,11 +326,35 @@ function renderDetail(r){
   $("#presets").addEventListener("click", e => { const b = e.target.closest("button"); if(b) set(b.dataset.n); });
 }
 
+/* ---------- Keep the screen on while a recipe is open ---------- */
+let wakeLock = null, wakeWanted = true;
+const wakeSupported = "wakeLock" in navigator;
+async function lockScreen(){
+  if(!wakeSupported || !wakeWanted || wakeLock || !document.body.classList.contains("reading") || document.visibilityState !== "visible") return;
+  try{
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; updateWakeBtn(); });
+  }catch(e){ wakeLock = null; }
+  updateWakeBtn();
+}
+function unlockScreen(){ if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; } updateWakeBtn(); }
+function updateWakeBtn(){
+  const b = document.getElementById("wake"); if(!b) return;
+  b.hidden = !wakeSupported;
+  const on = !!wakeLock;
+  b.setAttribute("aria-pressed", on);
+  document.getElementById("wakeTxt").textContent = on ? "Screen stays on · 화면 켜짐" : "Screen may sleep · 화면 꺼질 수 있음";
+}
+document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") lockScreen(); });
+document.addEventListener("click", e => {
+  if(e.target.closest("#wake")){ wakeWanted = !wakeLock; wakeWanted ? lockScreen() : unlockScreen(); }
+});
+
 function route(){
   const id = location.hash.replace(/^#/, "");
   const r = RECIPES.find(x => x.id === id);
-  if(r){ renderDetail(r); document.body.classList.add("reading"); window.scrollTo(0,0); }
-  else { document.body.classList.remove("reading", "scaled"); document.title = "Our Recipe Box"; }
+  if(r){ renderDetail(r); document.body.classList.add("reading"); window.scrollTo(0,0); updateWakeBtn(); lockScreen(); }
+  else { document.body.classList.remove("reading", "scaled"); document.title = "Our Recipe Box"; unlockScreen(); }
 }
 
 $("#chips").addEventListener("click", e => {
