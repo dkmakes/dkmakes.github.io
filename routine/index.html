@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="오늘">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F6F4EF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.svg">
+<title>오늘의 루틴</title>
+<style>
+:root{--bg:#F6F4EF;--ink:#1C1B19;--sub:#6B675F;--mute:#8A867D;--line:#E4E0D6;--teal:#0F766E;--amber:#F59E0B;--dark:#121211;--card:#1E1D1B;--rule:#2E2D29}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body.dark{background:var(--dark)}
+button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+a{color:inherit}
+.num{font-variant-numeric:tabular-nums}
+.serif{font-family:"New York",Georgia,"Times New Roman",serif}
+.wrap{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 22px);gap:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.back{height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font-size:14px;font-weight:600}
+.eyebrow{font-size:13px;font-weight:600;color:var(--sub);letter-spacing:.03em}
+h1{margin:0;font-size:32px;line-height:1.15}
+/* hub */
+.card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;transition:opacity .2s}
+.card.done{opacity:.55}
+.card.black{background:#1C1B19;color:#F6F4EF;border-color:#1C1B19}
+.chead{display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%}
+.ctitle{flex:1;font-size:15px;font-weight:700}
+.cmeta{font-size:12px;color:var(--mute)}
+.black .cmeta{color:#A8A49B}
+.check{width:32px;height:32px;border-radius:50%;border:2px solid;background:transparent;display:flex;align-items:center;justify-content:center;padding:0;color:#fff}
+.go{height:46px;border:0;border-radius:12px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;text-decoration:none}
+.ghost{height:46px;border:1px solid #D6D1C6;border-radius:12px;background:transparent;font-size:14px;font-weight:600;color:var(--ink)}
+.pbar{height:6px;border-radius:3px;background:#F1ECE2;overflow:hidden}.pbar>div{height:100%;background:var(--amber)}
+.streak{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:var(--sub);padding-top:8px}
+.sq{width:10px;height:10px;border-radius:3px;display:inline-block;margin:0 2px}
+.small{font-size:12px;color:var(--mute);text-align:center}
+.linkbtn{background:none;border:0;color:var(--sub);font-size:13px;text-decoration:underline;padding:6px}
+/* bible */
+.ref{margin:0;font-size:30px;font-weight:600}
+.verses{font-size:21px;line-height:1.6;display:flex;flex-direction:column;gap:14px}
+.verses p{margin:0}
+.verses sup{font-family:-apple-system,system-ui,sans-serif;font-size:11px;color:var(--teal);font-weight:700;margin-right:6px}
+.player{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+.pp{width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center}
+.pp:disabled{background:#C9C4B8}
+.kakao{flex:1.4;height:56px;border:0;border-radius:16px;background:#FEE500;color:#191600;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.save{flex:1;height:56px;border:1px solid #D6D1C6;border-radius:16px;background:transparent;color:var(--ink);font-size:15px;font-weight:600}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;z-index:20}
+.overlay img{max-width:100%;max-height:72vh;border-radius:8px}
+.overlay .msg{color:#fff;font-size:15px;text-align:center}
+.overlay button{height:48px;padding:0 24px;border:0;border-radius:14px;background:#fff;font-size:15px;font-weight:700}
+/* workout */
+.w{color:#F6F4EF}
+.w .eyebrow{color:#A8A49B}
+.box{background:var(--card);border-radius:16px;padding:12px 14px}
+.w .label{font-size:12px;color:#A8A49B}
+.plan-row{display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.plan-row:last-child{border-bottom:0}
+.plan-row span{width:44px;text-align:right;font-size:15px}
+.big-btn{border:0;border-radius:24px;background:var(--amber);color:#121211;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.big-btn:disabled{background:var(--rule);color:#8A867D}
+.stopb{height:44px;padding:0 14px 0 10px;border:1px solid #3A3934;border-radius:12px;background:transparent;color:#F6F4EF;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.segs{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px}
+.segs span{height:8px;border-radius:2px;background:var(--rule)}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:0}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:10}
+.sheet>div{width:100%;max-width:480px;margin:0 auto;background:var(--card);border-radius:24px 24px 0 0;padding:24px 20px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:12px;color:#F6F4EF}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{padding:7px 6px;border-bottom:1px solid var(--rule);text-align:right}
+.t th[scope=row]{text-align:left;font-weight:600}
+.t thead th{color:#A8A49B;font-weight:600;font-size:11px}
+.t tfoot td,.t tfoot th{border-bottom:0;color:var(--amber);font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:#1C1B19;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="passages.js"></script>
+<script src="deutsch/data.js"></script>
+<script src="deutsch/files.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
