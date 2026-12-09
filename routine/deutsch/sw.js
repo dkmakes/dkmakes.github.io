@@ -1,6 +1,6 @@
-// v4: day file loops, Tag moves by date
+// v5: hard-sentence loop, square icon
 const CACHE = "de1-v2";
-const CORE = ["./", "index.html", "app.js", "data.js", "files.js", "manifest.webmanifest", "icon.svg"];
+const CORE = ["./", "index.html", "app.js", "data.js", "files.js", "manifest.webmanifest", "icon.svg", "icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 

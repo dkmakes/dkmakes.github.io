@@ -100,7 +100,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveN
 function setMedia(d) {
   if (!("mediaSession" in navigator)) return;
   const o = dayObj(d);
-  navigator.mediaSession.metadata = new MediaMetadata({ title: `Tag ${d} · ${o.title}`, artist: en ? "학습 (+영어)" : "독일어만", album: "Deutsch A1" });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: `Tag ${d} · ${o.title}`, artist: en ? "학습 (+영어)" : "독일어만", album: "Deutsch A1", artwork: [{ src: "icon.png", sizes: "512x512", type: "image/png" }] });
   const seekTo = i => { const arr = en ? o.t_learn : o.t_de; const k = Math.max(0, Math.min(arr.length - 1, i)); main.currentTime = arr[k]; };
   navigator.mediaSession.setActionHandler("play", () => main.play());
   navigator.mediaSession.setActionHandler("pause", () => main.pause());
@@ -114,10 +114,51 @@ function playSeq(files, id, kind) {
   main.pause(); main.loop = false; single = { id, kind }; seq = files; seqI = 0; one.src = seq[0]; one.play().catch(() => {}); markNow();
 }
 one.addEventListener("ended", () => {
+  if (single && single.kind === "hard") {
+    if (single.paused) return;
+    const gap = hardSteps[hardK][1] * 1000; hardK++;
+    hardT = setTimeout(() => { if (!single || single.kind !== "hard" || single.paused) return; if (hardK < hardSteps.length) hardPlay(); else hardGo(hardI + 1); }, gap);
+    return;
+  }
   seqI++; if (seqI < seq.length) { setTimeout(() => { one.src = seq[seqI]; one.play().catch(() => {}); }, 450); }
   else { single = null; markNow(); }
 });
-function stopOne() { one.pause(); single = null; }
+function stopOne() { one.pause(); clearTimeout(hardT); single = null; }
+/* ---------- 어려운 문장: same pattern as the day files, looping until paused, no counting ---------- */
+let hardT = null, hardIds = [], hardI = 0, hardSteps = [], hardK = 0;
+function hardPattern(id) {
+  const s = S[id];
+  if (!en) return [[clip(id, "de"), 2.0], [clip(id, "de"), 2.0], [clip(id, "de"), 3.5]];
+  if (s.hard) {
+    const L = [[clip(id, "vslow"), 0.7], [clip(id, "en"), 1.5]];
+    s.chunk_files.forEach(c => L.push([chunkFile(c, true), 1.5], [chunkFile(c, false), 1.5]));
+    return L.concat([[clip(id, "de"), 2.5], [clip(id, "de"), 2.0]]);
+  }
+  return [[clip(id, "slow"), 0.7], [clip(id, "en"), 0.8], [clip(id, "de"), 2.5], [clip(id, "de"), 1.5]];
+}
+function hardMeta() {
+  if (!("mediaSession" in navigator) || !hardIds.length) return;
+  const s = S[hardIds[hardI]];
+  navigator.mediaSession.metadata = new MediaMetadata({ title: `어려운 문장 · ${hardI + 1} / ${hardIds.length}`, artist: s.de, album: "Deutsch A1", artwork: [{ src: "icon.png", sizes: "512x512", type: "image/png" }] });
+  navigator.mediaSession.setActionHandler("play", hardResume);
+  navigator.mediaSession.setActionHandler("pause", hardPause);
+  navigator.mediaSession.setActionHandler("previoustrack", () => hardGo(hardI - 1));
+  navigator.mediaSession.setActionHandler("nexttrack", () => hardGo(hardI + 1));
+}
+function hardGo(i) {
+  if (!hardIds.length) return;
+  hardI = (i + hardIds.length) % hardIds.length; hardSteps = hardPattern(hardIds[hardI]); hardK = 0;
+  single = { id: hardIds[hardI], kind: "hard", list: true }; hardMeta(); hardPlay(); markNow();
+}
+function hardPlay() { clearTimeout(hardT); one.src = hardSteps[hardK][0]; one.play().catch(() => {}); }
+function hardPause() { clearTimeout(hardT); one.pause(); if (single) single.paused = true; render(); }
+function hardResume() {
+  if (!single || single.kind !== "hard") return;
+  single.paused = false;
+  if (hardK >= hardSteps.length) hardGo(hardI + 1); else if (one.ended || !one.currentTime) hardPlay(); else one.play().catch(() => {});
+  render();
+}
+function startHard(ids, from) { main.pause(); main.loop = false; hardIds = ids.slice(); hardGo(from || 0); }
 function playOne(id, kind) {
   const s = S[id];
   if (kind === "n") playSeq([clip(id, "de")], id, kind);
@@ -181,6 +222,15 @@ function listView(title, ids, back) {
   <div class="stack">${ids.map((id, i) => card(id, i, null)).join("")}</div>`;
 }
 let listIds = [], listTitle = "", listBack = null;
+function hardView(ids) {
+  const on = single && single.kind === "hard" && !single.paused, paused = single && single.kind === "hard" && single.paused;
+  return `<div class="muted" style="margin-bottom:-6px">☆ 어려워요를 누른 문장이 모여요. 다시 누르면 빠져요</div><h1 style="margin-top:8px">어려운 문장</h1>
+  ${ids.length ? `<section class="player" style="margin-top:14px"><div><h2>멈출 때까지 반복</h2><div class="muted" style="color:#C9C5BB">오늘 듣기와 같은 순서로 계속 이어져요. 마지막 문장 다음엔 처음으로 돌아가요.</div></div>
+   <div class="row"><button class="big" data-list="1">${on ? `❚❚ 일시정지 · ${hardI + 1} / ${hardIds.length}` : paused ? `▶ ${hardI + 1}번째부터 이어 듣기` : `▶ ${ids.length}문장 반복 듣기`}</button></div>
+   <button class="switch" role="switch" aria-checked="${en}" data-en="1"><span>영어 뜻도 함께 듣기</span><span class="knob"><i></i></span></button></section>`
+  : `<div class="muted" style="margin-top:12px">아직 ☆ 표시한 문장이 없어요. 문장 카드의 ☆ 어려워요를 누르면 여기에 모여요.</div>`}
+  <div class="stack">${ids.map((id, i) => card(id, i, null)).join("")}</div>`;
+}
 function render() {
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "today") app.innerHTML = dayView(todayDay(), true);
@@ -188,7 +238,7 @@ function render() {
   else if (tab === "dates") app.innerHTML = datesView();
   else if (tab === "topics") app.innerHTML = topicsView();
   else if (tab === "list") app.innerHTML = listView(listTitle, listIds, listBack);
-  else if (tab === "hard") { listIds = D.sentences.filter(s => stars[s.id]).map(s => s.id); app.innerHTML = `<div class="muted" style="margin-bottom:-6px">☆ 어려워요를 누른 문장이 모여요. 다시 누르면 빠져요</div>` + listView("어려운 문장", listIds, null); }
+  else if (tab === "hard") { listIds = D.sentences.filter(s => stars[s.id]).map(s => s.id); app.innerHTML = hardView(listIds); }
 }
 function markNow() { render(); const el = document.querySelector(".card.now"); if (el && tab !== "list" && !document.hidden) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 
@@ -196,12 +246,17 @@ app.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.main) toggleMain(+b.dataset.main);
   else if (b.dataset.restart) { resume = null; store.set("resume", null); playDay(+b.dataset.restart, true); }
+  else if (b.dataset.en && tab === "hard") { en = !en; store.set("en", en); main.removeAttribute("src"); if (single && single.kind === "hard") hardGo(hardI); render(); }
   else if (b.dataset.en) { const wasPlaying = !main.paused, d = playlist && playlist.day; en = !en; store.set("en", en); if (wasPlaying && d) { main.pause(); main.removeAttribute("src"); playDay(d, true); } else { main.removeAttribute("src"); render(); } }
   else if (b.dataset.one) playOne(b.dataset.one, b.dataset.k);
   else if (b.dataset.star) { const id = b.dataset.star; if (stars[id]) delete stars[id]; else stars[id] = true; store.set("stars", stars); render(); }
   else if (b.dataset.day) { viewDay = +b.dataset.day; tab = "day"; render(); scrollTo(0, 0); }
   else if (b.dataset.topic) { listIds = D.sentences.filter(s => s.topic === b.dataset.topic).map(s => s.id); listTitle = TOPICS[b.dataset.topic]; listBack = "topics"; tab = "list"; render(); scrollTo(0, 0); }
   else if (b.dataset.tabGo) { tab = b.dataset.tabGo; render(); }
+  else if (b.dataset.list && tab === "hard") {
+    const same = single && single.kind === "hard" && hardIds.join() === listIds.join();
+    if (same && !single.paused) hardPause(); else if (same) hardResume(); else { startHard(listIds, 0); render(); }
+  }
   else if (b.dataset.list) { const f = []; listIds.forEach(id => { f.push(clip(id, "de")); if (en) f.push(clip(id, "en")); f.push(clip(id, "de")); }); playSeq(f, null, "list"); single.list = true; render(); }
   else if (b.id === "dl") saveAll();
 });
