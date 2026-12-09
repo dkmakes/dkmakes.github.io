@@ -13,13 +13,14 @@ let pos = 0, single = null; // single: {id, kind}
 const main = document.getElementById("main"), one = document.getElementById("one"), app = document.getElementById("app");
 const $ = s => document.querySelector(s);
 
-// Today's Tag stays fixed for the whole calendar day; it moves on the next day only if it reached NEED listens.
+// Today's Tag stays fixed for the whole calendar day and moves to the next Tag only when the date changes.
 const dateKey = () => { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0"); };
 const firstOpen = () => { for (const d of D.days) if ((listens[d.day] || 0) < NEED) return d.day; return D.days[D.days.length - 1].day; };
 const todayDay = () => {
   const cur = store.get("cur", null), today = dateKey();
   if (cur && cur.date === today && dayObj(cur.day)) return cur.day;
-  const day = cur && dayObj(cur.day) && (listens[cur.day] || 0) < NEED ? cur.day : firstOpen();
+  const last = D.days[D.days.length - 1].day;
+  const day = cur && dayObj(cur.day) ? Math.min(last, cur.day + 1) : firstOpen();
   store.set("cur", { day, date: today }); return day;
 };
 const dayObj = d => D.days.find(x => x.day === d);
@@ -35,7 +36,7 @@ function addListens(d, k) {
   const before = listens[d] || 0; listens[d] = before + k; store.set("listens", listens);
   const n = new Date(), day = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
   const log = store.get("daylog", {}); log[day] = (log[day] || 0) + k; if (before < NEED && listens[d] >= NEED) log[day + "_done"] = 1; store.set("daylog", log);
-  if (before < NEED && listens[d] >= NEED) toast(`Tag ${d} 오늘 완료! 더 들어도 좋아요. 내일 다음 Tag로 넘어가요.`); else toast(`전체 듣기 ${Math.min(NEED, listens[d])} / ${NEED}회`);
+  if (before < NEED && listens[d] >= NEED) toast(`Tag ${d} 오늘 ${NEED}회 완료! 계속 반복해서 나와요. 내일 다음 Tag로 넘어가요.`); else toast(`전체 듣기 ${Math.min(NEED, listens[d])} / ${NEED}회`);
 }
 // rounds already counted for the current play of the file live in resume.rc
 function countRounds(t, d, ended) {
@@ -58,6 +59,7 @@ function loadDay(d, fromStart) {
   playlist = { kind: "day", day: d };
   const src = trackFile(d, en);
   if (!main.src.endsWith(src)) main.src = src;
+  main.loop = true; // the day's file repeats until paused
   let t = 0;
   if (!fromStart && resume && resume.day === d && resume.en === en) t = resume.t || 0;
   else resume = { day: d, en, t: 0, i: 0, rc: 0 };
@@ -74,6 +76,10 @@ main.addEventListener("timeupdate", () => {
   if (!playlist || playlist.kind !== "day") return;
   const d = playlist.day, i = idxAt(main.currentTime, d);
   if (i !== pos) { pos = i; markNow(); }
+  // looped back to the start: count what was left of the finished pass
+  if (resume && resume.day === d && resume.en === en && main.currentTime + 3 < (resume.t || 0) && (resume.t || 0) > (main.duration || 0) - 6) {
+    countRounds(main.duration || 0, d, true); resume.rc = 0; resume.t = 0;
+  }
   const rc = resume && resume.day === d && resume.en === en ? resume.rc || 0 : 0;
   resume = { day: d, en, t: main.currentTime, i, rc }; if (!main.paused) store.set("resume", resume);
   countRounds(main.currentTime, d, false);
@@ -105,7 +111,7 @@ function setMedia(d) {
 /* ---------- single sentence (screen on) ---------- */
 let seq = [], seqI = 0;
 function playSeq(files, id, kind) {
-  main.pause(); single = { id, kind }; seq = files; seqI = 0; one.src = seq[0]; one.play().catch(() => {}); markNow();
+  main.pause(); main.loop = false; single = { id, kind }; seq = files; seqI = 0; one.src = seq[0]; one.play().catch(() => {}); markNow();
 }
 one.addEventListener("ended", () => {
   seqI++; if (seqI < seq.length) { setTimeout(() => { one.src = seq[seqI]; one.play().catch(() => {}); }, 450); }
@@ -143,7 +149,7 @@ function dayView(d, isToday) {
   ${!isToday ? `<button class="b" data-tab-go="dates" style="margin:8px 0 0">‹ 날짜별 목록</button>` : ""}
   <h1>${esc(o.title)}</h1>
   <div class="row" style="margin-top:10px"><div class="bar"><div style="width:${Math.min(n, NEED) / NEED * 100}%"></div></div><span style="font-size:13px;font-weight:600;color:var(--tealD)">전체 듣기 ${Math.min(n, NEED)} / ${NEED}회</span></div>
-  <section class="player" aria-labelledby="ph"><div><h2 id="ph">① 10문장 전체 듣기</h2><div class="muted" style="color:#C9C5BB">한 번 누르면 끝까지 자동으로 이어져요. 화면을 꺼도 계속 나와요.</div></div>
+  <section class="player" aria-labelledby="ph"><div><h2 id="ph">① 10문장 전체 듣기</h2><div class="muted" style="color:#C9C5BB">한 번 누르면 멈출 때까지 계속 반복돼요. 화면을 꺼도 계속 나와요.</div></div>
    <div class="row"><button class="big" data-main="${d}">${playing ? "❚❚" : "▶"} ${label}</button><button class="dark" data-restart="${d}">처음부터</button></div>
    <div class="row"><div class="pbar"><div data-prog="${d}" style="width:${r ? (en ? (main.duration && playlist && playlist.day === d ? r.t / main.duration * 100 : 0) : (r.t % o.round_de) / o.round_de * 100) : 0}%"></div></div>${en ? "" : `<span data-round="${d}" style="font-size:12px;color:#C9C5BB;font-variant-numeric:tabular-nums;min-width:56px;text-align:right">${r ? Math.min(3, Math.floor(r.t / o.round_de) + 1) : 1} / 3바퀴</span>`}</div>
    <button class="switch" role="switch" aria-checked="${en}" data-en="1"><span>영어 뜻도 함께 듣기</span><span class="knob"><i></i></span></button>

@@ -44,7 +44,7 @@ function german() {
   const L = store.get("de1_listens", {});
   let day = D.days[D.days.length - 1].day; for (const d of D.days) if ((L[d.day] || 0) < 3) { day = d.day; break; }
   const cur = store.get("de1_cur", null);
-  if (cur && D.days.some((x) => x.day === cur.day)) { if (cur.date === dkey() || (L[cur.day] || 0) < 3) day = cur.day; }
+  if (cur && D.days.some((x) => x.day === cur.day)) day = cur.date === dkey() ? cur.day : Math.min(D.days[D.days.length - 1].day, cur.day + 1);
   const o = D.days.find((d) => d.day === day);
   return { day, title: o ? o.title : "", n: Math.min(3, L[day] || 0), count: o ? o.ids.length : 0, last: D.days.length };
 }
@@ -89,7 +89,7 @@ function renderHub() {
   </section>
   <section class="card ${d.d ? "done" : ""}">
     <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">독일어</span><span class="cmeta">${g ? `Tag ${g.day} · ${g.count}문장` : ""}</span>${chk("d", "#F59E0B", "독일어")}</div>
-    ${g && d.d ? `<div style="font-size:14px;font-weight:600;color:#0F766E">Tag ${g.day} 오늘 완료 ✓ · 더 들어도 좋아요</div>` : g ? `<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:#6B675F"><span>${esc(g.title)}</span><span>전체 듣기 ${g.n} / 3회</span></div><div class="pbar"><div style="width:${(g.n / 3) * 100}%"></div></div></div>` : ""}
+    ${g && d.d ? `<div style="font-size:14px;font-weight:600;color:#0F766E">Tag ${g.day} 오늘 완료 ✓ · 계속 반복해서 들어도 돼요</div>` : g ? `<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:#6B675F"><span>${esc(g.title)}</span><span>전체 듣기 ${g.n} / 3회</span></div><div class="pbar"><div style="width:${(g.n / 3) * 100}%"></div></div></div>` : ""}
     <a class="go" href="deutsch/" style="background:#F59E0B;color:#1C1B19">${PLAY}${g && g.n ? "이어서 듣기" : "듣기"}</a>
   </section>
   <section class="card black ${d.w ? "done" : ""}">

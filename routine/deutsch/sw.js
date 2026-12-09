@@ -1,4 +1,4 @@
-// v3: today stays fixed for the day
+// v4: day file loops, Tag moves by date
 const CACHE = "de1-v2";
 const CORE = ["./", "index.html", "app.js", "data.js", "files.js", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
