@@ -50,7 +50,7 @@ function reset() {
   S = {
     mode: "ready", t: 0, dist: 0, speed: 150, lives: 3, inv: 0, hitFace: 0, score: 0,
     segs: [], plats: [], obs: [], genX: 0, genY: 0, lastChunk: "flat",
-    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0, charge: 0, fly: null, flyUsed: false, moonY: 28,
+    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0, charge: 0, fly: null, flyUsed: false, flyRot: 0, moonY: 28,
     camY: 0, bg: [[], []], bgX: [0, 0], shake: 0, over: 0, buffer: 0, coyote: 0
   };
   addSeg(-200, 520, 0, 0, "road"); S.genX = 520; S.genY = 0;
@@ -146,7 +146,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=13", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=14", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -251,6 +251,7 @@ function update(dt) {
   const r = S.r;
   S.speed = speedAt(r.x);
   if (S.buffer > 0) S.buffer -= dt; if (S.coyote > 0) S.coyote -= dt;
+  S.flyRot = S.fly ? Math.min(90, S.flyRot + dt * 450) : Math.max(0, S.flyRot - dt * 450);
   const dx = S.speed * (S.fly ? 1.5 : 1) * dt; r.x += dx; S.dist += dx;
   const before = S.score; S.score = S.dist / 10 + S.bonus;
   if (Math.floor(S.score / 100) !== Math.floor(before / 100)) beep(880, 0.08, "square", 0.035, 1320);
@@ -330,7 +331,7 @@ function fillStroke(fill, stroke, lw) { if (fill) { ctx.fillStyle = fill; ctx.fi
 function circle(x, y, r, fill, stroke, lw) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); fillStroke(fill, stroke, lw); }
 function poly(pts, fill, stroke, lw) { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); ctx.lineJoin = "round"; fillStroke(fill, stroke, lw); }
 
-function drawRobot(x, yb, face, rot, flame, alpha) {
+function drawRobot(x, yb, face, rot, flame, alpha, big) {
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.translate(x + RW / 2, yb); ctx.rotate(rot * Math.PI / 180); ctx.scale(RS, RS); ctx.translate(-20, -48);
   ctx.lineCap = "round";
@@ -345,8 +346,8 @@ function drawRobot(x, yb, face, rot, flame, alpha) {
   circle(10, 26.5, 1.4, "#2DD4BF"); circle(30, 26.5, 1.4, "#F472B6");
   ctx.beginPath(); ctx.rect(16.5, 30, 7, 3); fillStroke("#94A3B8", D, 1);
   if (flame) {
-    const f = 6 + Math.sin(S.t * 40) * 2;
-    poly([15, 47, 20, 47 + f + 4, 25, 47], "#FB923C", D, 1); poly([17.5, 47, 20, 47 + f, 22.5, 47], "#FDE047");
+    const f = big ? 24 + Math.sin(S.t * 40) * 6 : 6 + Math.sin(S.t * 40) * 2;
+    const w = big ? 9 : 5; poly([20 - w, 47, 20, 47 + f + 4, 20 + w, 47], "#FB923C", D, 1); poly([20 - w / 2, 47, 20, 47 + f, 20 + w / 2, 47], "#FDE047");
   }
   poly([20, 33, 35.5, 46, 4.5, 46], "#334155", "#1F2937", 5);
   ctx.setLineDash([2, 1.7]); ctx.lineDashOffset = -(S.r.x * 0.35) % 3.7; poly([20, 33, 35.5, 46, 4.5, 46], null, "#64748B", 2.6); ctx.setLineDash([]);
@@ -480,10 +481,9 @@ function render() {
   {
     const face = S.hitFace > 0 || S.mode === "over" ? "hit" : r.ground ? "run" : "jump";
     const blink = S.inv > 0 && S.mode === "run" ? (Math.floor(S.t * 12) % 2 ? 0.35 : 1) : 1;
-    if (S.fly) { const yb = SY(r.y), f = Math.sin(S.t * 40) * 3, L = 14 + f;
-      poly([ROBOT_SX + 4, yb - RH * 0.52, ROBOT_SX - L, yb - RH * 0.3, ROBOT_SX + 4, yb - RH * 0.08], "#FB923C", D, 0.8);
-      poly([ROBOT_SX + 4, yb - RH * 0.42, ROBOT_SX - L * 0.6, yb - RH * 0.3, ROBOT_SX + 4, yb - RH * 0.18], "#FDE047"); }
-    drawRobot(ROBOT_SX, SY(r.y), S.fly ? "jump" : face, S.mode === "over" ? -16 : r.rot, !S.fly && !r.ground && r.vy < 60, blink);
+    // while flying the robot turns about its centre, so the tread flame points backwards
+    const fr = S.flyRot * Math.PI / 180, fdx = -RH / 2 * Math.sin(fr), fdy = -RH / 2 * (1 - Math.cos(fr));
+    drawRobot(ROBOT_SX + fdx, SY(r.y) + fdy, S.fly ? "jump" : face, S.mode === "over" ? -16 : r.rot + S.flyRot, !!S.fly || (!r.ground && r.vy < 60), blink, !!S.fly);
   }
   ctx.restore();
   // speed streaks when fast
@@ -525,5 +525,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=13").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=14").catch(() => {});
 })();
