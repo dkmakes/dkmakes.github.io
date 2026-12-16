@@ -2,6 +2,7 @@
 // Robot Runner: a Chrome-dino style runner. World units: the view is 260 x 160.
 (() => {
 const VW = 260, VH = 160, GROUND_SY = 124, ROBOT_SX = 40;
+const RS = 0.75, RW = 40 * RS, RH = 48 * RS; // robot drawn at 75%
 const cv = document.getElementById("game"), ctx = cv.getContext("2d");
 const pad = document.getElementById("pad"), hint = document.getElementById("hint"), over = document.getElementById("over");
 const hintBig = document.getElementById("hintBig");
@@ -45,7 +46,7 @@ function reset() {
     mode: "ready", t: 0, dist: 0, speed: 150, lives: 3, inv: 0, hitFace: 0, score: 0,
     segs: [], plats: [], obs: [], genX: 0, genY: 0, lastChunk: "flat",
     r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 },
-    camY: 0, bg: [[], []], bgX: [0, 0], shake: 0, over: 0
+    camY: 0, bg: [[], []], bgX: [0, 0], shake: 0, over: 0, buffer: 0, coyote: 0
   };
   addSeg(-200, 520, 0, 0, "road"); S.genX = 520; S.genY = 0;
   while (S.genX < 900) genChunk();
@@ -54,7 +55,7 @@ const addSeg = (x0, x1, y0, y1, kind) => S.segs.push({ x0, x1, y0, y1, kind });
 
 // ---------- level generation ----------
 function stage() { const s = S.score; return s < 250 ? 0 : s < 520 ? 1 : s < 900 ? 2 : s < 1400 ? 3 : 4; }
-function obstacleGap() { return S.speed * rr(0.95, 1.9) + 40; }
+function obstacleGap() { return S.speed * rr(1.25, 2.45) + 55; }
 function putObstacles(x0, x1, y, allowDrone) {
   let x = x0 + rr(60, 140);
   while (x < x1 - 30) {
@@ -62,7 +63,7 @@ function putObstacles(x0, x1, y, allowDrone) {
     const k = kinds[Math.floor(rnd() * kinds.length)];
     const w = { cone: 14, barrier: 24, crate: 15, droneLow: 24, droneHigh: 24 }[k];
     S.obs.push({ kind: k, x, y, w, alive: true, fly: null });
-    if (S.score > 600 && rnd() < 0.25 && (k === "cone" || k === "crate")) { S.obs.push({ kind: k, x: x + w + 2, y, w, alive: true, fly: null }); x += w + 2; }
+    if (S.score > 600 && rnd() < 0.15 && (k === "cone" || k === "crate")) { S.obs.push({ kind: k, x: x + w + 2, y, w, alive: true, fly: null }); x += w + 2; }
     x += obstacleGap();
   }
 }
@@ -116,10 +117,13 @@ function down(e) {
   if (e) e.preventDefault();
   audioInit();
   if (S.mode === "over") { if (S.over > 0.6) start(); return; }
-  if (S.mode === "ready") start();
   pressed = true; pad.classList.add("press");
-  const r = S.r;
-  if (r.ground && S.mode === "run") { r.vy = -235; r.ground = false; r.hold = 0; r.holding = true; beep(520, 0.06, "square", 0.05); }
+  if (S.mode === "ready") { start(); return; }
+  if (S.mode !== "run") return;
+  if (S.r.ground || S.coyote > 0) doJump(); else S.buffer = 0.15;
+}
+function doJump() {
+  const r = S.r; r.vy = -235; r.ground = false; r.hold = 0; r.holding = true; S.coyote = 0; S.buffer = 0; S.jumps = (S.jumps || 0) + 1; beep(520, 0.06, "square", 0.05);
 }
 function up() { pressed = false; pad.classList.remove("press"); const r = S.r; if (r.holding) { r.holding = false; if (r.vy < -120) r.vy = -120; } }
 pad.addEventListener("pointerdown", down); cv.addEventListener("pointerdown", down);
@@ -178,13 +182,15 @@ function update(dt) {
   if (S.mode === "over") { S.over += dt; return; }
   if (S.mode !== "run") return;
   const r = S.r;
-  S.speed = Math.min(330, 150 + S.t * 1.35);
+  const base = Math.min(330, 150 + S.t * 1.35), extra = S.score > 500 ? Math.min(100, (S.score - 500) * 0.06) : 0;
+  S.speed = Math.min(430, base + extra);
+  if (S.buffer > 0) S.buffer -= dt; if (S.coyote > 0) S.coyote -= dt;
   const dx = S.speed * dt; r.x += dx; S.dist += dx; S.score += dx / 10;
   if (Math.floor(S.score / 100) !== Math.floor((S.score - dx / 10) / 100)) beep(880, 0.08, "square", 0.035, 1320);
   if (S.inv > 0) S.inv -= dt; if (S.hitFace > 0) S.hitFace -= dt; if (S.shake > 0) S.shake -= dt;
   while (S.genX < r.x + 700) genChunk();
   // physics
-  const cx = r.x + 20;
+  const cx = r.x + RW / 2;
   if (!r.ground) {
     if (r.holding && pressed && r.hold < HOLD_MAX && r.vy < 0) { r.hold += dt; r.vy += G_HOLD * dt; }
     else { r.holding = false; r.vy += G * dt; }
@@ -194,23 +200,23 @@ function update(dt) {
       let land = null;
       if (p) { const py = platY(p); if (prev <= py + 3 && r.y >= py) land = py; }
       if (sy !== null && prev <= sy + 3 && r.y >= sy && (land === null || sy < land)) land = sy;
-      if (land !== null) { r.y = land; r.vy = 0; r.ground = true; }
+      if (land !== null) { r.y = land; r.vy = 0; r.ground = true; if (S.buffer > 0 || pressed) doJump(); }
     }
   } else {
     const p = platAt(cx), sy = surfaceAt(cx);
     let g = null;
     if (p) { const py = platY(p); if (Math.abs(py - r.y) < 12) g = py; }
     if (sy !== null && Math.abs(sy - r.y) < 12 && (g === null || sy < g)) g = sy;
-    if (g === null) { r.ground = false; r.vy = 0; } else r.y = g;
+    if (g === null) { r.ground = false; r.vy = 0; S.coyote = 0.1; } else r.y = g;
   }
   // slope rotation
   let target = 0;
-  if (r.ground) { const a = surfaceAt(r.x + 6), b = surfaceAt(r.x + 34); if (a !== null && b !== null && !platAt(cx)) target = Math.atan2(b - a, 28) * 180 / Math.PI; }
+  if (r.ground) { const a = surfaceAt(r.x + 4), b = surfaceAt(r.x + RW - 4); if (a !== null && b !== null && !platAt(cx)) target = Math.atan2(b - a, RW - 8) * 180 / Math.PI; }
   r.rot += (target - r.rot) * Math.min(1, dt * 12);
   // fall
   if (r.y > S.camY + 150) { hurt(true); if (S.mode !== "run") return; }
   // obstacles
-  const bx0 = r.x + 7, bx1 = r.x + 33, by0 = r.y - 44, by1 = r.y - 2;
+  const bx0 = r.x + RW * 0.17, bx1 = r.x + RW * 0.83, by0 = r.y - RH * 0.92, by1 = r.y - 2;
   for (const o of S.obs) {
     if (o.fly) { o.fly.t += dt; o.fly.vy += G * dt; o.x += o.fly.vx * dt; o.fly.y += o.fly.vy * dt; continue; }
     if (!o.alive) continue;
@@ -244,7 +250,7 @@ function poly(pts, fill, stroke, lw) { ctx.beginPath(); ctx.moveTo(pts[0], pts[1
 
 function drawRobot(x, yb, face, rot, flame, alpha) {
   ctx.save(); ctx.globalAlpha = alpha;
-  ctx.translate(x + 20, yb); ctx.rotate(rot * Math.PI / 180); ctx.translate(-20, -48);
+  ctx.translate(x + RW / 2, yb); ctx.rotate(rot * Math.PI / 180); ctx.scale(RS, RS); ctx.translate(-20, -48);
   ctx.lineCap = "round";
   ctx.strokeStyle = D; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(20, 1); ctx.lineTo(20, 7); ctx.stroke();
   circle(20, 2.5, 2.4, "#2DD4BF", D, 1);
@@ -384,7 +390,7 @@ function render() {
   }
   ctx.restore();
   // speed streaks when fast
-  if (S.mode === "run" && S.speed > 230) { ctx.strokeStyle = "rgba(125,211,252,.35)"; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { const yy = SY(r.y) - 38 + k * 9, len = (S.speed - 200) / 8; ctx.beginPath(); ctx.moveTo(ROBOT_SX - 4 - k * 3, yy); ctx.lineTo(ROBOT_SX - 4 - k * 3 - len, yy); ctx.stroke(); } }
+  if (S.mode === "run" && S.speed > 230) { ctx.strokeStyle = "rgba(125,211,252,.35)"; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { const yy = SY(r.y) - RH * 0.8 + k * 7, len = (S.speed - 200) / 8; ctx.beginPath(); ctx.moveTo(ROBOT_SX - 4 - k * 3, yy); ctx.lineTo(ROBOT_SX - 4 - k * 3 - len, yy); ctx.stroke(); } }
   // HUD
   for (let i = 0; i < 3; i++) drawHeart(8 + i * 14, 8, i < S.lives);
   ctx.textAlign = "right"; ctx.font = "700 6.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = pal.tod === 2 ? "rgba(15,23,42,.6)" : "rgba(203,213,225,.65)";
