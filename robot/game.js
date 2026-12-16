@@ -130,7 +130,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=8", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=9", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -411,9 +411,7 @@ function render() {
       ctx.fillStyle = "#5C6699"; ctx.fillRect(x0, y0 - 7, x1 - x0, 1.4); for (let px = Math.ceil(s.x0 / 14) * 14; px < s.x1; px += 14) ctx.fillRect(px - camX, y0 - 7, 1.4, 7);
     }
     ctx.strokeStyle = pal.line; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    ctx.strokeStyle = pal.dash; ctx.setLineDash([10, 10]); ctx.lineDashOffset = 0;
-    ctx.beginPath(); const sl = (y1 - y0) / (x1 - x0 || 1); const st = Math.max(x0, -20), en = Math.min(x1, VW + 20);
-    ctx.moveTo(st, y0 + sl * (st - x0) + 7); ctx.lineTo(en, y0 + sl * (en - x0) + 7); ctx.lineDashOffset = (camX % 20); ctx.stroke(); ctx.setLineDash([]);
+    // no lane dashes: they flicker at speed and pull the eye away from the obstacles
     // gap edges
     ctx.fillStyle = pal.line;
     if (!S.segs.some((o) => o !== s && !o.gap && Math.abs(o.x0 - s.x1) < 1)) ctx.fillRect(x1 - 1.6, y1, 1.6, elevated ? 13 : VH);
@@ -461,5 +459,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=8").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=9").catch(() => {});
 })();
