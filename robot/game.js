@@ -2,7 +2,7 @@
 // Robot Runner: a Chrome-dino style runner. World units: the view is 260 x 160.
 (() => {
 const VW = 260, VH = 160, GROUND_SY = 124, ROBOT_SX = 40;
-const RS = 0.75, RW = 40 * RS, RH = 48 * RS; // robot drawn at 75%
+const RS = 0.55, RW = 40 * RS, RH = 48 * RS; // robot drawn at 55%
 const cv = document.getElementById("game"), ctx = cv.getContext("2d");
 const pad = document.getElementById("pad"), hint = document.getElementById("hint"), over = document.getElementById("over");
 const hintBig = document.getElementById("hintBig");
