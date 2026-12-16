@@ -34,18 +34,23 @@ function palette(dist) {
 const districtAt = (wx) => Math.floor(Math.max(0, wx) / DIST_LEN) % 4;
 
 // ---------- random ----------
-let seed = 1;
+// Two fixed-seed generators: one for the course (the same every game, so it can be learned), one for the skyline.
+let seed = 1, bgSeed = 1;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const rr = (a, b) => a + rnd() * (b - a);
+const brnd = () => { bgSeed = (bgSeed * 22695477 + 1) >>> 0; return bgSeed / 4294967296; };
+const br = (a, b) => a + brnd() * (b - a);
+// Speed and difficulty follow distance, not time, so every game builds the same course.
+function speedAt(d) { const sc = d / 10; const base = Math.min(330, Math.sqrt(150 * 150 + 2.7 * Math.max(0, d))); return Math.min(430, base + (sc > 500 ? Math.min(100, (sc - 500) * 0.06) : 0)); }
 
 // ---------- state ----------
 let S;
 function reset() {
-  seed = (Date.now() & 0xffff) + 7;
+  seed = 20261216; bgSeed = 77;
   S = {
     mode: "ready", t: 0, dist: 0, speed: 150, lives: 3, inv: 0, hitFace: 0, score: 0,
     segs: [], plats: [], obs: [], genX: 0, genY: 0, lastChunk: "flat",
-    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 },
+    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0,
     camY: 0, bg: [[], []], bgX: [0, 0], shake: 0, over: 0, buffer: 0, coyote: 0
   };
   addSeg(-200, 520, 0, 0, "road"); S.genX = 520; S.genY = 0;
@@ -54,24 +59,33 @@ function reset() {
 const addSeg = (x0, x1, y0, y1, kind) => S.segs.push({ x0, x1, y0, y1, kind });
 
 // ---------- level generation ----------
-function stage() { const s = S.score; return s < 250 ? 0 : s < 520 ? 1 : s < 900 ? 2 : s < 1400 ? 3 : 4; }
-function obstacleGap() { return S.speed * rr(1.25, 2.45) + 55; }
+function stage(x) { const s = x / 10; return s < 250 ? 0 : s < 520 ? 1 : s < 900 ? 2 : s < 1400 ? 3 : 4; }
+function obstacleGap(x) { return speedAt(x) * rr(1.25, 2.45) + 55; }
+const bat = (x, y) => S.bats.push({ x, y, taken: false });
 function putObstacles(x0, x1, y, allowDrone) {
   let x = x0 + rr(60, 140);
   while (x < x1 - 30) {
-    const kinds = ["cone", "barrier", "crate", "cone", "barrier"]; if (allowDrone && S.score > 120) kinds.push("droneLow", "droneMid"); if (allowDrone && S.score > 300) kinds.push("droneLow", "droneMid");
+    const sc = x / 10;
+    const kinds = ["cone", "barrier", "crate", "cone", "barrier"]; if (allowDrone && sc > 120) kinds.push("droneLow", "droneMid"); if (allowDrone && sc > 300) kinds.push("droneLow", "droneMid");
     const k = kinds[Math.floor(rnd() * kinds.length)];
     const w = { cone: 14, barrier: 24, crate: 15, droneLow: 24, droneMid: 24 }[k];
     // some drones fly toward the robot, like the birds in the dino game
-    const vx = k.startsWith("drone") && S.score > 200 && rnd() < 0.55 ? -rr(40, 80) : 0;
-    if (vx) x += -vx * (x - S.r.x) / S.speed * 0.6;
-    S.obs.push({ kind: k, x, y, w, vx, alive: true, fly: null });
-    if (S.score > 600 && rnd() < 0.15 && (k === "cone" || k === "crate")) { S.obs.push({ kind: k, x: x + w + 2, y, w, alive: true, fly: null }); x += w + 2; }
-    x += obstacleGap();
+    const vx = k.startsWith("drone") && sc > 200 && rnd() < 0.55 ? -rr(40, 80) : 0;
+    // a flying drone starts moving when it comes on screen and meets the robot at x
+    const ox = vx ? x + (-vx) * 300 / (speedAt(x) - vx) : x;
+    S.obs.push({ kind: k, x: ox, y, w, vx, trig: ox - 300, alive: true, fly: null });
+    // batteries: on top of ground obstacles for a short jump, high up for a long jump, on the road before a mid drone
+    const b = rnd();
+    if (k === "droneMid") { if (b < 0.5) bat(x - 26, y - 3); }
+    else if (k === "droneLow") { if (b < 0.35) bat(x + 8, y - 44); }
+    else if (b < 0.35) bat(x + w / 2 - 3, y - 30);
+    else if (b < 0.5) bat(x + w / 2 - 3, y - 62);
+    if (sc > 600 && rnd() < 0.15 && (k === "cone" || k === "crate")) { S.obs.push({ kind: k, x: x + w + 2, y, w, alive: true, fly: null }); x += w + 2; }
+    const g = obstacleGap(x); if (rnd() < 0.3) bat(x + g * 0.5, y - 3); x += g;
   }
 }
 function genChunk() {
-  const st = stage(), x = S.genX, y = S.genY;
+  const x = S.genX, y = S.genY, st = stage(x), sp = speedAt(x);
   const choices = ["flat"]; if (st >= 1 && S.lastChunk !== "ramp") choices.push("ramp"); if (st >= 2 && S.lastChunk !== "plats") choices.push("plats", "plats");
   const c = S.lastChunk !== "flat" ? "flat" : choices[Math.floor(rnd() * choices.length)];
   S.lastChunk = c;
@@ -91,16 +105,18 @@ function genChunk() {
     addSeg(x, x + 60, y, y, "road");
     let px = x + 60, py = y - 16;
     for (let i = 0; i < n; i++) {
-      px += S.speed * rr(gapT[0], gapT[1]);
+      px += sp * rr(gapT[0], gapT[1]);
       if (st >= 3 && i > 0) py = Math.max(y - 48, Math.min(y - 8, py + [-16, 0, 16][Math.floor(rnd() * 3)]));
       if (i === n - 1) py = Math.max(py, y - 16);
-      const w = S.speed * rr(lenT[0], lenT[1]);
+      const w = sp * rr(lenT[0], lenT[1]);
       const moving = st >= 3 && i > 0 && i < n - 1 && rnd() < (st === 3 ? 0.25 : 0.4);
       S.plats.push({ x0: px, x1: px + w, y: py, moving, amp: 9, ph: rnd() * 6.28 });
+      const pb = rnd();
+      if (pb < 0.4) bat(px + w * 0.5, py - 3); else if (pb < 0.65 && i < n - 1) bat(px + w + 4, py - 46);
       if (st >= 4 && w > 110 && !moving && rnd() < 0.5) S.obs.push({ kind: "cone", x: px + w * 0.55, y: py, w: 14, alive: true, fly: null, plat: S.plats[S.plats.length - 1] });
       px += w;
     }
-    px += S.speed * rr(gapT[0], gapT[1]);
+    px += sp * rr(gapT[0], gapT[1]);
     S.genX = px; S.genY = y;
     S.segs.push({ x0: x + 60, x1: px, gap: true, y0: y, y1: y, kind: "gap" });
   }
@@ -130,7 +146,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=9", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=10", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -219,11 +235,11 @@ function update(dt) {
   if (S.mode !== "run" || pull.on) return;
   S.t += dt;
   const r = S.r;
-  const base = Math.min(330, 150 + S.t * 1.35), extra = S.score > 500 ? Math.min(100, (S.score - 500) * 0.06) : 0;
-  S.speed = Math.min(430, base + extra);
+  S.speed = speedAt(r.x);
   if (S.buffer > 0) S.buffer -= dt; if (S.coyote > 0) S.coyote -= dt;
-  const dx = S.speed * dt; r.x += dx; S.dist += dx; S.score += dx / 10;
-  if (Math.floor(S.score / 100) !== Math.floor((S.score - dx / 10) / 100)) beep(880, 0.08, "square", 0.035, 1320);
+  const dx = S.speed * dt; r.x += dx; S.dist += dx;
+  const before = S.score; S.score = S.dist / 10 + S.bonus;
+  if (Math.floor(S.score / 100) !== Math.floor(before / 100)) beep(880, 0.08, "square", 0.035, 1320);
   if (S.inv > 0) S.inv -= dt; if (S.hitFace > 0) S.hitFace -= dt; if (S.shake > 0) S.shake -= dt;
   while (S.genX < r.x + 700) genChunk();
   // physics
@@ -257,18 +273,24 @@ function update(dt) {
   for (const o of S.obs) {
     if (o.fly) { o.fly.t += dt; o.fly.vy += G * dt; o.x += o.fly.vx * dt; o.fly.y += o.fly.vy * dt; continue; }
     if (!o.alive) continue;
-    if (o.vx) o.x += o.vx * dt;
+    if (o.vx && r.x > o.trig) o.x += o.vx * dt;
     const oy = o.plat ? platY(o.plat) : o.y, box = obBox(o, oy);
     if (bx1 > box[0] && bx0 < box[2] && by1 > box[1] && by0 < box[3]) {
       if (S.inv <= 0) { hurt(false); o.fly = { vx: 120, vy: -200, y: 0, t: 0, rot: 0 }; o.alive = false; if (S.mode !== "run") return; }
     }
   }
+  // batteries
+  for (const b of S.bats) {
+    if (b.taken) continue;
+    if (bx1 > b.x && bx0 < b.x + 7 && by1 > b.y - 10 && by0 < b.y) { b.taken = true; S.bonus += 20; S.pops.push({ x: b.x, y: b.y - 12, t: 0 }); beep(1100, 0.07, "triangle", 0.06, 1650); }
+  }
+  for (const p of S.pops) p.t += dt; S.pops = S.pops.filter((p) => p.t < 0.7);
   // camera follows the ground height smoothly
   S.camTarget = r.ground ? r.y : (S.camTarget ?? 0);
   S.camY += ((S.camTarget) - S.camY) * Math.min(1, dt * 3.2);
   // cleanup
   const cut = r.x - 300;
-  S.segs = S.segs.filter((s) => s.x1 > cut); S.plats = S.plats.filter((p) => p.x1 > cut); S.obs = S.obs.filter((o) => o.x > cut - 100 && (!o.fly || o.fly.t < 2));
+  S.segs = S.segs.filter((s) => s.x1 > cut); S.plats = S.plats.filter((p) => p.x1 > cut); S.obs = S.obs.filter((o) => o.x > cut - 100 && (!o.fly || o.fly.t < 2)); S.bats = S.bats.filter((b) => b.x > cut);
 }
 function obBox(o, y) {
   switch (o.kind) {
@@ -337,6 +359,12 @@ function drawObstacle(o, sx, sy) {
   }
   ctx.restore();
 }
+function drawBattery(x, b) {
+  // b is the bottom of the battery
+  rrect(x + 2, b - 11, 3, 1.8, 0.6); fillStroke("#94A3B8", D, 0.8);
+  rrect(x, b - 9.5, 7, 9.5, 1.4); fillStroke("#FDE047", D, 1.2);
+  ctx.fillStyle = "#0F766E"; ctx.beginPath(); ctx.moveTo(x + 4, b - 8.2); ctx.lineTo(x + 1.9, b - 4.4); ctx.lineTo(x + 3.4, b - 4.4); ctx.lineTo(x + 2.9, b - 1.3); ctx.lineTo(x + 5.1, b - 5.3); ctx.lineTo(x + 3.6, b - 5.3); ctx.closePath(); ctx.fill();
+}
 function drawPlatform(p, sx, sy) {
   const w = (p.x1 - p.x0);
   ctx.fillStyle = "rgba(45,212,191,.22)"; ctx.fillRect(sx, sy + 8, w, 4);
@@ -356,13 +384,13 @@ function genBg(L, upTo) {
   while (S.bgX[L] < upTo) {
     const x = S.bgX[L], d = districtAt(x / PAR[L]);
     let w, h, kind = d;
-    if (d === 1) { w = rr(24, 38); h = L ? rr(18, 30) : rr(16, 32); }
-    else if (d === 3) { w = rr(24, 40); h = L ? rr(16, 30) : rr(20, 44); }
-    else if (d === 2) { w = rr(16, 28); h = L ? rr(30, 56) : rr(24, 50); }
-    else { w = rr(14, 26); h = L ? rr(34, 72) : rr(24, 52); }
-    const wins = []; if (L) for (let wy = 5; wy < h - 4; wy += 7) for (let wx = 3; wx < w - 3; wx += 6) if (rnd() < 0.16) wins.push(wx, wy);
-    arr.push({ x, w, h, kind, wins, chim: d === 3 && L && rnd() < 0.5 ? rr(4, w - 8) : -1, chimH: rr(16, 30) });
-    S.bgX[L] = x + w + (L ? rr(3, 9) : rr(0, 4));
+    if (d === 1) { w = br(24, 38); h = L ? br(18, 30) : br(16, 32); }
+    else if (d === 3) { w = br(24, 40); h = L ? br(16, 30) : br(20, 44); }
+    else if (d === 2) { w = br(16, 28); h = L ? br(30, 56) : br(24, 50); }
+    else { w = br(14, 26); h = L ? br(34, 72) : br(24, 52); }
+    const wins = []; if (L) for (let wy = 5; wy < h - 4; wy += 7) for (let wx = 3; wx < w - 3; wx += 6) if (brnd() < 0.16) wins.push(wx, wy);
+    arr.push({ x, w, h, kind, wins, chim: d === 3 && L && brnd() < 0.5 ? br(4, w - 8) : -1, chimH: br(16, 30) });
+    S.bgX[L] = x + w + (L ? br(3, 9) : br(0, 4));
   }
   while (arr.length && arr[0].x + arr[0].w < upTo - 600) arr.shift();
 }
@@ -418,6 +446,10 @@ function render() {
     if (!S.segs.some((o) => o !== s && !o.gap && Math.abs(o.x1 - s.x0) < 1)) ctx.fillRect(x0, y0, 1.6, elevated ? 13 : VH);
   }
   for (const p of S.plats) { const x = p.x0 - camX; if (x > VW + 5 || p.x1 - camX < -5) continue; drawPlatform(p, x, SY(platY(p))); }
+  for (const b of S.bats) { if (b.taken) continue; const x = b.x - camX; if (x > VW + 10 || x < -10) continue; drawBattery(x, SY(b.y) + Math.sin(S.t * 4 + b.x * 0.05) * 1.2); }
+  ctx.textAlign = "center"; ctx.font = "800 7px -apple-system, system-ui, sans-serif";
+  for (const p of S.pops) { ctx.fillStyle = `rgba(253,224,71,${1 - p.t / 0.7})`; ctx.fillText("+20", p.x + 3.5 - camX, SY(p.y) - p.t * 16); }
+  ctx.textAlign = "left";
   for (const o of S.obs) { const x = o.x - camX; if (x > VW + 30 || x < -60) continue; const oy = o.plat ? platY(o.plat) : o.y; drawObstacle(o, x, SY(oy)); }
   {
     const face = S.hitFace > 0 || S.mode === "over" ? "hit" : r.ground ? "run" : "jump";
@@ -459,5 +491,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=9").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=10").catch(() => {});
 })();
