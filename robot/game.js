@@ -50,7 +50,7 @@ function reset() {
   S = {
     mode: "ready", t: 0, dist: 0, speed: 150, lives: 3, inv: 0, hitFace: 0, score: 0,
     segs: [], plats: [], obs: [], genX: 0, genY: 0, lastChunk: "flat",
-    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0,
+    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0, charge: 0,
     camY: 0, bg: [[], []], bgX: [0, 0], shake: 0, over: 0, buffer: 0, coyote: 0
   };
   addSeg(-200, 520, 0, 0, "road"); S.genX = 520; S.genY = 0;
@@ -146,7 +146,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=10", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=11", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -214,9 +214,12 @@ function gameOver() {
   hint.style.display = "none"; over.style.display = "flex";
   beep(300, 0.5, "sawtooth", 0.05, 80);
 }
+// 10 batteries bring back one heart (max 3); a full gauge waits until a heart is lost
+function refill() { S.lives++; S.charge = 0; S.pops.push({ x: S.r.x + RW / 2 - 3.5, y: S.r.y - RH - 6, t: 0, txt: "+1 \u2665", col: "248,113,113" }); setTimeout(() => beep(660, 0.09, "triangle", 0.06, 990), 0); setTimeout(() => beep(990, 0.14, "triangle", 0.06, 1320), 110); }
 function hurt(fell) {
   if (S.inv > 0 && !fell) return;
   S.lives--; S.hitFace = 0.6; S.inv = 1.6; S.shake = 0.25; beep(180, 0.25, "square", 0.06, 90);
+  if (S.lives > 0 && S.charge >= 10) refill();
   if (S.lives <= 0) { gameOver(); return; }
   if (fell) {
     const r = S.r; let tx = null, ty = 0;
@@ -282,9 +285,11 @@ function update(dt) {
   // batteries
   for (const b of S.bats) {
     if (b.taken) continue;
-    if (bx1 > b.x && bx0 < b.x + 7 && by1 > b.y - 10 && by0 < b.y) { b.taken = true; S.bonus += 20; S.pops.push({ x: b.x, y: b.y - 12, t: 0 }); beep(1100, 0.07, "triangle", 0.06, 1650); }
+    if (bx1 > b.x && bx0 < b.x + 7 && by1 > b.y - 10 && by0 < b.y) { b.taken = true; S.bonus += 20; S.pops.push({ x: b.x, y: b.y - 12, t: 0, txt: "+20" }); beep(1100, 0.07, "triangle", 0.06, 1650);
+      if (S.charge < 10) S.charge++;
+      if (S.charge >= 10 && S.lives < 3) refill(); }
   }
-  for (const p of S.pops) p.t += dt; S.pops = S.pops.filter((p) => p.t < 0.7);
+  for (const p of S.pops) p.t += dt; S.pops = S.pops.filter((p) => p.t < (p.col ? 1.1 : 0.7));
   // camera follows the ground height smoothly
   S.camTarget = r.ground ? r.y : (S.camTarget ?? 0);
   S.camY += ((S.camTarget) - S.camY) * Math.min(1, dt * 3.2);
@@ -448,7 +453,7 @@ function render() {
   for (const p of S.plats) { const x = p.x0 - camX; if (x > VW + 5 || p.x1 - camX < -5) continue; drawPlatform(p, x, SY(platY(p))); }
   for (const b of S.bats) { if (b.taken) continue; const x = b.x - camX; if (x > VW + 10 || x < -10) continue; drawBattery(x, SY(b.y) + Math.sin(S.t * 4 + b.x * 0.05) * 1.2); }
   ctx.textAlign = "center"; ctx.font = "800 7px -apple-system, system-ui, sans-serif";
-  for (const p of S.pops) { ctx.fillStyle = `rgba(253,224,71,${1 - p.t / 0.7})`; ctx.fillText("+20", p.x + 3.5 - camX, SY(p.y) - p.t * 16); }
+  for (const p of S.pops) { const L = p.col ? 1.1 : 0.7; ctx.fillStyle = `rgba(${p.col || "253,224,71"},${1 - p.t / L})`; ctx.fillText(p.txt, p.x + 3.5 - camX, SY(p.y) - p.t * 16); }
   ctx.textAlign = "left";
   for (const o of S.obs) { const x = o.x - camX; if (x > VW + 30 || x < -60) continue; const oy = o.plat ? platY(o.plat) : o.y; drawObstacle(o, x, SY(oy)); }
   {
@@ -461,6 +466,11 @@ function render() {
   if (S.mode === "run" && S.speed > 230) { ctx.strokeStyle = "rgba(125,211,252,.35)"; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { const yy = SY(r.y) - RH * 0.8 + k * 7, len = (S.speed - 200) / 8; ctx.beginPath(); ctx.moveTo(ROBOT_SX - 4 - k * 3, yy); ctx.lineTo(ROBOT_SX - 4 - k * 3 - len, yy); ctx.stroke(); } }
   // HUD
   for (let i = 0; i < 3; i++) drawHeart(8 + i * 14, 8, i < S.lives);
+  // battery gauge: 10 fills a heart
+  const full = S.charge >= 10, glow = full && Math.floor(S.t * 3) % 2 === 0;
+  ctx.save(); ctx.translate(54, 7); ctx.scale(0.85, 0.85); drawBattery(0, 12); ctx.restore();
+  ctx.font = "700 6.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = full ? (glow ? "#FDE047" : "#FBBF24") : pal.tod === 2 ? "rgba(15,23,42,.7)" : "rgba(226,232,240,.8)";
+  ctx.fillText(S.charge + "/10", 62, 16);
   ctx.textAlign = "right"; ctx.font = "700 6.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = pal.tod === 2 ? "rgba(15,23,42,.6)" : "rgba(203,213,225,.65)";
   ctx.fillText("HI " + String(Math.max(best, 0)).padStart(5, "0"), VW - 8, 12);
   ctx.font = "700 9px ui-monospace, Menlo, monospace"; ctx.fillStyle = pal.tod === 2 ? "#0F172A" : "#F1F5F9";
@@ -491,5 +501,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=10").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=11").catch(() => {});
 })();
