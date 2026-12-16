@@ -146,7 +146,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=11", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=12", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -421,6 +421,8 @@ function drawBg(pal, camX, base) {
 }
 
 // ---------- render ----------
+// the strip above the canvas (kept clear of the iPhone status-bar blur) takes the sky colour
+const topEl = document.getElementById("top"); let lastSky = "";
 function render() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const r = S.r, pal = palette(S.dist), camX = r.x - ROBOT_SX;
@@ -428,6 +430,7 @@ function render() {
   const camY = S.camY;
   const SY = (wy) => wy - camY + GROUND_SY;
   const base = GROUND_SY + (-camY) * 0.55;
+  if (pal.s1 !== lastSky) { lastSky = pal.s1; topEl.style.background = pal.s1; }
   drawBg(pal, camX, Math.max(GROUND_SY, base));
   ctx.save(); ctx.translate(shake, 0);
   // road segments
@@ -501,5 +504,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=11").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=12").catch(() => {});
 })();
