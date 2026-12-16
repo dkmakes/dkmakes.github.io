@@ -2,7 +2,7 @@
 // Robot Runner: a Chrome-dino style runner. World units: the view is 260 x 160.
 (() => {
 const VW = 260, VH = 160, GROUND_SY = 124, ROBOT_SX = 40;
-const RS = 0.38, RW = 40 * RS, RH = 48 * RS; // robot about the height of a barrier
+const RS = 0.30, RW = 40 * RS, RH = 48 * RS; // robot about the height of a cone
 const cv = document.getElementById("game"), ctx = cv.getContext("2d");
 const pad = document.getElementById("pad"), hint = document.getElementById("hint"), over = document.getElementById("over");
 const hintBig = document.getElementById("hintBig");
@@ -116,6 +116,40 @@ function platAt(x) { for (const p of S.plats) if (x >= p.x0 && x <= p.x1) return
 
 // ---------- input ----------
 let pressed = false;
+const pull = { on: false, y0: 0, dy: 0, id: null };
+const pullEl = document.getElementById("pull");
+function pullShow() {
+  pullEl.style.opacity = pull.on ? "1" : "0";
+  pullEl.style.transform = `translate(-50%, ${Math.min(90, pull.dy) - 40}px)`;
+  pullEl.textContent = pull.dy >= 80 ? "↻ 놓으면 새로 고침" : "↓ 더 끌어서 놓으면 새로 고침";
+  pullEl.classList.toggle("ready", pull.dy >= 80);
+}
+async function refresh() {
+  pullEl.textContent = "새로 고치는 중…";
+  try {
+    const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
+    for (const k of ks) {
+      const c = await caches.open(k);
+      for (const u of ["./", "index.html", "game.js", "manifest.webmanifest"]) {
+        try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
+      }
+    }
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) reg.update();
+  } catch (e) {}
+  location.reload();
+}
+pad.addEventListener("pointerdown", (e) => { pull.id = e.pointerId; pull.y0 = e.clientY; pull.dy = 0; });
+window.addEventListener("pointermove", (e) => {
+  if (pull.id !== e.pointerId) return;
+  pull.dy = e.clientY - pull.y0;
+  if (!pull.on && pull.dy > 20) { pull.on = true; up(); }
+  if (pull.on) pullShow();
+});
+window.addEventListener("pointerup", (e) => {
+  if (pull.id !== e.pointerId) return;
+  pull.id = null;
+  if (pull.on) { const go = pull.dy >= 80; pull.on = false; pullShow(); if (go) refresh(); }
+});
 function down(e) {
   if (e) e.preventDefault();
   audioInit();
@@ -130,7 +164,7 @@ function doJump() {
 }
 function up() { pressed = false; pad.classList.remove("press"); const r = S.r; if (r.holding) { r.holding = false; if (r.vy < -120) r.vy = -120; } }
 pad.addEventListener("pointerdown", down); cv.addEventListener("pointerdown", down);
-window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+window.addEventListener("pointerup", up); window.addEventListener("pointercancel", (e) => { up(); if (pull.id === e.pointerId) { pull.id = null; pull.on = false; pullShow(); } });
 document.getElementById("again").addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); start(); });
 window.addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (!e.repeat) down(); } });
 window.addEventListener("keyup", (e) => { if (e.code === "Space" || e.code === "ArrowUp") up(); });
@@ -159,7 +193,7 @@ function start() {
 function gameOver() {
   S.mode = "over"; S.over = 0; best = Math.max(best, Math.floor(S.score)); try { localStorage.setItem("robot_best", String(best)); } catch (e) {}
   document.getElementById("sc").textContent = Math.floor(S.score); document.getElementById("bs").textContent = best;
-  document.getElementById("overTitle").textContent = Math.floor(S.score) >= best && best > 0 ? "NEW BEST!" : "GAME OVER";
+  S.newBest = Math.floor(S.score) >= best && best > 0;
   document.getElementById("where").textContent = `${DIST_NAMES[districtAt(S.r.x)]} · ${TOD_NAMES[palette(S.dist).tod]}까지 왔어요`;
   hint.style.display = "none"; over.style.display = "flex";
   beep(300, 0.5, "sawtooth", 0.05, 80);
@@ -181,9 +215,9 @@ function hurt(fell) {
 // ---------- update ----------
 const G = 900, G_HOLD = 380, HOLD_MAX = 0.24;
 function update(dt) {
-  S.t += dt;
   if (S.mode === "over") { S.over += dt; return; }
-  if (S.mode !== "run") return;
+  if (S.mode !== "run" || pull.on) return;
+  S.t += dt;
   const r = S.r;
   const base = Math.min(330, 150 + S.t * 1.35), extra = S.score > 500 ? Math.min(100, (S.score - 500) * 0.06) : 0;
   S.speed = Math.min(430, base + extra);
@@ -357,7 +391,7 @@ function drawBg(pal, camX, base) {
 function render() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const r = S.r, pal = palette(S.dist), camX = r.x - ROBOT_SX;
-  let shake = S.shake > 0 ? (Math.random() - 0.5) * 3 : 0;
+  const shake = S.mode === "run" && S.shake > 0 ? (Math.random() - 0.5) * 3 : 0;
   const camY = S.camY;
   const SY = (wy) => wy - camY + GROUND_SY;
   const base = GROUND_SY + (-camY) * 0.55;
@@ -402,6 +436,18 @@ function render() {
   ctx.font = "700 9px ui-monospace, Menlo, monospace"; ctx.fillStyle = pal.tod === 2 ? "#0F172A" : "#F1F5F9";
   ctx.fillText(String(Math.floor(S.score)).padStart(5, "0"), VW - 8, 23);
   ctx.textAlign = "left";
+  if (S.mode === "over") {
+    ctx.fillStyle = "rgba(5,7,15,.35)"; ctx.fillRect(0, 0, VW, VH);
+    ctx.textAlign = "center"; ctx.fillStyle = "#F8FAFC"; ctx.font = "800 18px -apple-system, system-ui, sans-serif";
+    ctx.fillText("GAME OVER", VW / 2, 66);
+    if (S.newBest) { ctx.fillStyle = "#5EEAD4"; ctx.font = "800 10px -apple-system, system-ui, sans-serif"; ctx.fillText("NEW BEST!", VW / 2, 82); }
+    ctx.textAlign = "left";
+  }
+  if (pull.on) {
+    ctx.fillStyle = "rgba(5,7,15,.45)"; ctx.fillRect(0, 0, VW, VH);
+    ctx.textAlign = "center"; ctx.fillStyle = "#F8FAFC"; ctx.font = "700 11px -apple-system, system-ui, sans-serif";
+    ctx.fillText("일시정지", VW / 2, 70); ctx.textAlign = "left";
+  }
 }
 
 // ---------- loop ----------
