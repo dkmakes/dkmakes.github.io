@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="로봇 러너">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0E1330">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>로봇 러너</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0A0E22;color:#CBD5E1;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#app{height:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#top{background:#0E1330}
+#game{display:block;width:100%;aspect-ratio:260/160;background:#0E1330}
+#line{height:2px;background:#2E3560}
+#pad{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);text-align:center;position:relative;cursor:pointer}
+.ring{width:96px;height:96px;border-radius:50%;border:2px solid #1E2547;display:flex;align-items:center;justify-content:center;transition:transform .08s}
+.ring>i{display:block;width:56px;height:56px;border-radius:50%;border:2px solid rgba(45,212,191,.6);position:relative}
+.ring>i::after{content:"";position:absolute;inset:16px;border-radius:50%;background:#2DD4BF;opacity:.85}
+#pad.press .ring{transform:scale(.9)}
+.big{font-size:17px;font-weight:700;color:#E2E8F0}
+.small{font-size:14px;color:#8B93B8}
+#over{display:none;width:100%;max-width:420px;flex-direction:column;gap:16px;align-items:center}
+#over .row{display:flex;gap:12px;width:100%}
+#over .box{flex:1;background:#141936;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;text-align:left}
+#over .box b{font:700 24px ui-monospace,Menlo,monospace;color:#F8FAFC}
+#over .box b.best{color:#2DD4BF}
+#again{width:100%;height:68px;border:0;border-radius:20px;background:#2DD4BF;color:#04201C;font-size:20px;font-weight:700;font-family:inherit;cursor:pointer}
+#sound{position:absolute;right:16px;bottom:calc(env(safe-area-inset-bottom) + 14px);width:44px;height:44px;border-radius:12px;border:1px solid #1E2547;background:transparent;color:#8B93B8;display:flex;align-items:center;justify-content:center;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top"><canvas id="game" aria-label="로봇 러너 게임 화면"></canvas></div>
+  <div id="line"></div>
+  <div id="pad" role="button" aria-label="점프">
+    <div id="hint" style="display:flex;flex-direction:column;align-items:center;gap:16px">
+      <div class="ring"><i></i></div>
+      <div class="big" id="hintBig">탭해서 시작</div>
+      <div class="small">아무 데나 터치하면 점프 · 짧게 누르면 낮게, 길게 누르면 높게</div>
+      <div class="small" style="opacity:.7">컴퓨터에서는 스페이스바 · 위 화살표</div>
+    </div>
+    <div id="over">
+      <div class="big" id="overTitle">GAME OVER</div>
+      <div class="row">
+        <div class="box"><span class="small">이번 점수</span><b id="sc">0</b></div>
+        <div class="box"><span class="small">최고 기록</span><b class="best" id="bs">0</b></div>
+      </div>
+      <div class="small" id="where"></div>
+      <button id="again">다시 하기</button>
+      <div class="small">아무 데나 눌러도 다시 시작해요</div>
+    </div>
+    <button id="sound" aria-label="소리 끄기"></button>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
