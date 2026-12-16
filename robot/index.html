@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="로봇 러너">
+<meta name="apple-mobile-web-app-title" content="Robot Runner">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0E1330">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<title>로봇 러너</title>
+<title>Robot Runner</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0A0E22;color:#CBD5E1;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+html,body{margin:0;height:100%;background:#0A0E22;color:#CBD5E1;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 #app{height:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #top{background:#0E1330}
 #game{display:block;width:100%;aspect-ratio:260/160;background:#0E1330}
@@ -29,7 +29,7 @@ html,body{margin:0;height:100%;background:#0A0E22;color:#CBD5E1;font-family:-app
 #over .row{display:flex;gap:12px;width:100%}
 #over .box{flex:1;background:#141936;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;text-align:left}
 #over .box b{font:700 24px ui-monospace,Menlo,monospace;color:#F8FAFC}
-#over .box b.best{color:#2DD4BF}
+#over .box b.best{color:#FBBF24}
 #again{width:100%;height:68px;border:0;border-radius:20px;background:#2DD4BF;color:#04201C;font-size:20px;font-weight:700;font-family:inherit;cursor:pointer}
 #pull{position:absolute;left:50%;top:0;transform:translate(-50%,-40px);opacity:0;pointer-events:none;background:#141936;border:1px solid #2E3560;color:#CBD5E1;font-size:14px;font-weight:600;padding:10px 16px;border-radius:999px;transition:opacity .15s;white-space:nowrap}
 #pull.ready{background:#2DD4BF;color:#04201C;border-color:#2DD4BF}
@@ -38,28 +38,28 @@ html,body{margin:0;height:100%;background:#0A0E22;color:#CBD5E1;font-family:-app
 </head>
 <body>
 <div id="app">
-  <div id="top"><canvas id="game" aria-label="로봇 러너 게임 화면"></canvas></div>
+  <div id="top"><canvas id="game" aria-label="Robot Runner game"></canvas></div>
   <div id="line"></div>
-  <div id="pad" role="button" aria-label="점프">
+  <div id="pad" role="button" aria-label="Jump">
     <div id="hint" style="display:flex;flex-direction:column;align-items:center;gap:16px">
       <div class="ring"><i></i></div>
-      <div class="big" id="hintBig">탭해서 시작</div>
-      <div class="small">아무 데나 터치하면 점프 · 짧게 누르면 낮게, 길게 누르면 높게</div>
-      <div class="small" style="opacity:.7">컴퓨터에서는 스페이스바 · 위 화살표</div>
+      <div class="big" id="hintBig">Tap to start</div>
+      <div class="small">Tap anywhere to jump · Short tap for a low jump, hold for a high jump</div>
+      <div class="small" style="opacity:.7">On a computer: Space or ↑</div>
     </div>
     <div id="over">
       <div class="row">
-        <div class="box"><span class="small">이번 점수</span><b id="sc">0</b></div>
-        <div class="box"><span class="small">최고 기록</span><b class="best" id="bs">0</b></div>
+        <div class="box"><span class="small">Score</span><b id="sc">0</b></div>
+        <div class="box"><span class="small">Best</span><b class="best" id="bs">0</b></div>
       </div>
       <div class="small" id="where"></div>
-      <button id="again">다시 하기</button>
-      <div class="small">아무 데나 눌러도 다시 시작해요</div>
+      <button id="again">Play again</button>
+      <div class="small">Tap anywhere to play again</div>
     </div>
-    <button id="sound" aria-label="소리 끄기"></button>
+    <button id="sound" aria-label="Mute sound"></button>
     <div id="pull" aria-live="polite"></div>
   </div>
 </div>
-<script src="game.js?v=6"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

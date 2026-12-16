@@ -2,7 +2,7 @@
 // Robot Runner: a Chrome-dino style runner. World units: the view is 260 x 160.
 (() => {
 const VW = 260, VH = 160, GROUND_SY = 124, ROBOT_SX = 40;
-const RS = 0.30, RW = 40 * RS, RH = 48 * RS; // robot about the height of a cone
+const RS = 0.35, RW = 40 * RS, RH = 48 * RS; // robot a little taller than a cone
 const cv = document.getElementById("game"), ctx = cv.getContext("2d");
 const pad = document.getElementById("pad"), hint = document.getElementById("hint"), over = document.getElementById("over");
 const hintBig = document.getElementById("hintBig");
@@ -21,7 +21,7 @@ const PAL = [
   { s1: "#BFE3F5", s2: "#D8EEF8", far: "#A9C4D6", near: "#94B0C4", win: "#B7CAD8", road: "#6B7A90", line: "#F8FAFC", dash: "#C7D0DC", under: "#4E5B6E" }, // day
   { s1: "#5A2A1F", s2: "#7A3A25", far: "#6A3324", near: "#522719", win: "#8A4A30", road: "#3A2420", line: "#FED7AA", dash: "#9A6A50", under: "#22120D" }  // dusk
 ];
-const TOD_NAMES = ["밤", "새벽", "낮", "노을"], DIST_NAMES = ["시내", "네온 상가", "고가도로", "공장 지대"];
+const TOD_NAMES = ["Night", "Dawn", "Day", "Sunset"], DIST_NAMES = ["Downtown", "Neon Market", "Skyway", "Factory"];
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const lerpC = (a, b, t) => { const x = hex(a), y = hex(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`; };
 const TOD_LEN = 5200, DIST_LEN = 3400;
@@ -121,16 +121,16 @@ const pullEl = document.getElementById("pull");
 function pullShow() {
   pullEl.style.opacity = pull.on ? "1" : "0";
   pullEl.style.transform = `translate(-50%, ${Math.min(90, pull.dy) - 40}px)`;
-  pullEl.textContent = pull.dy >= 80 ? "↻ 놓으면 새로 고침" : "↓ 더 끌어서 놓으면 새로 고침";
+  pullEl.textContent = pull.dy >= 80 ? "↻ Release to refresh" : "↓ Pull further to refresh";
   pullEl.classList.toggle("ready", pull.dy >= 80);
 }
 async function refresh() {
-  pullEl.textContent = "새로 고치는 중…";
+  pullEl.textContent = "Refreshing…";
   try {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=6", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=7", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -173,7 +173,7 @@ window.addEventListener("keyup", (e) => { if (e.code === "Space" || e.code === "
 let AC = null, muted = false;
 try { muted = localStorage.getItem("robot_mute") === "1"; } catch (e) {}
 const soundBtn = document.getElementById("sound");
-function drawSoundBtn() { soundBtn.innerHTML = muted ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 8a5 5 0 010 8"/></svg>'; soundBtn.setAttribute("aria-label", muted ? "소리 켜기" : "소리 끄기"); }
+function drawSoundBtn() { soundBtn.innerHTML = muted ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 8a5 5 0 010 8"/></svg>'; soundBtn.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound"); }
 soundBtn.addEventListener("pointerdown", (e) => { e.stopPropagation(); muted = !muted; try { localStorage.setItem("robot_mute", muted ? "1" : "0"); } catch (x) {} drawSoundBtn(); });
 drawSoundBtn();
 function audioInit() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === "suspended") AC.resume(); }
@@ -194,7 +194,7 @@ function gameOver() {
   S.mode = "over"; S.over = 0; best = Math.max(best, Math.floor(S.score)); try { localStorage.setItem("robot_best", String(best)); } catch (e) {}
   document.getElementById("sc").textContent = Math.floor(S.score); document.getElementById("bs").textContent = best;
   S.newBest = Math.floor(S.score) >= best && best > 0;
-  document.getElementById("where").textContent = `${DIST_NAMES[districtAt(S.r.x)]} · ${TOD_NAMES[palette(S.dist).tod]}까지 왔어요`;
+  document.getElementById("where").textContent = `You reached ${DIST_NAMES[districtAt(S.r.x)]} · ${TOD_NAMES[palette(S.dist).tod]}`;
   hint.style.display = "none"; over.style.display = "flex";
   beep(300, 0.5, "sawtooth", 0.05, 80);
 }
@@ -440,13 +440,13 @@ function render() {
     ctx.fillStyle = "rgba(5,7,15,.35)"; ctx.fillRect(0, 0, VW, VH);
     ctx.textAlign = "center"; ctx.fillStyle = "#F8FAFC"; ctx.font = "800 18px -apple-system, system-ui, sans-serif";
     ctx.fillText("GAME OVER", VW / 2, 66);
-    if (S.newBest) { ctx.fillStyle = "#5EEAD4"; ctx.font = "800 10px -apple-system, system-ui, sans-serif"; ctx.fillText("NEW BEST!", VW / 2, 82); }
+    if (S.newBest) { ctx.fillStyle = "#FBBF24"; ctx.font = "800 10px -apple-system, system-ui, sans-serif"; ctx.fillText("NEW BEST!", VW / 2, 82); }
     ctx.textAlign = "left";
   }
   if (pull.on) {
     ctx.fillStyle = "rgba(5,7,15,.45)"; ctx.fillRect(0, 0, VW, VH);
     ctx.textAlign = "center"; ctx.fillStyle = "#F8FAFC"; ctx.font = "700 11px -apple-system, system-ui, sans-serif";
-    ctx.fillText("일시정지", VW / 2, 70); ctx.textAlign = "left";
+    ctx.fillText("Paused", VW / 2, 70); ctx.textAlign = "left";
   }
 }
 
@@ -461,5 +461,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=6").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=7").catch(() => {});
 })();

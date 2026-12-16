@@ -1,6 +1,6 @@
-// v6: online, always fetch fresh files so the page and the game code match; offline, use the saved copies.
-const CACHE = "robot-v6";
-const CORE = ["./", "index.html", "game.js?v=6", "manifest.webmanifest", "icon.png"];
+// v7: online, always fetch fresh files so the page and the game code match; offline, use the saved copies.
+const CACHE = "robot-v7";
+const CORE = ["./", "index.html", "game.js?v=7", "manifest.webmanifest", "icon.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("robot-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
