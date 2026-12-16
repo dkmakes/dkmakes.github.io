@@ -50,7 +50,7 @@ function reset() {
   S = {
     mode: "ready", t: 0, dist: 0, speed: 150, lives: 3, inv: 0, hitFace: 0, score: 0,
     segs: [], plats: [], obs: [], genX: 0, genY: 0, lastChunk: "flat",
-    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0, charge: 0,
+    r: { x: 0, y: 0, vy: 0, ground: true, hold: 0, holding: false, rot: 0 }, bats: [], pops: [], bonus: 0, charge: 0, fly: null, flyUsed: false, moonY: 28,
     camY: 0, bg: [[], []], bgX: [0, 0], shake: 0, over: 0, buffer: 0, coyote: 0
   };
   addSeg(-200, 520, 0, 0, "road"); S.genX = 520; S.genY = 0;
@@ -146,7 +146,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js?v=12", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=13", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -179,7 +179,18 @@ function doJump() {
   const r = S.r; r.vy = -235; r.ground = false; r.hold = 0; r.holding = true; S.coyote = 0; S.buffer = 0; S.jumps = (S.jumps || 0) + 1; beep(520, 0.06, "square", 0.05);
 }
 function up() { pressed = false; pad.classList.remove("press"); const r = S.r; if (r.holding) { r.holding = false; if (r.vy < -120) r.vy = -120; } }
-pad.addEventListener("pointerdown", down); cv.addEventListener("pointerdown", down);
+pad.addEventListener("pointerdown", down);
+// Easter egg: tap the moon (or sun) once per game to fly sideways for 3 seconds at 1.5x speed
+cv.addEventListener("pointerdown", (e) => {
+  const b = cv.getBoundingClientRect(), lx = (e.clientX - b.left) / b.width * VW, ly = (e.clientY - b.top) / b.height * VH;
+  if (S.mode === "run" && !S.flyUsed && !pull.on && Math.hypot(lx - 150, ly - S.moonY) < 15) { e.preventDefault(); audioInit(); startFly(); return; }
+  down(e);
+});
+function startFly() {
+  const r = S.r; S.flyUsed = true; S.fly = { t: 0 }; r.ground = false; r.vy = 0; r.holding = false; S.buffer = 0;
+  beep(200, 0.5, "sawtooth", 0.045, 900); setTimeout(() => beep(700, 0.25, "triangle", 0.04, 1100), 120);
+}
+function flyFloor(cx) { const p = platAt(cx), sy = surfaceAt(cx); let g = sy; if (p) { const py = platY(p); if (g === null || py < g) g = py; } return g; }
 window.addEventListener("pointerup", up); window.addEventListener("pointercancel", (e) => { up(); if (pull.id === e.pointerId) { pull.id = null; pull.on = false; pullShow(); } });
 document.getElementById("again").addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); start(); });
 window.addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (!e.repeat) down(); } });
@@ -240,14 +251,19 @@ function update(dt) {
   const r = S.r;
   S.speed = speedAt(r.x);
   if (S.buffer > 0) S.buffer -= dt; if (S.coyote > 0) S.coyote -= dt;
-  const dx = S.speed * dt; r.x += dx; S.dist += dx;
+  const dx = S.speed * (S.fly ? 1.5 : 1) * dt; r.x += dx; S.dist += dx;
   const before = S.score; S.score = S.dist / 10 + S.bonus;
   if (Math.floor(S.score / 100) !== Math.floor(before / 100)) beep(880, 0.08, "square", 0.035, 1320);
   if (S.inv > 0) S.inv -= dt; if (S.hitFace > 0) S.hitFace -= dt; if (S.shake > 0) S.shake -= dt;
   while (S.genX < r.x + 700) genChunk();
   // physics
   const cx = r.x + RW / 2;
-  if (!r.ground) {
+  if (S.fly) {
+    const f = S.fly; f.t += dt;
+    const g = flyFloor(cx); if (g !== null) f.g = g;
+    const target = (f.g ?? r.y) - 36; r.y += (target - r.y) * Math.min(1, dt * 5); r.vy = 0; r.rot += (0 - r.rot) * Math.min(1, dt * 10);
+    if (f.t >= 3 && g !== null) { S.fly = null; r.vy = 0; S.inv = Math.max(S.inv, 0.6); }
+  } else if (!r.ground) {
     if (r.holding && pressed && r.hold < HOLD_MAX && r.vy < 0) { r.hold += dt; r.vy += G_HOLD * dt; }
     else { r.holding = false; r.vy += G * dt; }
     const prev = r.y; r.y += r.vy * dt;
@@ -267,10 +283,11 @@ function update(dt) {
   }
   // slope rotation
   let target = 0;
+  if (S.fly) target = r.rot;
   if (r.ground) { const a = surfaceAt(r.x + 4), b = surfaceAt(r.x + RW - 4); if (a !== null && b !== null && !platAt(cx)) target = Math.atan2(b - a, RW - 8) * 180 / Math.PI; }
   r.rot += (target - r.rot) * Math.min(1, dt * 12);
   // fall
-  if (r.y > S.camY + 150) { hurt(true); if (S.mode !== "run") return; }
+  if (!S.fly && r.y > S.camY + 150) { hurt(true); if (S.mode !== "run") return; }
   // obstacles
   const bx0 = r.x + RW * 0.17, bx1 = r.x + RW * 0.83, by0 = r.y - RH * 0.92, by1 = r.y - 2;
   for (const o of S.obs) {
@@ -278,7 +295,7 @@ function update(dt) {
     if (!o.alive) continue;
     if (o.vx && r.x > o.trig) o.x += o.vx * dt;
     const oy = o.plat ? platY(o.plat) : o.y, box = obBox(o, oy);
-    if (bx1 > box[0] && bx0 < box[2] && by1 > box[1] && by0 < box[3]) {
+    if (!S.fly && bx1 > box[0] && bx0 < box[2] && by1 > box[1] && by0 < box[3]) {
       if (S.inv <= 0) { hurt(false); o.fly = { vx: 120, vy: -200, y: 0, t: 0, rot: 0 }; o.alive = false; if (S.mode !== "run") return; }
     }
   }
@@ -291,7 +308,7 @@ function update(dt) {
   }
   for (const p of S.pops) p.t += dt; S.pops = S.pops.filter((p) => p.t < (p.col ? 1.1 : 0.7));
   // camera follows the ground height smoothly
-  S.camTarget = r.ground ? r.y : (S.camTarget ?? 0);
+  S.camTarget = S.fly ? (S.fly.g ?? S.camTarget) : r.ground ? r.y : (S.camTarget ?? 0);
   S.camY += ((S.camTarget) - S.camY) * Math.min(1, dt * 3.2);
   // cleanup
   const cut = r.x - 300;
@@ -404,7 +421,8 @@ function drawBg(pal, camX, base) {
   ctx.fillStyle = pal.s2; ctx.fillRect(0, base * 0.55, VW, VH);
   // sun / moon
   const tod = pal.tod, ox = 150, oy = tod === 2 ? 26 : 28;
-  if (tod !== 3) { ctx.fillStyle = tod === 2 ? "rgba(254,240,138,.9)" : "rgba(241,245,249,.55)"; ctx.beginPath(); ctx.arc(ox, oy + (base - GROUND_SY) * 0.15, 7, 0, 6.28); ctx.fill(); }
+  S.moonY = oy + (base - GROUND_SY) * 0.15;
+  ctx.fillStyle = tod === 2 ? "rgba(254,240,138,.9)" : tod === 3 ? "rgba(253,186,116,.8)" : "rgba(241,245,249,.55)"; ctx.beginPath(); ctx.arc(ox, S.moonY, 7, 0, 6.28); ctx.fill();
   for (let L = 0; L < 2; L++) {
     const off = camX * PAR[L]; genBg(L, off + VW + 40);
     const col = L ? pal.near : pal.far, by = base + (L ? 0 : -6);
@@ -462,11 +480,14 @@ function render() {
   {
     const face = S.hitFace > 0 || S.mode === "over" ? "hit" : r.ground ? "run" : "jump";
     const blink = S.inv > 0 && S.mode === "run" ? (Math.floor(S.t * 12) % 2 ? 0.35 : 1) : 1;
-    drawRobot(ROBOT_SX, SY(r.y), face, S.mode === "over" ? -16 : r.rot, !r.ground && r.vy < 60, blink);
+    if (S.fly) { const yb = SY(r.y), f = Math.sin(S.t * 40) * 3, L = 14 + f;
+      poly([ROBOT_SX + 4, yb - RH * 0.52, ROBOT_SX - L, yb - RH * 0.3, ROBOT_SX + 4, yb - RH * 0.08], "#FB923C", D, 0.8);
+      poly([ROBOT_SX + 4, yb - RH * 0.42, ROBOT_SX - L * 0.6, yb - RH * 0.3, ROBOT_SX + 4, yb - RH * 0.18], "#FDE047"); }
+    drawRobot(ROBOT_SX, SY(r.y), S.fly ? "jump" : face, S.mode === "over" ? -16 : r.rot, !S.fly && !r.ground && r.vy < 60, blink);
   }
   ctx.restore();
   // speed streaks when fast
-  if (S.mode === "run" && S.speed > 230) { ctx.strokeStyle = "rgba(125,211,252,.35)"; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { const yy = SY(r.y) - RH * 0.8 + k * 7, len = (S.speed - 200) / 8; ctx.beginPath(); ctx.moveTo(ROBOT_SX - 4 - k * 3, yy); ctx.lineTo(ROBOT_SX - 4 - k * 3 - len, yy); ctx.stroke(); } }
+  if (S.mode === "run" && (S.speed > 230 || S.fly)) { ctx.strokeStyle = "rgba(125,211,252,.35)"; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { const yy = SY(r.y) - RH * 0.8 + k * 7, len = S.fly ? 22 : (S.speed - 200) / 8; ctx.beginPath(); ctx.moveTo(ROBOT_SX - 4 - k * 3, yy); ctx.lineTo(ROBOT_SX - 4 - k * 3 - len, yy); ctx.stroke(); } }
   // HUD
   for (let i = 0; i < 3; i++) drawHeart(8 + i * 14, 8, i < S.lives);
   // battery gauge: 10 fills a heart
@@ -504,5 +525,5 @@ function frame(ts) {
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=12").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=13").catch(() => {});
 })();
