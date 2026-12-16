@@ -130,7 +130,7 @@ async function refresh() {
     const ks = (await caches.keys()).filter((k) => k.startsWith("robot-"));
     for (const k of ks) {
       const c = await caches.open(k);
-      for (const u of ["./", "index.html", "game.js", "manifest.webmanifest"]) {
+      for (const u of ["./", "index.html", "game.js?v=6", "manifest.webmanifest"]) {
         try { const r = await fetch(u, { cache: "reload" }); if (r.ok) await c.put(new URL(u, location.href).href, r); } catch (e) {}
       }
     }
@@ -454,12 +454,12 @@ function render() {
 let last = 0, paused = false;
 function frame(ts) {
   const dt = Math.min(0.033, (ts - last) / 1000 || 0); last = ts;
-  if (!paused) update(dt);
-  render();
   requestAnimationFrame(frame);
+  try { if (!paused) update(dt); } catch (e) { console.error(e); }
+  try { render(); } catch (e) { console.error(e); }
 }
 document.addEventListener("visibilitychange", () => { paused = document.hidden; });
 reset(); resize(); requestAnimationFrame((t) => { last = t; frame(t); });
 window.__robot = { get S() { return S; }, start, down, up };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=6").catch(() => {});
 })();
