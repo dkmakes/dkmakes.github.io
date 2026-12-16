@@ -2,7 +2,7 @@
 // Robot Runner: a Chrome-dino style runner. World units: the view is 260 x 160.
 (() => {
 const VW = 260, VH = 160, GROUND_SY = 124, ROBOT_SX = 40;
-const RS = 0.55, RW = 40 * RS, RH = 48 * RS; // robot drawn at 55%
+const RS = 0.38, RW = 40 * RS, RH = 48 * RS; // robot about the height of a barrier
 const cv = document.getElementById("game"), ctx = cv.getContext("2d");
 const pad = document.getElementById("pad"), hint = document.getElementById("hint"), over = document.getElementById("over");
 const hintBig = document.getElementById("hintBig");
@@ -59,10 +59,13 @@ function obstacleGap() { return S.speed * rr(1.25, 2.45) + 55; }
 function putObstacles(x0, x1, y, allowDrone) {
   let x = x0 + rr(60, 140);
   while (x < x1 - 30) {
-    const kinds = ["cone", "barrier", "crate"]; if (allowDrone && S.score > 120) kinds.push("droneLow", "droneHigh");
+    const kinds = ["cone", "barrier", "crate", "cone", "barrier"]; if (allowDrone && S.score > 120) kinds.push("droneLow", "droneMid"); if (allowDrone && S.score > 300) kinds.push("droneLow", "droneMid");
     const k = kinds[Math.floor(rnd() * kinds.length)];
-    const w = { cone: 14, barrier: 24, crate: 15, droneLow: 24, droneHigh: 24 }[k];
-    S.obs.push({ kind: k, x, y, w, alive: true, fly: null });
+    const w = { cone: 14, barrier: 24, crate: 15, droneLow: 24, droneMid: 24 }[k];
+    // some drones fly toward the robot, like the birds in the dino game
+    const vx = k.startsWith("drone") && S.score > 200 && rnd() < 0.55 ? -rr(40, 80) : 0;
+    if (vx) x += -vx * (x - S.r.x) / S.speed * 0.6;
+    S.obs.push({ kind: k, x, y, w, vx, alive: true, fly: null });
     if (S.score > 600 && rnd() < 0.15 && (k === "cone" || k === "crate")) { S.obs.push({ kind: k, x: x + w + 2, y, w, alive: true, fly: null }); x += w + 2; }
     x += obstacleGap();
   }
@@ -220,6 +223,7 @@ function update(dt) {
   for (const o of S.obs) {
     if (o.fly) { o.fly.t += dt; o.fly.vy += G * dt; o.x += o.fly.vx * dt; o.fly.y += o.fly.vy * dt; continue; }
     if (!o.alive) continue;
+    if (o.vx) o.x += o.vx * dt;
     const oy = o.plat ? platY(o.plat) : o.y, box = obBox(o, oy);
     if (bx1 > box[0] && bx0 < box[2] && by1 > box[1] && by0 < box[3]) {
       if (S.inv <= 0) { hurt(false); o.fly = { vx: 120, vy: -200, y: 0, t: 0, rot: 0 }; o.alive = false; if (S.mode !== "run") return; }
@@ -237,8 +241,8 @@ function obBox(o, y) {
     case "cone": return [o.x + 1, y - 16, o.x + 13, y];
     case "barrier": return [o.x, y - 16, o.x + 24, y];
     case "crate": return [o.x, y - 15, o.x + 15, y];
-    case "droneLow": return [o.x + 2, y - 26, o.x + 22, y - 15];
-    case "droneHigh": return [o.x + 2, y - 70, o.x + 22, y - 58];
+    case "droneLow": return [o.x + 3, y - 18, o.x + 21, y - 8];
+    case "droneMid": return [o.x + 3, y - 36, o.x + 21, y - 25];
   }
 }
 
@@ -291,7 +295,7 @@ function drawObstacle(o, sx, sy) {
     rrect(x, b - 15, 15, 15, 1.6); fillStroke("#F97316", D, 1.4);
     ctx.strokeStyle = "#C2410C"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + 2.5, b - 12.5); ctx.lineTo(x + 12.5, b - 2.5); ctx.moveTo(x + 12.5, b - 12.5); ctx.lineTo(x + 2.5, b - 2.5); ctx.stroke();
   } else {
-    const y = (o.kind === "droneLow" ? b - 27 : b - 71) + Math.sin(S.t * 5 + o.x) * 1.5;
+    const y = (o.kind === "droneLow" ? b - 19 : b - 37) + Math.sin(S.t * 5 + o.x * 0.1) * 1.2;
     ctx.strokeStyle = D; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x + 3, y + 2); ctx.lineTo(x + 21, y + 2); ctx.stroke();
     const sp = 3 + Math.abs(Math.sin(S.t * 30)) * 2.5;
     for (const rx of [x + 3, x + 21]) { ctx.beginPath(); ctx.ellipse(rx, y + 1, sp, 1.3, 0, 0, 6.28); fillStroke("#E2E8F0", D, 0.8); }

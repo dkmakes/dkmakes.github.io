@@ -1,4 +1,4 @@
-const CACHE = "robot-v3";
+const CACHE = "robot-v4";
 const CORE = ["./", "index.html", "game.js", "manifest.webmanifest", "icon.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("robot-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
