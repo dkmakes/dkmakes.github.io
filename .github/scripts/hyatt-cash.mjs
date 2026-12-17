@@ -27,6 +27,16 @@ const perNight = p => {
   return t ? Math.round(t / NIGHTS) : (r ? Math.round(r) : null);
 };
 
+// Name of the cheapest room Google lists for 4 guests (to tell a suite from a normal room).
+const roomName = p => {
+  let best = null;
+  for (const f of p?.featured_prices || []) for (const r of f.rooms || []) {
+    const v = r.total_rate?.extracted_lowest ?? r.rate_per_night?.extracted_lowest;
+    if (v && r.name && (!best || v < best[0])) best = [v, r.name];
+  }
+  return best ? best[1].slice(0, 80) : '';
+};
+
 let calls = 0;
 for (const [key, start] of (DEBUG ? next.slice(0, 1) : next)) {
   const prices = {};
@@ -50,9 +60,9 @@ for (const [key, start] of (DEBUG ? next.slice(0, 1) : next)) {
       if (DEBUG) debug.push({
         c: h.c, q: h.q, kind: Array.isArray(d.properties) ? 'list' : (d.name ? 'details' : 'other'),
         top: Array.isArray(d.properties) ? d.properties.slice(0, 5).map(p => [p.name, +score(h.n, p.name || '').toFixed(2), p.rate_per_night?.extracted_lowest, p.total_rate?.extracted_lowest]) : null,
-        name: d.name, rate: d.rate_per_night, total: d.total_rate, currency: d.search_parameters?.currency, keys: Object.keys(d).slice(0, 25), v,
+        room: roomName(d), name: d.name, rate: d.rate_per_night, total: d.total_rate, currency: d.search_parameters?.currency, keys: Object.keys(d).slice(0, 25), v,
       });
-      if (v) prices[h.c] = v;
+      if (v) prices[h.c] = [v, roomName(best)];
       console.log(key, h.c, v ?? 'no match');
     } catch (e) { console.log(h.c, 'failed:', e.message); }
   }

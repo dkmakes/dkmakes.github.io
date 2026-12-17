@@ -30,6 +30,7 @@ header.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-conte
 .win{border:1px solid #C9D0D8;background:#fff;color:#0E1726;border-radius:10px;padding:6px 12px;min-height:44px;font-size:13px;text-align:left}
 .win b{display:block;font-weight:500}.win span{font-size:12px;opacity:.8}
 .win[aria-pressed=true]{background:#0E1726;color:#fff;border-color:#0E1726}
+.dt{display:flex;flex-direction:column;font-size:12px;color:#4A5563;gap:2px}.dt input{font:inherit;font-size:14px;color:#0E1726;border:1px solid #C9D0D8;border-radius:10px;padding:0 10px;min-height:40px;background:#fff}
 .seg{display:flex;background:#EEF1F4;border-radius:10px;padding:4px;gap:4px}
 .seg button{border:none;border-radius:8px;padding:0 14px;min-height:38px;font-size:14px;background:transparent;color:#0E1726}
 .seg button[aria-pressed=true]{background:#fff}
@@ -73,17 +74,21 @@ var STD = {1:[3000,4500,6000,7500,9000],2:[6000,7500,10000,12000,15000],3:[8000,
 var SUITE = {1:[6000,7500,9000,10500,12000],2:[11000,12500,15000,17000,20000],3:[16000,20000,23000,25500,28000],4:[21000,24000,29000,31500,34000],5:[27000,32000,37000,42000,47000],6:[35000,40000,45000,50000,55000],7:[43000,48000,53000,63000,73000],8:[56000,66000,76000,86000,96000]};
 var AI = {A:[12000,15000,20000,22500,25000],B:[15000,20000,25000,30000,35000],C:[20000,25000,30000,35000,40000],D:[25000,30000,35000,45000,55000],E:[35000,45000,55000,65000,75000],F:[45000,55000,65000,75000,85000]};
 var RL = {eu:'Europe',nea:'Northeast Asia',gc:'Greater China',sea:'Southeast Asia',oce:'Oceania'};
-var WINS = [['ski','Ski break','13–21 Feb 2027','2027-02-13'],['spring','Spring break','20 Mar – 4 Apr 2027','2027-03-20'],['summer','Summer break','30 Jun – 3 Aug 2027','2027-06-30'],['fall','Fall break','23 Oct – 1 Nov 2027','2027-10-23'],['winter','Winter break','23 Dec 2027 – 9 Jan 2028','2027-12-23']];
+var WINS = [['ski','Ski break','13–21 Feb 2027','2027-02-13','2027-02-21'],['spring','Spring break','20 Mar – 4 Apr 2027','2027-03-20','2027-04-04'],['summer','Summer break','30 Jun – 3 Aug 2027','2027-06-30','2027-08-03'],['fall','Fall break','23 Oct – 1 Nov 2027','2027-10-23','2027-11-01'],['winter','Winter break','23 Dec 2027 – 9 Jan 2028','2027-12-23','2028-01-09']];
 var FIT = {yes:['Fits 4','b-yes'],suite:['Needs a suite','b-suite'],premium:['Premium room','b-premium'],two:['Needs 2 rooms','b-two'],unknown:['Check','b-unknown']};
 var CASHDATA = {}; var CASH = {}; var CASH_DATE = '';
-function pickCash(){var w=CASHDATA[S&&S.win];CASH=w?w.prices:{};CASH_DATE=w?w.checked.split('-').reverse().join('.'):'';}
+function cashKey(){if(S.win!=='custom')return S.win;for(var i=0;i<WINS.length;i++)if(S.from>=WINS[i][3]&&S.from<=WINS[i][4])return WINS[i][0];return ''}
+function pickCash(){var w=CASHDATA[cashKey()];CASH=w?w.prices:{};CASH_DATE=w?w.checked.split('-').reverse().join('.'):'';}
 var S = load() || {win:'spring',n:5,region:'all',fit:'fitOrSuite',lounge:true,cat:0,sort:'pts'};
 function load(){try{return JSON.parse(localStorage.getItem('hfp-v1'))}catch(e){return null}}
 function save(){try{localStorage.setItem('hfp-v1',JSON.stringify(S))}catch(e){}}
 function fmt(n){return Math.round(n).toLocaleString('en-US')}
 function k(n){return n>=1000?(Math.round(n/100)/10).toString().replace(/\.0$/,'')+'k':String(n)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function win(){for(var i=0;i<WINS.length;i++)if(WINS[i][0]===S.win)return WINS[i];return WINS[1]}
+function dshow(iso){var m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return +iso.slice(8)+' '+m[+iso.slice(5,7)-1]+' '+iso.slice(0,4)}
+function win(){if(S.win==='custom'&&S.from)return ['custom','Your dates',dshow(S.from)+' – '+dshow(addDays(S.from,S.n)),S.from];for(var i=0;i<WINS.length;i++)if(WINS[i][0]===S.win)return WINS[i];return WINS[1]}
+function setDates(){var a=document.getElementById('d-in').value,b=document.getElementById('d-out').value;if(!a)return;var n=b?Math.round((new Date(b)-new Date(a))/864e5):S.n;if(!(n>=1&&n<=30))n=S.n;S.win='custom';S.from=a;S.n=n;save();render()}
+function dateFields(){var a=win()[3];return '<div><span class="lab">Or your own dates</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="dt"><span>Check-in</span><input id="d-in" type="date" value="'+a+'" onchange="setDates()"></label><label class="dt"><span>Check-out</span><input id="d-out" type="date" value="'+addDays(a,S.n)+'" onchange="setDates()"></label></div></div>'}
 function addDays(iso,d){var t=new Date(iso+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+d);return t.toISOString().slice(0,10)}
 function link(h){var a=win()[3];return 'https://www.hyatt.com/shop/rooms/'+h.c+'?checkinDate='+a+'&checkoutDate='+addDays(a,S.n)+'&rooms=1&adults=2&kids=2'}
 function calc(h){
@@ -94,8 +99,9 @@ function calc(h){
   else if(h.fit==='two') o.sub='2 rooms · '+k(c[0])+'–'+k(c[4])+' per room per night';
   else if(h.fit==='premium') o.sub='Standard room · '+o.ppn+' · premium room costs more';
   else o.sub=o.ppn;
-  var cs=CASH[h.c]; o.cash=cs?cs*n:null; o.cashN=cs;
-  o.room=h.fit==='suite'?'suite':(h.fit==='two'?'2 rooms':'room for 4');
+  var cs=CASH[h.c],rn='';if(Array.isArray(cs)){rn=cs[1]||'';cs=cs[0]} o.cash=cs?cs*n:null; o.cashN=cs; o.rname=rn;
+  o.suite=rn?/suite|villa/i.test(rn):(h.fit==='suite'||h.fit==='premium');
+  o.room=o.suite?'Suite price':(h.fit==='two'?'2 rooms':'Room for 4');
   return o;
 }
 function lounge(h){return {yes:['✓ Club lounge','ok'],allinc:['✓ All-inclusive','ok'],no:['No club lounge','bad'],unknown:['Lounge not confirmed','muted']}[h.lg]}
@@ -124,7 +130,7 @@ function renderList(){
   var withCash=L.filter(function(h){return h.cash!=null}).sort(function(a,b){return a.cash-b.cash})[0];
   var h=head();
   h+='<div class="note card muted">Points = official World of Hyatt award chart range for your nights. Cash = typical Google Hotels price for 4 guests'+(CASH_DATE?' (checked '+CASH_DATE+')':'')+'. For exact prices and availability, open the hotel on hyatt.com.'+(Object.keys(CASHDATA).length?' Cash is refreshed on the 1st of each month for the next two breaks.':' <b style="color:#8A4B08">Cash prices are not connected yet.</b>')+'</div>';
-  h+='<section class="card search"><div><span class="lab">Trip window · MIS holidays</span><div class="chips">'+WINS.map(function(x){return '<button class="win" aria-pressed="'+(S.win===x[0])+'" onclick="set(\'win\',\''+x[0]+'\')"><b>'+x[1]+'</b><span>'+x[2]+'</span></button>'}).join('')+'</div></div><div><span class="lab">Nights</span>'+nights()+'</div><div class="box"><span class="lab" style="margin:0">Guests · rooms</span><span style="font-size:15px;font-weight:500">2 adults · 2 children (11, 9) · 1 room</span></div></section>';
+  h+='<section class="card search"><div><span class="lab">Trip window · MIS holidays</span><div class="chips">'+WINS.map(function(x){return '<button class="win" aria-pressed="'+(S.win===x[0])+'" onclick="set(\'win\',\''+x[0]+'\')"><b>'+x[1]+'</b><span>'+x[2]+'</span></button>'}).join('')+'</div></div>'+dateFields()+'<div><span class="lab">Nights</span>'+nights()+'</div><div class="box"><span class="lab" style="margin:0">Guests · rooms</span><span style="font-size:15px;font-weight:500">2 adults · 2 children (11, 9) · 1 room</span></div></section>';
   h+='<div class="grid"><aside class="card f">';
   h+='<div><h2>Region</h2><div class="chips">'+chip('region','all','All')+Object.keys(RL).map(function(r){return chip('region',r,RL[r])}).join('')+'</div></div>';
   h+='<div><h2>Four in one room</h2>'+[['fit','Standard room fits 4'],['fitOrSuite','Include hotels that need a suite'],['all','All (incl. premium, 2 rooms, unchecked)']].map(function(o){return '<button class="opt" aria-pressed="'+(S.fit===o[0])+'" onclick="set(\'fit\',\''+o[0]+'\')">'+o[1]+'</button>'}).join('')+'</div>';
@@ -142,7 +148,7 @@ function renderList(){
       h+='<td><span class="badge '+f[1]+'">'+f[0]+'</span><div class="small muted" style="margin-top:4px">'+esc(x.note)+'</div></td>';
       h+='<td><div class="'+lg[1]+'" style="font-size:13px">'+lg[0]+'</div><div class="small muted">'+(x.lg==='allinc'?'Meals included':'Breakfast for 4 (Globalist)')+'</div></td>';
       h+='<td><div class="num" style="font-size:16px;white-space:nowrap">'+k(x.lo)+' – '+k(x.hi)+'</div><div class="small muted">'+x.sub+'</div>'+(x.alt?'<div class="tiny alt">'+x.alt+'</div>':'')+'</td>';
-      h+='<td>'+(x.cash!=null?'<div class="num" style="font-size:16px">~€'+fmt(x.cash)+'</div><div class="small muted">'+x.room+' · ~€'+fmt(x.cashN)+' per night</div>':'<div class="muted">—</div><div class="tiny muted">'+(Object.keys(CASHDATA).length?(CASH_DATE?'no price found':'checked for the next 2 breaks only'):'not connected yet')+'</div>')+'</td>';
+      h+='<td>'+(x.cash!=null?(x.suite?'<span class="badge b-suite" style="margin-bottom:4px">Suite</span>':'')+'<div class="num" style="font-size:16px">~€'+fmt(x.cash)+'</div><div class="small muted">'+x.room+' · ~€'+fmt(x.cashN)+' per night</div>'+(x.rname?'<div class="tiny muted">'+esc(x.rname)+'</div>':''):'<div class="muted">—</div><div class="tiny muted">'+(Object.keys(CASHDATA).length?(CASH_DATE?'no price found':(S.win==='custom'?'only for dates in a checked break':'checked for the next 2 breaks only')):'not connected yet')+'</div>')+'</td>';
       h+='<td><a href="'+link(x)+'" target="_blank" rel="noopener" style="font-size:13px;white-space:nowrap">hyatt.com ↗</a></td></tr>';
     });
     h+='</tbody></table></div><p class="small muted" style="margin:0">Points: Lowest to Top tier on the official chart (since 20 May 2026). Standard room, or standard suite where four need a suite; a Suite Upgrade Award lets you pay standard-room points instead. Two rooms doubles it. Family details from public sources, checked 17 Dec 2026. Always confirm room occupancy with the hotel before booking.</p>';
@@ -157,9 +163,9 @@ function renderDetail(code){
   var h='<a href="#" style="font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:36px">‹ Back to results</a>';
   h+='<header class="top" style="align-items:flex-end"><div><div class="muted" style="font-size:13px">'+esc(x.city)+', '+esc(x.co)+' · '+RL[x.r]+' · Category '+x.cat+'</div><h1 class="num" style="margin:4px 0 0;font-size:32px;letter-spacing:-.01em">'+esc(x.n)+'</h1><div class="chips" style="margin-top:10px"><span class="badge '+f[1]+'">'+f[0]+'</span><span class="badge '+(lg[1]==='ok'?'b-yes':'b-unknown')+'">'+lg[0].replace('✓ ','')+'</span></div></div><a class="btn" href="'+link(x)+'" target="_blank" rel="noopener">See exact prices on hyatt.com ↗</a></header>';
   h+='<div class="detail"><div class="stay"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">Your stay</b>'+nights(true)+'</div>';
-  h+='<div style="color:#C7D0DB">'+w[1]+' · from '+w[3].slice(8)+'/'+w[3].slice(5,7)+' · '+n+' nights · 2 adults + 2 children</div>';
+  h+='<div style="color:#C7D0DB">'+w[1]+' · '+dshow(w[3])+' – '+dshow(addDays(w[3],n))+' · '+n+' nights · 2 adults + 2 children</div>';
   h+='<div class="sep"><div style="font-size:13px;color:#C7D0DB">Points · '+n+' nights total</div><div class="num" style="font-size:28px">'+fmt(x.lo)+' – '+fmt(x.hi)+'</div><div style="font-size:13px;color:#C7D0DB">'+x.sub+'</div>'+(x.alt?'<div style="font-size:13px;color:#9FD3CC">'+x.alt+'</div>':'')+'</div>';
-  h+='<div class="sep"><div style="font-size:13px;color:#C7D0DB">Cash · '+n+' nights total</div>'+(x.cash!=null?'<div class="num" style="font-size:28px">~€'+fmt(x.cash)+'</div><div style="font-size:13px;color:#C7D0DB">'+x.room+' · ~€'+fmt(x.cashN)+' per night · Google Hotels, checked '+CASH_DATE+'</div>':'<div class="num" style="font-size:22px">—</div><div style="font-size:13px;color:#C7D0DB">Cash prices not connected yet · see hyatt.com</div>')+'</div></div>';
+  h+='<div class="sep"><div style="font-size:13px;color:#C7D0DB">Cash · '+n+' nights total</div>'+(x.cash!=null?'<div class="num" style="font-size:28px">~€'+fmt(x.cash)+'</div><div style="font-size:13px;color:#C7D0DB">'+(x.suite?'<b style="color:#fff">Suite price</b>':x.room)+' · ~€'+fmt(x.cashN)+' per night · Google Hotels, checked '+CASH_DATE+'</div>'+(x.rname?'<div style="font-size:12px;color:#9AA6B4">'+esc(x.rname)+'</div>':''):'<div class="num" style="font-size:22px">—</div><div style="font-size:13px;color:#C7D0DB">'+(Object.keys(CASHDATA).length?'No cash price for these dates':'Cash prices not connected yet')+' · see hyatt.com</div>')+'</div></div>';
   h+='<div class="card" style="padding:22px;display:flex;flex-direction:column;gap:10px"><h2 style="margin:0;font-size:15px">Four in one room</h2><div style="font-size:14px;line-height:1.6">'+esc(x.note)+'</div><div class="soft">Suite upgrade: <b>ask at check-in</b> · Globalist, when available'+(x.fit==='suite'?'<br><span class="muted">Not guaranteed here, and four need the suite: use a Suite Upgrade Award or book the suite.</span>':'')+'</div><div class="small muted">Public sources (hyatt.com room pages, booking sites, reviews) · checked '+x.chk.split('-').reverse().join('.')+'</div></div>';
   h+='<div class="card" style="padding:22px;display:flex;flex-direction:column;gap:10px"><h2 style="margin:0;font-size:15px">Lounge · breakfast</h2><div style="font-size:14px;line-height:1.6">'+lg[0]+'<br>'+(x.lg==='allinc'?'✓ Meals included':'✓ Breakfast for 4 (Globalist)')+'</div><div class="soft">Children in the lounge: '+(x.kids?esc(x.kids):'<b>not confirmed</b> · ask the hotel')+'</div><div class="small muted">Free parking on award stays until 29 Feb 2028</div></div></div>';
   return h;
