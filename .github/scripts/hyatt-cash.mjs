@@ -12,7 +12,10 @@ const WINDOWS = [
 ];
 const today = new Date().toISOString().slice(0, 10);
 const next = WINDOWS.filter(([, d]) => d > today).slice(0, 2);
-const hotels = JSON.parse(readFileSync('hyatt/cash-hotels.json', 'utf8'));
+const ONLY = (process.env.ONLY || '').split(',').map(x => x.trim()).filter(Boolean);
+const DEBUG = ONLY.length > 0; // test run: only these hotels, first window, writes hyatt/cash-debug.json
+const hotels = JSON.parse(readFileSync('hyatt/cash-hotels.json', 'utf8')).filter(h => !DEBUG || ONLY.includes(h.c));
+const debug = [];
 const out = existsSync('hyatt/cash.json') ? JSON.parse(readFileSync('hyatt/cash.json', 'utf8')) : { windows: {} };
 out.windows ||= {};
 
@@ -25,7 +28,7 @@ const perNight = p => {
 };
 
 let calls = 0;
-for (const [key, start] of next) {
+for (const [key, start] of (DEBUG ? next.slice(0, 1) : next)) {
   const prices = {};
   for (const h of hotels) {
     const u = new URL('https://serpapi.com/search.json');
@@ -44,12 +47,17 @@ for (const [key, start] of next) {
         best = best && best[0] >= 0.5 ? best[1] : null;
       } else if (d.name && score(h.n, d.name) >= 0.5) best = d;
       const v = perNight(best);
+      if (DEBUG) debug.push({
+        c: h.c, q: h.q, kind: Array.isArray(d.properties) ? 'list' : (d.name ? 'details' : 'other'),
+        top: Array.isArray(d.properties) ? d.properties.slice(0, 5).map(p => [p.name, +score(h.n, p.name || '').toFixed(2), p.rate_per_night?.extracted_lowest, p.total_rate?.extracted_lowest]) : null,
+        name: d.name, rate: d.rate_per_night, total: d.total_rate, currency: d.search_parameters?.currency, keys: Object.keys(d).slice(0, 25), v,
+      });
       if (v) prices[h.c] = v;
       console.log(key, h.c, v ?? 'no match');
     } catch (e) { console.log(h.c, 'failed:', e.message); }
   }
   out.windows[key] = { checked: today, nights: NIGHTS, prices };
 }
-out.t = new Date().toISOString();
-writeFileSync('hyatt/cash.json', JSON.stringify(out));
+if (DEBUG) writeFileSync('hyatt/cash-debug.json', JSON.stringify(debug, null, 1));
+else { out.t = new Date().toISOString(); writeFileSync('hyatt/cash.json', JSON.stringify(out)); }
 console.log('searches used:', calls);
