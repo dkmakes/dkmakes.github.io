@@ -421,7 +421,7 @@ function buildCompact(colored){
   const wrap=document.createElement('div');wrap.className='kbc';
   rows.forEach((r,i)=>{const row=document.createElement('div');row.className='row'+(i===1?' mid':'');
     r.forEach(id=>{const b=document.createElement('button');b.className='ck';b.dataset.k=id;
-      const lab={ShiftL:'⇧',Backspace:'⌫',space:'space',Enter:'Enter'}[id]||id.toUpperCase();
+      const lab={ShiftL:'⇧',Backspace:'⌫',space:'space',Enter:'Enter'}[id]||id;
       b.textContent=lab;b.setAttribute('aria-label',id);
       if(id==='ShiftL'||id==='Backspace')b.classList.add('w15');
       if(id==='space'){b.classList.add('w5','sm')}
@@ -448,7 +448,8 @@ function wireKeys(root,handler){
     else handler(id);
   });
 }
-function refreshShift(){document.querySelectorAll('[data-k="ShiftL"],[data-k="ShiftR"]').forEach(b=>b.classList.toggle('on',shiftOnce));}
+function refreshShift(){document.querySelectorAll('[data-k="ShiftL"],[data-k="ShiftR"]').forEach(b=>b.classList.toggle('on',shiftOnce));
+  document.querySelectorAll('.kbc .ck').forEach(b=>{const id=b.dataset.k;if(/^[a-z]$/.test(id))b.textContent=shiftOnce?id.toUpperCase():id;});}
 function markNext(root,ids){
   root.querySelectorAll('.next').forEach(b=>b.classList.remove('next'));
   ids.forEach(id=>{
