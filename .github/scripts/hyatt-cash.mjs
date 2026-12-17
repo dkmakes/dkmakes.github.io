@@ -1,0 +1,55 @@
+// Monthly: typical Google Hotels price for 2 adults + 2 children (11, 9),
+// for the next two MIS breaks, via SerpApi (free plan: 250 searches/month).
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+
+const KEY = process.env.SERPAPI_KEY;
+if (!KEY) { console.error('SERPAPI_KEY secret is missing'); process.exit(1); }
+
+const NIGHTS = 5;
+const WINDOWS = [
+  ['ski', '2027-02-13'], ['spring', '2027-03-20'], ['summer', '2027-06-30'],
+  ['fall', '2027-10-23'], ['winter', '2027-12-23'],
+];
+const today = new Date().toISOString().slice(0, 10);
+const next = WINDOWS.filter(([, d]) => d > today).slice(0, 2);
+const hotels = JSON.parse(readFileSync('hyatt/cash-hotels.json', 'utf8'));
+const out = existsSync('hyatt/cash.json') ? JSON.parse(readFileSync('hyatt/cash.json', 'utf8')) : { windows: {} };
+out.windows ||= {};
+
+const addDays = (iso, n) => { const t = new Date(iso + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const words = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['hotel', 'resort', 'spa', 'and', 'the', 'hyatt'].includes(w));
+const score = (a, b) => { const A = words(a), B = new Set(words(b)); return A.length ? A.filter(w => B.has(w)).length / A.length : 0; };
+const perNight = p => {
+  const t = p?.total_rate?.extracted_lowest, r = p?.rate_per_night?.extracted_lowest;
+  return t ? Math.round(t / NIGHTS) : (r ? Math.round(r) : null);
+};
+
+let calls = 0;
+for (const [key, start] of next) {
+  const prices = {};
+  for (const h of hotels) {
+    const u = new URL('https://serpapi.com/search.json');
+    Object.entries({
+      engine: 'google_hotels', q: h.q, check_in_date: start, check_out_date: addDays(start, NIGHTS),
+      adults: 2, children: 2, children_ages: '11,9', currency: 'EUR', gl: 'de', hl: 'en', api_key: KEY,
+    }).forEach(([k, v]) => u.searchParams.set(k, v));
+    calls++;
+    try {
+      const r = await fetch(u);
+      const d = await r.json();
+      if (d.error) { console.log(h.c, 'error:', d.error); continue; }
+      let best = null;
+      if (Array.isArray(d.properties)) {
+        best = d.properties.map(p => [score(h.n, p.name || ''), p]).sort((a, b) => b[0] - a[0])[0];
+        best = best && best[0] >= 0.5 ? best[1] : null;
+      } else if (d.name && score(h.n, d.name) >= 0.5) best = d;
+      const v = perNight(best);
+      if (v) prices[h.c] = v;
+      console.log(key, h.c, v ?? 'no match');
+    } catch (e) { console.log(h.c, 'failed:', e.message); }
+  }
+  out.windows[key] = { checked: today, nights: NIGHTS, prices };
+}
+out.t = new Date().toISOString();
+writeFileSync('hyatt/cash.json', JSON.stringify(out));
+console.log('searches used:', calls);

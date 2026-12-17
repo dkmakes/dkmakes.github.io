@@ -75,7 +75,8 @@ var AI = {A:[12000,15000,20000,22500,25000],B:[15000,20000,25000,30000,35000],C:
 var RL = {eu:'Europe',nea:'Northeast Asia',gc:'Greater China',sea:'Southeast Asia',oce:'Oceania'};
 var WINS = [['ski','Ski break','13–21 Feb 2027','2027-02-13'],['spring','Spring break','20 Mar – 4 Apr 2027','2027-03-20'],['summer','Summer break','30 Jun – 3 Aug 2027','2027-06-30'],['fall','Fall break','23 Oct – 1 Nov 2027','2027-10-23'],['winter','Winter break','23 Dec 2027 – 9 Jan 2028','2027-12-23']];
 var FIT = {yes:['Fits 4','b-yes'],suite:['Needs a suite','b-suite'],premium:['Premium room','b-premium'],two:['Needs 2 rooms','b-two'],unknown:['Check','b-unknown']};
-var CASH = {}; var CASH_DATE = '';
+var CASHDATA = {}; var CASH = {}; var CASH_DATE = '';
+function pickCash(){var w=CASHDATA[S&&S.win];CASH=w?w.prices:{};CASH_DATE=w?w.checked.split('-').reverse().join('.'):'';}
 var S = load() || {win:'spring',n:5,region:'all',fit:'fitOrSuite',lounge:true,cat:0,sort:'pts'};
 function load(){try{return JSON.parse(localStorage.getItem('hfp-v1'))}catch(e){return null}}
 function save(){try{localStorage.setItem('hfp-v1',JSON.stringify(S))}catch(e){}}
@@ -122,7 +123,7 @@ function renderList(){
   var minP=L.slice().sort(function(a,b){return a.lo-b.lo})[0];
   var withCash=L.filter(function(h){return h.cash!=null}).sort(function(a,b){return a.cash-b.cash})[0];
   var h=head();
-  h+='<div class="note card muted">Points = official World of Hyatt award chart range for your nights. Cash = typical Google Hotels price for 4 guests'+(CASH_DATE?' (checked '+CASH_DATE+')':'')+'. For exact prices and availability, open the hotel on hyatt.com.'+(CASH_DATE?'':' <b style="color:#8A4B08">Cash prices are not connected yet.</b>')+'</div>';
+  h+='<div class="note card muted">Points = official World of Hyatt award chart range for your nights. Cash = typical Google Hotels price for 4 guests'+(CASH_DATE?' (checked '+CASH_DATE+')':'')+'. For exact prices and availability, open the hotel on hyatt.com.'+(Object.keys(CASHDATA).length?' Cash is refreshed on the 1st of each month for the next two breaks.':' <b style="color:#8A4B08">Cash prices are not connected yet.</b>')+'</div>';
   h+='<section class="card search"><div><span class="lab">Trip window · MIS holidays</span><div class="chips">'+WINS.map(function(x){return '<button class="win" aria-pressed="'+(S.win===x[0])+'" onclick="set(\'win\',\''+x[0]+'\')"><b>'+x[1]+'</b><span>'+x[2]+'</span></button>'}).join('')+'</div></div><div><span class="lab">Nights</span>'+nights()+'</div><div class="box"><span class="lab" style="margin:0">Guests · rooms</span><span style="font-size:15px;font-weight:500">2 adults · 2 children (11, 9) · 1 room</span></div></section>';
   h+='<div class="grid"><aside class="card f">';
   h+='<div><h2>Region</h2><div class="chips">'+chip('region','all','All')+Object.keys(RL).map(function(r){return chip('region',r,RL[r])}).join('')+'</div></div>';
@@ -141,7 +142,7 @@ function renderList(){
       h+='<td><span class="badge '+f[1]+'">'+f[0]+'</span><div class="small muted" style="margin-top:4px">'+esc(x.note)+'</div></td>';
       h+='<td><div class="'+lg[1]+'" style="font-size:13px">'+lg[0]+'</div><div class="small muted">'+(x.lg==='allinc'?'Meals included':'Breakfast for 4 (Globalist)')+'</div></td>';
       h+='<td><div class="num" style="font-size:16px;white-space:nowrap">'+k(x.lo)+' – '+k(x.hi)+'</div><div class="small muted">'+x.sub+'</div>'+(x.alt?'<div class="tiny alt">'+x.alt+'</div>':'')+'</td>';
-      h+='<td>'+(x.cash!=null?'<div class="num" style="font-size:16px">~€'+fmt(x.cash)+'</div><div class="small muted">'+x.room+' · ~€'+fmt(x.cashN)+' per night</div>':'<div class="muted">—</div><div class="tiny muted">not connected yet</div>')+'</td>';
+      h+='<td>'+(x.cash!=null?'<div class="num" style="font-size:16px">~€'+fmt(x.cash)+'</div><div class="small muted">'+x.room+' · ~€'+fmt(x.cashN)+' per night</div>':'<div class="muted">—</div><div class="tiny muted">'+(Object.keys(CASHDATA).length?(CASH_DATE?'no price found':'checked for the next 2 breaks only'):'not connected yet')+'</div>')+'</td>';
       h+='<td><a href="'+link(x)+'" target="_blank" rel="noopener" style="font-size:13px;white-space:nowrap">hyatt.com ↗</a></td></tr>';
     });
     h+='</tbody></table></div><p class="small muted" style="margin:0">Points: Lowest to Top tier on the official chart (since 20 May 2026). Standard room, or standard suite where four need a suite; a Suite Upgrade Award lets you pay standard-room points instead. Two rooms doubles it. Family details from public sources, checked 17 Dec 2026. Always confirm room occupancy with the hotel before booking.</p>';
@@ -163,10 +164,10 @@ function renderDetail(code){
   h+='<div class="card" style="padding:22px;display:flex;flex-direction:column;gap:10px"><h2 style="margin:0;font-size:15px">Lounge · breakfast</h2><div style="font-size:14px;line-height:1.6">'+lg[0]+'<br>'+(x.lg==='allinc'?'✓ Meals included':'✓ Breakfast for 4 (Globalist)')+'</div><div class="soft">Children in the lounge: '+(x.kids?esc(x.kids):'<b>not confirmed</b> · ask the hotel')+'</div><div class="small muted">Free parking on award stays until 29 Feb 2028</div></div></div>';
   return h;
 }
-function render(){var c=location.hash.slice(1);document.getElementById('app').innerHTML=c?renderDetail(c):renderList();}
+function render(){pickCash();var c=location.hash.slice(1);document.getElementById('app').innerHTML=c?renderDetail(c):renderList();}
 window.addEventListener('hashchange',function(){render();window.scrollTo(0,0)});
 render();
-fetch('cash.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.prices){CASH=d.prices;CASH_DATE=d.checked||'';render()}}).catch(function(){});
+fetch('cash.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.windows){CASHDATA=d.windows;render()}}).catch(function(){});
 </script>
 </body>
 </html>
