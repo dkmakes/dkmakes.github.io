@@ -567,6 +567,46 @@ const RECIPES = [
   "Plain cookies keep up to 3 days airtight; glazed cookies are best the day they are glazed.",
   "Grams for baking soda, salt, spice, egg and tea are our conversions; the rest are from the recipe."
  ]
+},
+{
+ id:"lemon-yogurt-cake", art:"lemonloaf", title:"Lemon Yogurt Cake", ko:"레몬 요거트 케이크", sub:"Loaf with lemon syrup and glaze", cat:"Cakes",
+ base:10, unit:{en:"slices", ko:"조각"}, makesNote:"1 loaf (22 × 11 cm tin),",
+ preheat:"350°F (175°C, 155°C fan) at the start; tin greased, base lined, floured", chill:"None; cool before glazing",
+ scaleNote:"Sized for one 22 × 11 cm (8½ × 4¼ in) loaf tin. For double, bake two loaves; for half, use a small loaf tin and start checking at about 35 minutes.",
+ source:{name:"Barefoot Contessa at Home, p. 168"},
+ groups:[
+  {name:"Cake", items:[
+   "[[v:1.5]] cups all-purpose flour, Type 550 ([[g:188]])",
+   "[[v:2]] teaspoons baking powder (Backpulver, [[g:8]])",
+   "[[v:0.5]] teaspoon kosher salt ([[g:2]])",
+   "[[v:1]] cup plain whole-milk yogurt ([[g:245]])",
+   "[[v:1.333]] cups sugar, divided ([[g:267]]): [[v:1]] cup ([[g:200]]) for the cake, [[v:0.333]] cup ([[g:67]]) for the syrup",
+   "[[n:3]] extra-large eggs (about [[g:170]])",
+   "[[v:2]] teaspoons grated lemon zest, from 2 lemons ([[g:4]])",
+   "[[v:0.5]] teaspoon pure vanilla extract ([[g:2]])",
+   "[[v:0.5]] cup vegetable oil ([[g:110]])",
+   "[[v:0.333]] cup freshly squeezed lemon juice ([[g:80]])"
+  ]},
+  {name:"Glaze", items:[
+   "[[v:1]] cup confectioners' sugar (Puderzucker, [[g:120]])",
+   "[[v:2]] tablespoons freshly squeezed lemon juice ([[g:30]])"
+  ]}
+ ],
+ steps:[
+  "Preheat the oven. Grease a 22 × 11 cm loaf tin, line the base with baking paper, then grease and flour it.",
+  "Sift the flour, baking powder and salt into a bowl.",
+  "In another bowl, whisk the yogurt, [[v:1]] cup ([[g:200]]) sugar, eggs, lemon zest and vanilla.",
+  "Slowly whisk the dry ingredients into the wet ones. Fold in the oil with a spatula until fully mixed in.",
+  "Pour into the tin and bake about 50 minutes, until a skewer in the centre comes out clean.",
+  "Meanwhile, heat the [[v:0.333]] cup ([[g:80]]) lemon juice with the remaining [[v:0.333]] cup ([[g:67]]) sugar in a small pan until the sugar dissolves and the syrup is clear.",
+  "Cool the cake in the tin for 10 minutes, then set it on a rack over a tray. While it is still warm, pour the lemon syrup over and let it soak in. Cool.",
+  "Glaze: mix the powdered sugar and lemon juice and pour over the cooled cake."
+ ],
+ notes:[
+  "No electric mixer needed; a whisk and spatula are enough.",
+  "Extra-large eggs: in Germany use 3 size L eggs plus a spoonful of a fourth, or about 170 g beaten egg.",
+  "Grams are our conversions; the book gives cups and spoons only."
+ ]
 }
 ];
 
@@ -708,4 +748,12 @@ ART.gingerchai = `<circle cx="60" cy="60" r="56" fill="#f3e4d4"/><ellipse cx="60
 <path d="M24 86 C30 78 34 94 40 82 C44 74 48 94 54 80 C58 72 62 92 68 84" stroke="#fff8ee" stroke-width="2.6" fill="none" stroke-linecap="round"/>
 <path d="M56 78 C62 70 66 86 72 74 C76 68 80 84 86 72 C88 68 92 76 96 74" stroke="#fff8ee" stroke-width="2.4" fill="none" stroke-linecap="round"/>
 <circle cx="30" cy="80" r="0.9" fill="#f5e6d0"/><circle cx="62" cy="90" r="0.9" fill="#f5e6d0"/><circle cx="90" cy="82" r="0.9" fill="#f5e6d0"/>`;
+ART.lemonloaf = `<circle cx="60" cy="60" r="56" fill="#fbf3cf"/><ellipse cx="60" cy="104" rx="44" ry="7" fill="#ead9a0"/><ellipse cx="60" cy="100" rx="40" ry="6" fill="#fff"/>
+<path d="M22 96 L22 68 C22 60 30 56 40 56 L82 56 C92 56 98 60 98 68 L98 96 Z" fill="#d99a3e"/>
+<path d="M26 96 L26 70 C26 64 32 62 40 62 L80 62 C88 62 94 64 94 70 L94 96 Z" fill="#f3d27a"/>
+<path d="M20 66 C20 56 30 52 42 52 L80 52 C92 52 100 56 100 66 C100 70 96 70 96 74 C96 78 92 78 92 74 C92 70 88 70 88 76 C88 80 84 80 84 74 L80 70 C76 70 76 78 72 78 C68 78 70 70 64 70 L56 70 C52 70 52 80 48 80 C44 80 46 70 40 70 C36 70 36 76 32 76 C28 76 30 70 26 70 C22 70 20 70 20 66 Z" fill="#fffaf0"/>
+<path d="M30 58 L50 56" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="38" cy="84" r="1" fill="#e0b34e"/><circle cx="60" cy="88" r="1" fill="#e0b34e"/><circle cx="78" cy="84" r="1" fill="#e0b34e"/><circle cx="50" cy="92" r="1" fill="#e0b34e"/>
+<g transform="translate(88 32)"><ellipse rx="13" ry="10" fill="#f2c94c"/><ellipse rx="10" ry="7.5" fill="#fbe58a"/><path d="M0 -7 V7 M-9 0 H9 M-6 -5 L6 5 M-6 5 L6 -5" stroke="#f2c94c" stroke-width="1.3"/></g>
+<g transform="translate(30 32) rotate(-20)"><ellipse rx="14" ry="10" fill="#f2c94c"/><ellipse cx="-12" rx="3" ry="2.5" fill="#e0b13a"/><path d="M-4 -6 C0 -8 4 -7 6 -4" stroke="#fff3b0" stroke-width="2" fill="none" stroke-linecap="round"/></g>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
