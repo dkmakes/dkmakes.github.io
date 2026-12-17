@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hyatt Family Planner</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 40 40%27%3E%3Crect width=%2740%27 height=%2740%27 rx=%2710%27 fill=%27%230E1726%27/%3E%3Cg transform=%27translate(7 7) scale(1.083)%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M3 20V9l9-5 9 5v11%27/%3E%3Cpath d=%27M9 20v-6h6v6%27/%3E%3C/g%3E%3C/svg%3E">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -79,7 +80,9 @@ var FIT = {yes:['Fits 4','b-yes'],suite:['Needs a suite','b-suite'],premium:['Pr
 var CASHDATA = {}; var CASH = {}; var CASH_DATE = '';
 function cashKey(){if(S.win!=='custom')return S.win;for(var i=0;i<WINS.length;i++)if(S.from>=WINS[i][3]&&S.from<=WINS[i][4])return WINS[i][0];return ''}
 function pickCash(){var w=CASHDATA[cashKey()];CASH=w?w.prices:{};CASH_DATE=w?w.checked.split('-').reverse().join('.'):'';}
-var S = load() || {win:'spring',n:5,region:'all',fit:'fitOrSuite',lounge:true,cat:0,sort:'pts'};
+function defaults(){return {win:'spring',n:5,region:'all',fit:'fitOrSuite',lounge:true,cat:0,sort:'pts'}}
+var S = load() || defaults();
+function resetAll(){try{localStorage.removeItem('hfp-v1')}catch(e){}S=defaults();if(location.hash)history.replaceState(null,'',location.pathname);render();window.scrollTo(0,0)}
 function load(){try{return JSON.parse(localStorage.getItem('hfp-v1'))}catch(e){return null}}
 function save(){try{localStorage.setItem('hfp-v1',JSON.stringify(S))}catch(e){}}
 function fmt(n){return Math.round(n).toLocaleString('en-US')}
@@ -122,7 +125,7 @@ function set(k,v){S[k]=v;save();render()}
 function chip(k,v,label){return '<button class="chip" aria-pressed="'+(S[k]===v)+'" onclick="set(\''+k+'\','+JSON.stringify(v).replace(/"/g,"'")+')">'+label+'</button>'}
 function nights(dark){return '<div class="seg">'+[3,5,7].map(function(x){return '<button aria-pressed="'+(S.n===x)+'" onclick="set(\'n\','+x+')">'+x+' nights</button>'}).join('')+'</div>'}
 function head(){
-  return '<header class="top"><div class="logo"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11"></path><path d="M9 20v-6h6v6"></path></svg></i><div><div class="num" style="font-size:22px">Hyatt Family Planner</div><div class="muted" style="font-size:13px">Hyatt points · family of 4 in one room · worldwide except the US</div></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill dark">Globalist</span><span class="pill">Free parking on award stays · until 29 Feb 2028</span></div></header>';
+  return '<header class="top"><div class="logo"><i role="button" tabindex="0" title="Start over" aria-label="Start over: reset all filters" style="cursor:pointer" onclick="resetAll()" onkeydown="if(event.key===\'Enter\')resetAll()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11"></path><path d="M9 20v-6h6v6"></path></svg></i><div><div class="num" style="font-size:22px">Hyatt Family Planner</div><div class="muted" style="font-size:13px">Hyatt points · family of 4 in one room · worldwide except the US</div></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill dark">Globalist</span><span class="pill">Free parking on award stays · until 29 Feb 2028</span></div></header>';
 }
 function renderList(){
   var L=list(),w=win(),n=S.n;
@@ -160,7 +163,7 @@ function renderDetail(code){
   var x=null;H.forEach(function(h){if(h.c===code)x=Object.assign({},h,calc(h))});
   if(!x)return renderList();
   var f=FIT[x.fit],lg=lounge(x),w=win(),n=S.n;
-  var h='<a href="#" style="font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:36px">‹ Back to results</a>';
+  var h=head()+'<a href="#" style="font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:36px">‹ Back to results</a>';
   h+='<header class="top" style="align-items:flex-end"><div><div class="muted" style="font-size:13px">'+esc(x.city)+', '+esc(x.co)+' · '+RL[x.r]+' · Category '+x.cat+'</div><h1 class="num" style="margin:4px 0 0;font-size:32px;letter-spacing:-.01em">'+esc(x.n)+'</h1><div class="chips" style="margin-top:10px"><span class="badge '+f[1]+'">'+f[0]+'</span><span class="badge '+(lg[1]==='ok'?'b-yes':'b-unknown')+'">'+lg[0].replace('✓ ','')+'</span></div></div><a class="btn" href="'+link(x)+'" target="_blank" rel="noopener">See exact prices on hyatt.com ↗</a></header>';
   h+='<div class="detail"><div class="stay"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">Your stay</b>'+nights(true)+'</div>';
   h+='<div style="color:#C7D0DB">'+w[1]+' · '+dshow(w[3])+' – '+dshow(addDays(w[3],n))+' · '+n+' nights · 2 adults + 2 children</div>';
