@@ -607,6 +607,40 @@ const RECIPES = [
   "Extra-large eggs: in Germany use 3 size L eggs plus a spoonful of a fourth, or about 170 g beaten egg.",
   "Grams are our conversions; the book gives cups and spoons only."
  ]
+},
+{
+ id:"pumpkin-chocolate-chip-cookies", art:"pumpkincookie", title:"Pumpkin Chocolate Chip Cookies", ko:"펌킨 초코칩 쿠키", sub:"Soft and cakey, no mixer", cat:"Cookies",
+ base:24, unit:{en:"cookies", ko:"개"}, makesNote:"about",
+ preheat:"375°F (190°C, 170°C fan) at the start; line a tray", chill:"None",
+ scaleNote:"Cookie size and baking time stay the same; only the number of trays changes.",
+ source:{name:"Tastes Better From Scratch", url:"https://tastesbetterfromscratch.com/pumpkin-chocolate-chip-cookies/"},
+ groups:[{items:[
+  "[[v:1]] cup granulated sugar ([[g:200]])",
+  "[[v:0.5]] cup vegetable or canola oil (Rapsöl, [[g:110]])",
+  "[[v:1]] teaspoon milk ([[g:5]])",
+  "[[n:1]] large egg (about [[g:50]])",
+  "[[v:1]] teaspoon vanilla extract ([[g:4]])",
+  "[[v:1]] cup canned or homemade pumpkin purée ([[g:245]])",
+  "[[v:2]] cups all-purpose flour, Type 550 ([[g:250]])",
+  "[[v:1.5]] teaspoons ground cinnamon ([[g:3]])",
+  "[[v:0.5]] teaspoon salt ([[g:3]])",
+  "[[v:2]] teaspoons baking powder (Backpulver, [[g:8]])",
+  "[[v:1]] teaspoon baking soda (Natron, [[g:5]])",
+  "[[v:1.5]] cups semi-sweet or milk chocolate chips ([[g:260]])"
+ ]}],
+ steps:[
+  "Preheat the oven and line a baking tray with baking paper (or grease it lightly).",
+  "Stir the sugar and oil together in a mixing bowl.",
+  "Add the egg, milk, pumpkin and vanilla and mix until smooth.",
+  "In a separate bowl, combine the flour, cinnamon, salt, baking powder and baking soda.",
+  "Add the dry ingredients and the chocolate chips to the wet ingredients and stir just until combined.",
+  "Drop large spoonfuls of dough onto the tray.",
+  "Bake 10–12 minutes, until the tops are no longer glossy. Larger bakery-size cookies take 12–15 minutes and make about 18–20."
+ ],
+ notes:[
+  "Store in the fridge or freeze up to 2 months; at room temperature the tops turn sticky.",
+  "Oil, milk, egg and vanilla grams are our conversions; the rest are from the recipe."
+ ]
 }
 ];
 
@@ -756,4 +790,12 @@ ART.lemonloaf = `<circle cx="60" cy="60" r="56" fill="#fbf3cf"/><ellipse cx="60"
 <circle cx="38" cy="84" r="1" fill="#e0b34e"/><circle cx="60" cy="88" r="1" fill="#e0b34e"/><circle cx="78" cy="84" r="1" fill="#e0b34e"/><circle cx="50" cy="92" r="1" fill="#e0b34e"/>
 <g transform="translate(88 32)"><ellipse rx="13" ry="10" fill="#f2c94c"/><ellipse rx="10" ry="7.5" fill="#fbe58a"/><path d="M0 -7 V7 M-9 0 H9 M-6 -5 L6 5 M-6 5 L6 -5" stroke="#f2c94c" stroke-width="1.3"/></g>
 <g transform="translate(30 32) rotate(-20)"><ellipse rx="14" ry="10" fill="#f2c94c"/><ellipse cx="-12" rx="3" ry="2.5" fill="#e0b13a"/><path d="M-4 -6 C0 -8 4 -7 6 -4" stroke="#fff3b0" stroke-width="2" fill="none" stroke-linecap="round"/></g>`;
+ART.pumpkincookie = `<circle cx="60" cy="60" r="56" fill="#fbe8d2"/><ellipse cx="60" cy="106" rx="42" ry="7" fill="#eccfab"/><ellipse cx="60" cy="102" rx="38" ry="6" fill="#fff"/>
+<g transform="translate(88 34)"><ellipse rx="15" ry="12" fill="#e8822f"/><path d="M-6 -11 C-8 0 -8 4 -6 11 M6 -11 C8 0 8 4 6 11 M0 -12 V12" stroke="#c9661c" stroke-width="1.6" fill="none"/><path d="M0 -12 C0 -16 2 -18 4 -19" stroke="#5e8a3a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M3 -15 C8 -18 12 -15 10 -12 C7 -12 5 -13 3 -15 Z" fill="#6fae4f"/></g>
+<ellipse cx="74" cy="84" rx="26" ry="12" fill="#b8692c"/><ellipse cx="74" cy="80" rx="26" ry="11" fill="#e3954a"/>
+<ellipse cx="48" cy="92" rx="30" ry="12" fill="#ad6127"/><ellipse cx="48" cy="86" rx="30" ry="14" fill="#eba25a"/>
+<path d="M30 84 C36 80 42 86 48 82 M52 90 C58 86 62 90 66 88" stroke="#d48840" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M36 80 l5 -2 l2 4 l-5 2 Z M54 82 l4 -1 l1 4 l-4 1 Z M44 92 l5 0 l-1 4 l-4 -1 Z M28 88 l4 -1 l1 3 l-4 1 Z M62 92 l4 -1 l1 3 l-4 1 Z" fill="#3b2418"/>
+<path d="M68 74 l4 -1 l1 4 l-4 1 Z M82 78 l4 -1 l1 3 l-4 1 Z M76 86 l4 0 l-1 3 l-4 -1 Z" fill="#3b2418"/>
+<rect x="38" y="81" width="1.6" height="1.6" fill="#fff"/><rect x="56" y="83" width="1.6" height="1.6" fill="#fff"/><rect x="70" y="75" width="1.6" height="1.6" fill="#fff"/>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
