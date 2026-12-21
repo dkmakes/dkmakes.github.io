@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motion · 진단</title>
+<style>
+  body { margin:0; padding:max(16px, env(safe-area-inset-top)) 16px 40px; background:#0b0a14; color:#e8e6ff;
+    font:15px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; }
+  h1 { font-size:20px; margin:4px 0 6px; }
+  p { color:#b8b3dd; margin:6px 0 14px; }
+  button { font-size:16px; padding:12px 18px; border-radius:12px; border:1px solid #00f0ff; background:#17142b; color:#fff; margin:4px 6px 12px 0; }
+  #prev { background:#3a1630; border:1px solid #ff6b8b; border-radius:12px; padding:12px; margin-bottom:12px; }
+  ol { padding-left:22px; margin:0; }
+  li { margin:6px 0; }
+  .ok { color:#7dffb0; } .bad { color:#ff6b8b; } .warn { color:#ffd166; } .run { color:#9fdcff; }
+  .t { color:#8f8ab8; font-size:12px; }
+  pre { white-space:pre-wrap; word-break:break-all; font-size:12px; color:#8f8ab8; }
+</style>
+</head>
+<body>
+<h1>모션 게임 진단</h1>
+<p>아래 버튼을 누르면 항목을 하나씩 검사해요. 화면이 멈추면 30초 기다린 뒤 <b>새로고침</b>하세요. 마지막으로 멈춘 항목이 위에 빨갛게 표시돼요. 결과 화면을 캡처해서 보내주세요.</p>
+<div id="prev" hidden></div>
+<button id="go">진단 시작</button>
+<button id="cam">카메라 검사</button>
+<ol id="list"></ol>
+<pre id="ua"></pre>
+
+<script>
+const KEY = "motion-diag-running";
+const list = document.getElementById("list");
+document.getElementById("ua").textContent = navigator.userAgent;
+
+const prev = localStorage.getItem(KEY);
+if (prev) {
+  const el = document.getElementById("prev");
+  el.hidden = false;
+  el.textContent = "지난번에 여기서 멈췄어요: " + prev;
+}
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function withTimeout(p, ms){ let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("시간 초과 " + ms/1000 + "초")), ms); })]).finally(() => clearTimeout(t)); }
+
+async function step(name, fn, timeout = 20000){
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="run">⏳ ${name}…</span>`;
+  list.appendChild(li);
+  localStorage.setItem(KEY, name);
+  await sleep(120);            // let the screen repaint before a possibly blocking step
+  const t0 = performance.now();
+  try {
+    const r = await withTimeout(Promise.resolve().then(fn), timeout);
+    const ms = Math.round(performance.now() - t0);
+    const bad = r && r.bad, warn = r && r.warn;
+    li.innerHTML = `<span class="${bad ? "bad" : warn ? "warn" : "ok"}">${bad ? "✗" : warn ? "△" : "✓"} ${name}</span> <span class="t">${ms} ms</span><br><span class="t"></span>`;
+    li.querySelector(".t:last-child").textContent = (r && r.info) || "";
+  } catch (e) {
+    const ms = Math.round(performance.now() - t0);
+    li.innerHTML = `<span class="bad">✗ ${name}</span> <span class="t">${ms} ms</span><br><span class="t"></span>`;
+    li.querySelector(".t:last-child").textContent = String(e && e.message || e);
+  }
+  localStorage.removeItem(KEY);
+}
+
+const SIMD_BYTES = new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]);
+
+async function fetchTime(url){
+  const r = await fetch(url, { cache:"no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const b = await r.arrayBuffer();
+  return { info: (b.byteLength/1e6).toFixed(2) + " MB" };
+}
+
+document.getElementById("go").onclick = async () => {
+  list.innerHTML = "";
+  document.getElementById("prev").hidden = true;
+
+  await step("기본 정보", () => ({ info:
+    `WebAssembly: ${typeof WebAssembly} · Worker: ${typeof Worker} · OffscreenCanvas: ${typeof OffscreenCanvas} · ` +
+    `createImageBitmap: ${typeof createImageBitmap} · crossOriginIsolated: ${self.crossOriginIsolated} · 화면 ${innerWidth}×${innerHeight} @${devicePixelRatio}x` }));
+
+  await step("WebAssembly 사용 가능", () => {
+    if (typeof WebAssembly === "undefined") return { bad:true, info:"WebAssembly가 꺼져 있어요. 아이폰 '차단 모드(Lockdown Mode)'가 켜져 있으면 이렇게 돼요." };
+    return { info:"SIMD 지원: " + (WebAssembly.validate(SIMD_BYTES) ? "예" : "아니오") };
+  });
+
+  await step("WebAssembly 실행 속도", async () => {
+    if (typeof WebAssembly === "undefined") return { bad:true, info:"건너뜀" };
+    // tiny module: loop 5 million times
+    const bytes = new Uint8Array([0,97,115,109,1,0,0,0,1,6,1,96,1,127,1,127,3,2,1,0,7,8,1,4,108,111,111,112,0,0,10,23,1,21,1,1,127,3,64,32,1,65,1,106,34,1,32,0,72,13,0,11,32,1,11]);
+    const { instance } = await WebAssembly.instantiate(bytes);
+    const t0 = performance.now(); instance.exports.loop(5000000); const ms = performance.now() - t0;
+    return { warn: ms > 200, info: `500만 번 반복 ${ms.toFixed(0)} ms ` + (ms > 200 ? "(아주 느림: 차단 모드 등으로 고속 실행이 꺼져 있을 수 있어요)" : "(정상)") };
+  });
+
+  await step("JavaScript 실행 속도", () => {
+    const t0 = performance.now(); let x = 0; for (let i = 0; i < 5e6; i++) x = (x + i) | 0; const ms = performance.now() - t0;
+    return { warn: ms > 300, info: `500만 번 반복 ${ms.toFixed(0)} ms ` + (ms > 300 ? "(아주 느림)" : "(정상)") };
+  });
+
+  await step("인터넷: jsdelivr (엔진 파일)", () => fetchTime("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js"));
+  await step("인터넷: Google 모델 서버", () => fetchTime("https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"));
+  await step("인터넷: MoveNet 모델 서버", () => fetchTime("https://tfhub.dev/google/tfjs-model/movenet/singlepose/lightning/4/model.json?tfjs-format=file"));
+
+  await step("엔진 파일 컴파일 (TF.js WASM, 약 5MB)", async () => {
+    if (typeof WebAssembly === "undefined") return { bad:true, info:"건너뜀" };
+    const r = await fetch("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/tfjs-backend-wasm-simd.wasm");
+    const buf = await r.arrayBuffer();
+    const t0 = performance.now(); await WebAssembly.compile(buf); const ms = performance.now() - t0;
+    return { warn: ms > 3000, info: `${(buf.byteLength/1e6).toFixed(1)} MB 컴파일 ${ms.toFixed(0)} ms` };
+  }, 60000);
+
+  await step("엔진 파일 컴파일 (MediaPipe WASM, 약 10MB)", async () => {
+    if (typeof WebAssembly === "undefined") return { bad:true, info:"건너뜀" };
+    const r = await fetch("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_internal.wasm");
+    const buf = await r.arrayBuffer();
+    const t0 = performance.now(); await WebAssembly.compile(buf); const ms = performance.now() - t0;
+    return { warn: ms > 5000, info: `${(buf.byteLength/1e6).toFixed(1)} MB 컴파일 ${ms.toFixed(0)} ms` };
+  }, 90000);
+
+  await step("그래픽: 2D 캔버스", () => { const c = document.createElement("canvas"); const g = c.getContext("2d"); return g ? { info:"정상" } : { bad:true, info:"사용 불가" }; });
+
+  await step("그래픽: WebGL", () => {
+    const c = document.createElement("canvas"); const g = c.getContext("webgl");
+    if (!g) return { bad:true, info:"사용 불가" };
+    const ext = g.getExtension("WEBGL_debug_renderer_info");
+    return { info: ext ? g.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "정상" };
+  });
+
+  await step("그래픽: WebGL2", () => { const c = document.createElement("canvas"); return c.getContext("webgl2") ? { info:"정상" } : { warn:true, info:"사용 불가" }; });
+
+  await step("그래픽: 워커 안 WebGL2 (MediaPipe가 쓰는 방식)", () => new Promise((resolve) => {
+    if (typeof OffscreenCanvas === "undefined") return resolve({ warn:true, info:"OffscreenCanvas 없음" });
+    const src = "onmessage=()=>{try{const c=new OffscreenCanvas(64,64);const g=c.getContext('webgl2');postMessage(g?'정상':'사용 불가')}catch(e){postMessage('오류: '+e.message)}}";
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type:"text/javascript" })));
+    w.onmessage = (e) => { w.terminate(); resolve({ warn: e.data !== "정상", info: e.data }); };
+    w.onerror = (e) => { w.terminate(); resolve({ bad:true, info:"워커 오류: " + e.message }); };
+    w.postMessage(1);
+  }));
+
+  const li = document.createElement("li"); li.innerHTML = '<span class="ok">진단 끝. 이 화면을 캡처해서 보내주세요.</span>'; list.appendChild(li);
+};
+
+document.getElementById("cam").onclick = async () => {
+  await step("카메라 켜기", async () => {
+    const s = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:"user", width:{ideal:640}, height:{ideal:480} }, audio:false });
+    const tr = s.getVideoTracks()[0], st = tr.getSettings();
+    s.getTracks().forEach(t => t.stop());
+    return { info:`${st.width}×${st.height} @ ${st.frameRate ? Math.round(st.frameRate) : "?"}fps` };
+  });
+};
+</script>
+</body>
+</html>
