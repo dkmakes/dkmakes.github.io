@@ -81,7 +81,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "13";
+const VERSION = "14";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -463,8 +463,13 @@ function drawAvatar(M){
     g.addColorStop(0, "#ffffff"); g.addColorStop(0.28, "#ffffff"); g.addColorStop(0.45, COLOR[side]); g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.globalAlpha = v; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI*2); ctx.fill();
   }
+  const feet = {};
+  for (const [an, toe, side] of [[27,31,"L"],[28,32,"R"]]){
+    if (fade(an) <= 0) continue;
+    feet[side] = fade(toe) > 0 ? [(S[an][0]+S[toe][0])/2, (S[an][1]+S[toe][1])/2] : S[an];
+  }
   ctx.globalAlpha = 1;
-  S.hands = hands;
+  S.hands = hands; S.feet = feet;
   return S;
 }
 
@@ -529,8 +534,13 @@ function updateStatus(){
 const BPM = 120, BEAT = 60 / BPM, TRAVEL_BEATS = 2, COUNT_IN = 4;
 const beat = { ctx:null, running:false, t0:0, nextIdx:0, offsetMs:0, timer:null };
 // one entry per beat: [side, level] (side L / R / B = both; level 0 head, 1 chest, 2 waist), null = rest
-const PATTERN = [["L",1],null,["R",1],null, ["L",1],null,["R",1],null,
-                 ["L",1],["R",1],["L",1],["R",1], ["B",1],null,["B",1],null];
+const PATTERN = [
+  ["L","M"],null,["R","M"],null,  ["L","M"],null,["R","M"],null,
+  ["L","U"],null,["R","U"],null,  ["L","U"],null,["R","U"],null,
+  ["L","M"],["R","M"],["L","U"],["R","U"],  ["B","M"],null,["B","U"],null,
+  ["L","F"],null,["R","F"],null,  ["L","F"],null,["R","F"],null,
+  ["L","M"],null,["R","F"],null,  ["R","M"],null,["L","F"],null,
+  ["B","U"],null,["B","M"],null,  ["L","U"],null,["R","F"],null];
 
 function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
@@ -568,25 +578,27 @@ function heardBeats(){
 /* Block targets follow the avatar's body (smoothed) so they line up with the hands. */
 const anch = { locked:false, ready:false, cx:0, shW:0, headY:0, shY:0, hipY:0, Lx:0, Rx:0 };
 function updateAnchors(S, W, H){
-  const m = state.mirror ? -1 : 1;
-  let t;
-  if (S && state.calib){
-    const shW = Math.max(40, Math.abs(S[11][0] - S[12][0]));
-    t = { cx:(S[11][0]+S[12][0])/2, shW, headY:S[0][1], shY:(S[11][1]+S[12][1])/2, hipY:(S[23][1]+S[24][1])/2, Lx:S[11][0], Rx:S[12][0] };
-  } else {
-    const shW = Math.min(W, H) * 0.16, cx = W/2;
-    t = { cx, shW, headY:H*0.3, shY:H*0.4, hipY:H*0.62, Lx:cx + m*shW/2, Rx:cx - m*shW/2 };
-  }
-  if (anch.locked) return;
-  Object.assign(anch, t, { ready:true });
-  if (S && state.calib) anch.locked = true;          // target spots stay put after calibration
+  if (anch.locked || !S || !state.calib) return;
+  const P = state.pose, shW = Math.max(40, Math.abs(S[11][0] - S[12][0]));
+  Object.assign(anch, {
+    ready:true, locked:true, shW, cx:(S[11][0]+S[12][0])/2,
+    headY:S[0][1], shY:(S[11][1]+S[12][1])/2, hipY:(S[23][1]+S[24][1])/2,
+    sh:{ L:S[11], R:S[12] }, hip:{ L:S[23], R:S[24] }, ank:{ L:S[27], R:S[28] },
+    feet: P[27].v > 0.5 && P[28].v > 0.5,
+  });
 }
+// U = hand high (diagonal above the head), M = hand middle (arm out to the side), F = foot pad on the floor
 function blockTarget(side, level){
-  const out = (x) => x + Math.sign(x - anch.cx || 1) * anch.shW * 0.75;
-  const x = side === "L" ? out(anch.Lx) : out(anch.Rx);
-  const y = [anch.headY, anch.shY + (anch.hipY - anch.shY)*0.35, anch.hipY][level];
+  const W = innerWidth, H = innerHeight, sz = noteSize(level);
+  const outDir = (x) => Math.sign(x - anch.cx) || (side === "L" ? -1 : 1);
+  let x, y;
+  if (level === "U"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*0.95; y = anch.headY - anch.shW*0.25; }
+  else if (level === "M"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*1.1; y = anch.shY + (anch.hipY - anch.shY)*0.2; }
+  else { const b = anch.hip[side]; x = b[0] + outDir(b[0])*anch.shW*0.85; y = Math.max(anch.ank.L[1], anch.ank.R[1]); }
+  x = Math.max(sz*0.6, Math.min(W - sz*0.6, x)); y = Math.max(H*0.2, Math.min(H - sz*0.5, y));
   return [x, y];
 }
+function noteSize(level){ return Math.max(level === "F" ? 90 : 76, anch.shW * (level === "F" ? 1.2 : 1.0)); }
 function vanish(W, H){ return [W/2, H*0.12]; }
 function laneStart(side, W, H){ const m = state.mirror ? -1 : 1; const [vx, vy] = vanish(W, H); const d = side === "L" ? m : -m; return [vx + d*W*0.07, vy]; }
 function persp(z){ return 1 / (1 + 4*Math.max(0, z)); }
@@ -609,11 +621,13 @@ function drawTunnel(W, H){
 
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
-/* Hit judgement. The camera picture reaches us later than the sound, so the hand time is shifted back. */
-const CAM_LAG = 0.10;                          // seconds the pose result trails real life (tune later)
-const PERFECT = 0.10, GOOD = 0.22, LATE = 0.30; // seconds either side of the beat
-const game = { res:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0, prevHand:{}, pops:[] };
-function resetGame(){ game.res.clear(); Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, prevHand:{}, pops:[] }); }
+/* Hit judgement.
+   Timing only decides whether a hit counts (a wide window, because TV mirroring lags and wobbles).
+   Accuracy comes from position: how close the hand (or foot) got to the centre of the target.
+   The limb has to come in from outside; resting inside the target does not count. */
+const CAM_LAG = 0.10, WINDOW = 0.35;
+const game = { notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0, prev:{}, pops:[] };
+function resetGame(){ game.notes.clear(); Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, prev:{}, pops:[] }); }
 function hitSound(perfect){
   const c = beat.ctx; if (!c) return;
   const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
@@ -621,10 +635,10 @@ function hitSound(perfect){
   g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
   o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
 }
-function segHitsCircle(ax, ay, bx, by, cx, cy, r){
+function segDist(ax, ay, bx, by, cx, cy){
   const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
   const t = L2 ? Math.max(0, Math.min(1, ((cx-ax)*dx + (cy-ay)*dy) / L2)) : 0;
-  return Math.hypot(ax + t*dx - cx, ay + t*dy - cy) <= r;
+  return Math.hypot(ax + t*dx - cx, ay + t*dy - cy);
 }
 function judge(kind, x, y, side){
   if (kind === "M"){ game.nM++; game.combo = 0; }
@@ -636,65 +650,86 @@ function judge(kind, x, y, side){
   }
   game.pops.push({ kind, x, y, side, t:performance.now() });
 }
+function finish(n){
+  const sz = noteSize(n.level), perfR = sz * (n.level === "F" ? 0.35 : 0.3);
+  n.st.done = n.st.minD <= perfR ? "P" : "G";
+  judge(n.st.done, n.tx, n.ty, n.side);
+}
 
 function drawGame(S, W, H){
   updateAnchors(S, W, H);
-  // calibrating again: stop the blocks; calibrate() restarts with a count-in
   if ((!state.calib || state.wantCalib) && beat.running){ clockStop(); resetGame(); }
   if (!beat.ctx) return;
-  const size0 = Math.max(80, anch.shW * 1.1), R = size0 * 0.8;     // generous hit radius
-  if (beat.running){
-    const b = heardBeats(), bHand = b - CAM_LAG / BEAT;
+  if (beat.running && anch.locked){
+    const b = heardBeats(), bLimb = b - CAM_LAG / BEAT;
     const notes = [];
     for (let k = Math.max(COUNT_IN, Math.floor(b) - 2); k < b + TRAVEL_BEATS + 1; k++){
       const p = PATTERN[(k - COUNT_IN) % PATTERN.length]; if (!p) continue;
+      if (p[1] === "F" && !anch.feet) continue;                       // feet not in view: no foot notes
       for (const side of (p[0] === "B" ? ["L","R"] : [p[0]])){
+        const id = k + side + p[1];
+        let st = game.notes.get(id); if (!st){ st = { armed:false, inside:false, minD:Infinity, done:null }; game.notes.set(id, st); }
         const [tx, ty] = blockTarget(side, p[1]);
-        notes.push({ id:k + side, k, side, tx, ty, z:(k - b) / TRAVEL_BEATS, r:game.res.get(k + side) });
+        notes.push({ k, side, level:p[1], tx, ty, st, z:(k - b) / TRAVEL_BEATS });
       }
     }
-    // judge: the hand's path since the last frame must pass through the target, same colour only
-    const hands = (S && S.hands) || {};
+    const limbs = { hand:(S && S.hands) || {}, foot:(S && S.feet) || {} };
     for (const n of notes){
-      if (n.r) continue;
-      const dt = (bHand - n.k) * BEAT;                         // + late, - early
-      if (dt > LATE){ game.res.set(n.id, "M"); n.r = "M"; judge("M", n.tx, n.ty, n.side); continue; }
-      if (dt < -LATE) continue;
-      const h = hands[n.side], ph = game.prevHand[n.side];
-      if (!h) continue;
-      const hit = ph ? segHitsCircle(ph[0], ph[1], h[0], h[1], n.tx, n.ty, R) : Math.hypot(h[0]-n.tx, h[1]-n.ty) <= R;
-      if (hit){
-        const kind = Math.abs(dt) <= PERFECT ? "P" : Math.abs(dt) <= GOOD ? "G" : null;
-        if (kind){ game.res.set(n.id, kind); n.r = kind; judge(kind, n.tx, n.ty, n.side); }
-      }
-    }
-    game.prevHand = { L:hands.L, R:hands.R };
-    for (const key of game.res.keys()) if (parseInt(key) < b - 6) game.res.delete(key);
-
-    // where: target outline from 2 beats ahead; when: ring shrinking onto it, touching exactly on the click
-    notes.sort((a, c) => c.z - a.z);
-    for (const n of notes){
-      if (n.r) continue;
-      const col = COLOR[n.side];
-      if (n.z <= 1 && n.z > -0.4){
-        const a = n.z < 0 ? 1 + n.z/0.4 : Math.min(1, (1 - n.z) / 0.25);
-        ctx.globalAlpha = 0.7 * a; ctx.strokeStyle = col; ctx.lineWidth = 3;
-        roundRect(n.tx - size0/2, n.ty - size0/2, size0, size0, size0*0.18); ctx.stroke();
-        if (n.z >= 0){
-          ctx.globalAlpha = a; ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.arc(n.tx, n.ty, size0*0.6*(1 + 2.2*n.z), 0, Math.PI*2); ctx.stroke();
+      const st = n.st; if (st.done) continue;
+      const kind = n.level === "F" ? "foot" : "hand", cur = limbs[kind][n.side], prev = game.prev[kind + n.side];
+      const sz = noteSize(n.level), goodR = sz * (n.level === "F" ? 0.7 : 0.55);
+      const dt = (bLimb - n.k) * BEAT;
+      if (cur){
+        const d = Math.hypot(cur[0] - n.tx, cur[1] - n.ty);
+        if (d > goodR){
+          if (st.inside){ finish(n); continue; }                      // went in and came out again
+          if (prev && st.armed && Math.abs(dt) <= WINDOW){             // swept straight through between two frames
+            const sd = segDist(prev[0], prev[1], cur[0], cur[1], n.tx, n.ty);
+            if (sd <= goodR){ st.minD = sd; finish(n); continue; }
+          }
+          st.armed = true;                                             // seen outside: an entry will count
+        } else if (st.armed && Math.abs(dt) <= WINDOW){
+          st.inside = true; st.minD = Math.min(st.minD, d);
+          if (prev) st.minD = Math.min(st.minD, segDist(prev[0], prev[1], cur[0], cur[1], n.tx, n.ty));
         }
       }
-      if (n.z >= 0 && n.z <= 1){                              // the flying block
+      if (dt > WINDOW){
+        if (st.inside) finish(n);
+        else { st.done = "M"; judge("M", n.tx, n.ty, n.side); }
+      }
+    }
+    for (const side of ["L","R"]){ game.prev["hand" + side] = limbs.hand[side]; game.prev["foot" + side] = limbs.foot[side]; }
+    for (const key of game.notes.keys()) if (parseInt(key) < b - 6) game.notes.delete(key);
+
+    // where: target outline from 2 beats ahead; when: ring shrinking onto it, touching on the click
+    notes.sort((a, c) => c.z - a.z);
+    for (const n of notes){
+      if (n.st.done) continue;
+      const col = COLOR[n.side], sz = noteSize(n.level), foot = n.level === "F";
+      if (n.z <= 1 && n.z > -0.4){
+        const a = n.z < 0 ? 1 + n.z/0.4 : Math.min(1, (1 - n.z) / 0.25);
+        ctx.globalAlpha = 0.8 * a; ctx.strokeStyle = col; ctx.lineWidth = n.st.inside ? 6 : 3;
+        if (foot){ ctx.beginPath(); ctx.ellipse(n.tx, n.ty, sz*0.6, sz*0.22, 0, 0, Math.PI*2); ctx.stroke(); }
+        else { roundRect(n.tx - sz/2, n.ty - sz/2, sz, sz, sz*0.18); ctx.stroke(); }
+        ctx.globalAlpha = 0.35 * a; ctx.beginPath(); ctx.arc(n.tx, n.ty, 3, 0, Math.PI*2); ctx.fillStyle = col; ctx.fill();
+        if (n.z >= 0){
+          ctx.globalAlpha = a; ctx.lineWidth = 3;
+          const g = 1 + 1.4*n.z;
+          if (foot){ ctx.beginPath(); ctx.ellipse(n.tx, n.ty, sz*0.6*g, sz*0.22*g, 0, 0, Math.PI*2); ctx.stroke(); }
+          else { ctx.beginPath(); ctx.arc(n.tx, n.ty, sz*0.62*g, 0, Math.PI*2); ctx.stroke(); }
+        }
+      }
+      if (n.z >= 0 && n.z <= 1){                                       // the flying block
         const vx0 = W/2, vy0 = H*0.12, sx = vx0 + Math.sign(n.tx - vx0 || 1)*W*0.07;
-        const s = persp(n.z), x = sx + (n.tx - sx)*s, y = vy0 + (n.ty - vy0)*s, sz = size0 * Math.max(0.12, s) * 0.85;
-        ctx.globalAlpha = 0.55; ctx.fillStyle = col; roundRect(x - sz/2, y - sz/2, sz, sz, sz*0.18); ctx.fill();
-        ctx.globalAlpha = 1; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+        const s = persp(n.z), x = sx + (n.tx - sx)*s, y = vy0 + (n.ty - vy0)*s, bs = sz * Math.max(0.12, s) * 0.8;
+        ctx.globalAlpha = 0.55; ctx.fillStyle = col;
+        if (foot){ ctx.beginPath(); ctx.ellipse(x, y, bs*0.6, bs*0.22, 0, 0, Math.PI*2); }
+        else roundRect(x - bs/2, y - bs/2, bs, bs, bs*0.18);
+        ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;
 
-    // beat dots and count-in
     const cur = Math.floor(b), frac = b - cur, dy = H*0.1 + 40;
     for (let i = 0; i < 4; i++){
       const on = cur >= 0 && (cur % 4) === i, r = on ? 8 + 5*(1 - frac) : 6;
@@ -705,9 +740,9 @@ function drawGame(S, W, H){
       ctx.font = `700 ${Math.round(Math.min(W, H)*0.22)}px -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.globalAlpha = 1 - frac*0.7; ctx.fillStyle = "#ffffff"; ctx.fillText(String(COUNT_IN - cur), W/2, H*0.4);
       ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
+      if (!anch.feet){ ctx.font = "600 14px -apple-system, sans-serif"; ctx.fillText("발이 안 보여서 발 블록은 빼요", W/2, H*0.4 + Math.min(W,H)*0.16); }
     }
   }
-  // judgement pops
   const now = performance.now();
   game.pops = game.pops.filter(p => now - p.t < 700);
   ctx.textAlign = "center";
@@ -716,14 +751,13 @@ function drawGame(S, W, H){
     ctx.globalAlpha = 1 - u;
     if (p.kind !== "M"){
       ctx.strokeStyle = COLOR[p.side]; ctx.lineWidth = 6*(1 - u) + 1;
-      ctx.beginPath(); ctx.arc(p.x, p.y, size0*(0.5 + u*0.9), 0, Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, 40*(1 + u*1.5), 0, Math.PI*2); ctx.stroke();
     }
     ctx.font = "800 22px -apple-system, sans-serif";
     ctx.fillStyle = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#9dffb0" : "rgba(255,255,255,.6)";
-    ctx.fillText(p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS", p.x, p.y - size0*0.7 - u*20);
+    ctx.fillText(p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS", p.x, p.y - 50 - u*20);
   }
   ctx.globalAlpha = 1;
-  // score
   const judged = game.nP + game.nG + game.nM;
   if (judged || beat.running){
     const acc = judged ? Math.round((game.nP + game.nG*0.5) / judged * 100) : 100;
