@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Motion Game · Step 1 · Neon Mirror</title>
+<style>
+  :root { --cyan:#00f0ff; --pink:#ff2bd6; --bg:#05040c; --text:#e8e6ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow:hidden;
+    -webkit-user-select:none; user-select:none; }
+  canvas#stage { position:fixed; inset:0; width:100vw; height:100vh; display:block; }
+  /* The camera video is never shown on screen: it is only fed to the pose model. */
+  video#cam { position:fixed; width:1px; height:1px; opacity:0; pointer-events:none; left:0; top:0; }
+
+  #hud { position:fixed; top:max(12px, env(safe-area-inset-top)); left:12px; right:12px;
+    display:flex; justify-content:space-between; align-items:flex-start; gap:8px; pointer-events:none; }
+  .pill { background:rgba(20,16,40,.72); border:1px solid rgba(255,255,255,.12); border-radius:999px;
+    padding:6px 12px; font-size:13px; line-height:1.2; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  #status { font-weight:600; }
+  #status.ok { color:#7dffb0; border-color:rgba(125,255,176,.4); }
+  #status.warn { color:#ffd166; border-color:rgba(255,209,102,.5); }
+  #status.bad { color:#ff6b8b; border-color:rgba(255,107,139,.5); }
+
+  #controls { position:fixed; bottom:max(14px, env(safe-area-inset-bottom)); left:0; right:0;
+    display:flex; justify-content:center; gap:10px; flex-wrap:wrap; padding:0 12px; }
+  button { appearance:none; border:1px solid rgba(255,255,255,.18); background:rgba(25,20,50,.8); color:var(--text);
+    font-size:14px; padding:10px 14px; border-radius:12px; cursor:pointer; }
+  button.on { border-color:var(--cyan); box-shadow:0 0 10px rgba(0,240,255,.4); }
+
+  #start { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:18px; text-align:center; padding:24px; background:radial-gradient(circle at 50% 40%, #1b0f3a 0%, var(--bg) 70%); }
+  #start h1 { font-size:28px; letter-spacing:.5px; color:#fff;
+    text-shadow:0 0 12px var(--cyan), 0 0 24px var(--pink); }
+  #start p { max-width:420px; font-size:15px; line-height:1.5; color:#c9c5ef; }
+  #go { font-size:18px; padding:14px 28px; border-color:var(--cyan); box-shadow:0 0 16px rgba(0,240,255,.45); }
+  #msg { min-height:20px; font-size:14px; color:#ffd166; }
+  .small { font-size:12px !important; color:#8f8ab8 !important; }
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="stage"></canvas>
+
+<div id="hud" hidden>
+  <div class="pill" id="status">준비 중</div>
+  <div class="pill" id="perf">-- fps</div>
+</div>
+
+<div id="controls" hidden>
+  <button id="btnCam">카메라: 전면</button>
+  <button id="btnMirror" class="on">거울 모드</button>
+  <button id="btnModel">모델: Lite</button>
+  <button id="btnDebug">정보 보기</button>
+</div>
+
+<div id="start">
+  <h1>NEON MIRROR</h1>
+  <p>1단계 테스트: 카메라 앞에 서면 네온 막대 인형이 내 동작을 따라 움직여요.<br>
+     폰을 세워두고 2~3m 뒤로 물러나 몸 전체가 보이게 서 주세요.</p>
+  <button id="go">카메라 시작</button>
+  <div id="msg"></div>
+  <p class="small">카메라 영상은 화면에 표시되지 않으며, 저장하거나 전송하지 않아요. 관절 위치만 이 기기 안에서 계산해요.</p>
+</div>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const MODELS = {
+  lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+  full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+};
+
+const $ = (id) => document.getElementById(id);
+const video = $("cam"), canvas = $("stage"), ctx = canvas.getContext("2d");
+const statusEl = $("status"), perfEl = $("perf");
+
+const state = {
+  facing: "user",          // "user" = front camera, "environment" = rear camera
+  mirror: true,
+  modelKey: "lite",
+  debug: false,
+  landmarker: null,
+  stream: null,
+  lastVideoTime: -1,
+  fps: 0, inferMs: 0,
+  frames: 0, fpsT0: performance.now(),
+  pose: null,              // smoothed landmarks [{x,y,v}]
+  lastSeen: 0,
+  wakeLock: null,
+};
+
+/* ---------- One Euro filter: smooth when slow, responsive when fast ---------- */
+class LowPass { constructor(){ this.y=null; } f(x,a){ this.y = this.y===null ? x : a*x + (1-a)*this.y; return this.y; } }
+class OneEuro {
+  constructor(minCutoff=1.2, beta=0.02, dCutoff=1.0){ this.minCutoff=minCutoff; this.beta=beta; this.dCutoff=dCutoff;
+    this.x=new LowPass(); this.dx=new LowPass(); this.tPrev=null; this.xPrev=null; }
+  alpha(cutoff, dt){ const tau = 1/(2*Math.PI*cutoff); return 1/(1+tau/dt); }
+  filter(x, t){
+    if (this.tPrev===null){ this.tPrev=t; this.xPrev=x; return this.x.f(x,1); }
+    const dt = Math.max((t-this.tPrev)/1000, 1/240); this.tPrev=t;
+    const dx = (x-this.xPrev)/dt; this.xPrev=x;
+    const edx = this.dx.f(dx, this.alpha(this.dCutoff, dt));
+    const cutoff = this.minCutoff + this.beta*Math.abs(edx);
+    return this.x.f(x, this.alpha(cutoff, dt));
+  }
+}
+const filters = Array.from({length:33}, () => ({ x:new OneEuro(), y:new OneEuro() }));
+function resetFilters(){ for (let i=0;i<33;i++) filters[i] = { x:new OneEuro(), y:new OneEuro() }; }
+
+/* ---------- Skeleton definition (MediaPipe 33-point indices) ---------- */
+// L = player's left side, R = player's right side
+const BONES = [
+  [11,12,"c"], [11,23,"c"], [12,24,"c"], [23,24,"c"],           // torso
+  [11,13,"L"], [13,15,"L"], [15,19,"L"],                         // left arm
+  [12,14,"R"], [14,16,"R"], [16,20,"R"],                         // right arm
+  [23,25,"L"], [25,27,"L"], [27,31,"L"],                         // left leg
+  [24,26,"R"], [26,28,"R"], [28,32,"R"],                         // right leg
+];
+const JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
+const COLOR = { L:"#00f0ff", R:"#ff2bd6", c:"#b9a7ff" };
+
+/* ---------- Canvas sizing ---------- */
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener("resize", resize); resize();
+
+/* Map normalized camera coords (0..1) into the screen, keeping the camera's aspect ratio. */
+function makeMapper(){
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  const W = innerWidth, H = innerHeight;
+  const s = Math.min(W/vw, H/vh) * 0.95;
+  const dw = vw*s, dh = vh*s, ox = (W-dw)/2, oy = (H-dh)/2;
+  return { ox, oy, dw, dh, map:(x,y) => [ox + (state.mirror ? 1-x : x)*dw, oy + y*dh] };
+}
+
+/* ---------- Camera ---------- */
+async function startCamera(){
+  stopCamera();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio:false,
+    video:{ facingMode:state.facing, width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:60, max:60} }
+  });
+  state.stream = stream;
+  video.srcObject = stream;
+  await video.play();
+  state.lastVideoTime = -1;
+  resetFilters();
+}
+function stopCamera(){
+  if (state.stream){ state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+}
+
+/* ---------- Pose model ---------- */
+async function loadModel(){
+  statusEl.textContent = "인식 모델 불러오는 중…"; statusEl.className = "";
+  const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+  const opts = (delegate) => ({
+    baseOptions:{ modelAssetPath:MODELS[state.modelKey], delegate },
+    runningMode:"VIDEO", numPoses:1,
+    minPoseDetectionConfidence:0.5, minPosePresenceConfidence:0.5, minTrackingConfidence:0.5,
+  });
+  if (state.landmarker){ state.landmarker.close(); state.landmarker = null; }
+  try { state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch (e) { console.warn("GPU delegate failed, using CPU", e);
+              state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("CPU")); }
+}
+
+/* ---------- Main loop ---------- */
+function loop(){
+  requestAnimationFrame(loop);
+  const now = performance.now();
+
+  if (state.landmarker && video.readyState >= 2 && video.currentTime !== state.lastVideoTime){
+    state.lastVideoTime = video.currentTime;
+    const t0 = performance.now();
+    const res = state.landmarker.detectForVideo(video, t0);
+    state.inferMs = state.inferMs*0.9 + (performance.now()-t0)*0.1;
+    state.frames++;
+
+    const lm = res.landmarks && res.landmarks[0];
+    if (lm){
+      state.pose = lm.map((p,i) => ({
+        x: filters[i].x.filter(p.x, t0),
+        y: filters[i].y.filter(p.y, t0),
+        v: p.visibility ?? 1,
+      }));
+      state.lastSeen = t0;
+    } else if (t0 - state.lastSeen > 400){
+      state.pose = null; resetFilters();
+    }
+  }
+
+  if (now - state.fpsT0 >= 1000){
+    state.fps = state.frames * 1000 / (now - state.fpsT0);
+    state.frames = 0; state.fpsT0 = now;
+    perfEl.textContent = state.debug
+      ? `${state.fps.toFixed(0)} fps · 인식 ${state.inferMs.toFixed(0)} ms · ${video.videoWidth}×${video.videoHeight}`
+      : `${state.fps.toFixed(0)} fps`;
+  }
+
+  draw(now);
+  updateStatus();
+}
+
+/* ---------- Drawing ---------- */
+let gridPhase = 0;
+function draw(now){
+  const W = innerWidth, H = innerHeight;
+  ctx.clearRect(0,0,W,H);
+  drawFloor(W, H, now);
+
+  const M = makeMapper();
+  if (state.debug){
+    ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1;
+    ctx.strokeRect(M.ox, M.oy, M.dw, M.dh);
+  }
+  if (!state.pose) return;
+  const P = state.pose;
+  const vis = (i) => P[i].v > 0.5;
+  const scale = Math.min(M.dw, M.dh);
+  const lw = Math.max(4, scale * 0.018);
+
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  // two passes: wide glow, then bright core
+  for (const pass of [0,1]){
+    for (const [a,b,side] of BONES){
+      if (!vis(a) || !vis(b)) continue;
+      const [x1,y1] = M.map(P[a].x, P[a].y), [x2,y2] = M.map(P[b].x, P[b].y);
+      ctx.strokeStyle = pass === 0 ? COLOR[side] : "#ffffff";
+      ctx.lineWidth = pass === 0 ? lw*2.2 : lw*0.55;
+      ctx.shadowColor = COLOR[side];
+      ctx.shadowBlur = pass === 0 ? lw*3 : lw*1.2;
+      ctx.globalAlpha = pass === 0 ? 0.55 : 1;
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // joints
+  for (const i of JOINTS){
+    if (!vis(i)) continue;
+    const [x,y] = M.map(P[i].x, P[i].y);
+    const side = [11,13,15,23,25,27].includes(i) ? "L" : "R";
+    ctx.fillStyle = "#fff"; ctx.shadowColor = COLOR[side]; ctx.shadowBlur = lw*2;
+    ctx.beginPath(); ctx.arc(x,y,lw*0.75,0,Math.PI*2); ctx.fill();
+  }
+
+  // head: circle around nose, sized by shoulder width
+  if (vis(0) && vis(11) && vis(12)){
+    const [nx,ny] = M.map(P[0].x, P[0].y);
+    const [ax,ay] = M.map(P[11].x, P[11].y), [bx,by] = M.map(P[12].x, P[12].y);
+    const r = Math.hypot(ax-bx, ay-by) * 0.32;
+    ctx.strokeStyle = "#b9a7ff"; ctx.lineWidth = lw*0.9; ctx.shadowColor = "#b9a7ff"; ctx.shadowBlur = lw*3;
+    ctx.beginPath(); ctx.arc(nx, ny - r*0.15, r, 0, Math.PI*2); ctx.stroke();
+  }
+
+  // hands: bigger glowing dots (these will hit blocks in later steps)
+  for (const [i, side] of [[15,"L"],[16,"R"]]){
+    if (!vis(i)) continue;
+    const [x,y] = M.map(P[i].x, P[i].y);
+    const g = ctx.createRadialGradient(x,y,0,x,y,lw*4);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.35, COLOR[side]); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.shadowBlur = 0; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x,y,lw*4,0,Math.PI*2); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+
+  if (state.debug) drawDebug(M, P);
+}
+
+function drawFloor(W, H, now){
+  // simple perspective neon grid as a stage
+  const horizon = H*0.55;
+  gridPhase = (now/1000*0.6) % 1;
+  ctx.save();
+  ctx.strokeStyle = "rgba(140,80,255,.22)"; ctx.lineWidth = 1;
+  for (let i=-10;i<=10;i++){
+    ctx.beginPath(); ctx.moveTo(W/2 + i*W*0.02, horizon); ctx.lineTo(W/2 + i*W*0.16, H); ctx.stroke();
+  }
+  for (let k=0;k<10;k++){
+    const t = (k + gridPhase)/10, y = horizon + (H-horizon)*t*t;
+    ctx.globalAlpha = t; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawDebug(M, P){
+  ctx.font = "12px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.7)";
+  const m = bodyMetrics(P);
+  if (!m) return;
+  const lines = [
+    `몸 높이: ${(m.height*100).toFixed(0)}% (화면 대비)`,
+    `몸 중심 x: ${(m.cx*100).toFixed(0)}%`,
+    `어깨 폭: ${(m.shoulder*100).toFixed(1)}%`,
+    `머리 보임: ${m.headVisible ? "예" : "아니오"} · 발 보임: ${m.feetVisible ? "예" : "아니오"}`,
+  ];
+  lines.forEach((s,i) => ctx.fillText(s, 14, innerHeight - 110 + i*16));
+}
+
+/* ---------- Body position checks (warnings for later steps) ---------- */
+function bodyMetrics(P){
+  if (!P) return null;
+  const headVisible = P[0].v > 0.5 && P[0].y > 0.02;
+  const feetVisible = (P[27].v > 0.5 && P[27].y < 0.98) || (P[28].v > 0.5 && P[28].y < 0.98);
+  const ys = [0,27,28].filter(i => P[i].v > 0.5).map(i => P[i].y);
+  const height = ys.length >= 2 ? Math.max(...ys) - Math.min(...ys) : 0;
+  const cxRaw = (P[23].x + P[24].x)/2;
+  const cx = state.mirror ? 1 - cxRaw : cxRaw;
+  const shoulder = Math.hypot(P[11].x-P[12].x, P[11].y-P[12].y);
+  return { headVisible, feetVisible, height, cx, shoulder };
+}
+
+function setStatus(text, cls){ if (statusEl.textContent !== text) statusEl.textContent = text; statusEl.className = "pill " + cls; }
+function updateStatus(){
+  if (!state.landmarker) return;
+  const m = bodyMetrics(state.pose);
+  if (!m){ setStatus("사람을 찾는 중… 카메라 앞에 서 주세요", "bad"); return; }
+  if (m.shoulder > 0.38 || m.height > 0.92){ setStatus("너무 가까워요 · 한 걸음 뒤로", "warn"); return; }
+  if (!m.headVisible){ setStatus("머리가 잘렸어요 · 뒤로 물러나 주세요", "warn"); return; }
+  if (!m.feetVisible){ setStatus("발이 안 보여요 · 뒤로 물러나 주세요", "warn"); return; }
+  if (m.cx < 0.22){ setStatus("오른쪽으로 조금 이동해 주세요", "warn"); return; }
+  if (m.cx > 0.78){ setStatus("왼쪽으로 조금 이동해 주세요", "warn"); return; }
+  if (m.height < 0.35){ setStatus("조금 가까이 와 주세요", "warn"); return; }
+  setStatus("전신 인식됨 ✓", "ok");
+}
+
+/* ---------- Screen wake lock ---------- */
+async function keepAwake(){
+  try { if ("wakeLock" in navigator) state.wakeLock = await navigator.wakeLock.request("screen"); } catch(e){}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.stream) keepAwake(); });
+
+/* ---------- UI ---------- */
+$("go").addEventListener("click", async () => {
+  const msg = $("msg");
+  $("go").disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("NO_MEDIA");
+    msg.textContent = "카메라 켜는 중…";
+    await startCamera();
+    msg.textContent = "인식 모델 불러오는 중… (처음 한 번은 몇 초 걸려요)";
+    await loadModel();
+    $("start").hidden = true; $("hud").hidden = false; $("controls").hidden = false;
+    keepAwake();
+    requestAnimationFrame(loop);
+  } catch (e) {
+    console.error(e);
+    $("go").disabled = false;
+    if (e.name === "NotAllowedError") msg.textContent = "카메라 권한이 거부됐어요. 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.";
+    else if (e.name === "NotFoundError") msg.textContent = "사용할 수 있는 카메라를 찾지 못했어요.";
+    else if (e.message === "NO_MEDIA") msg.textContent = "이 브라우저에서는 카메라를 쓸 수 없어요. 사파리나 크롬에서 https 주소로 열어 주세요.";
+    else msg.textContent = "시작하지 못했어요: " + (e.message || e);
+  }
+});
+
+$("btnCam").addEventListener("click", async () => {
+  state.facing = state.facing === "user" ? "environment" : "user";
+  $("btnCam").textContent = "카메라: " + (state.facing === "user" ? "전면" : "후면");
+  try { await startCamera(); } catch(e){ console.error(e); }
+});
+$("btnMirror").addEventListener("click", () => {
+  state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror);
+});
+$("btnModel").addEventListener("click", async () => {
+  state.modelKey = state.modelKey === "lite" ? "full" : "lite";
+  $("btnModel").textContent = "모델: " + (state.modelKey === "lite" ? "Lite" : "Full");
+  try { await loadModel(); resetFilters(); } catch(e){ console.error(e); }
+});
+$("btnDebug").addEventListener("click", () => {
+  state.debug = !state.debug; $("btnDebug").classList.toggle("on", state.debug);
+});
+
+addEventListener("pagehide", stopCamera);
+</script>
+</body>
+</html>
