@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motion · 진단 2</title>
+<style>
+  body { margin:0; padding:max(16px, env(safe-area-inset-top)) 16px 40px; background:#0b0a14; color:#e8e6ff;
+    font:15px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; }
+  h1 { font-size:20px; margin:4px 0 6px; }
+  p { color:#b8b3dd; margin:6px 0 12px; }
+  button { font-size:15px; padding:11px 14px; border-radius:12px; border:1px solid #00f0ff; background:#17142b; color:#fff; margin:4px 6px 8px 0; }
+  #prev { background:#3a1630; border:1px solid #ff6b8b; border-radius:12px; padding:12px; margin-bottom:12px; white-space:pre-wrap; }
+  #beat { display:flex; gap:14px; align-items:center; margin:6px 0 12px; font-size:13px; color:#b8b3dd; }
+  .spin { width:18px; height:18px; border:3px solid #00f0ff; border-top-color:transparent; border-radius:50%; animation:sp 1s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #count { font-variant-numeric:tabular-nums; color:#7dffb0; }
+  #log { font-size:13px; white-space:pre-wrap; background:#120f22; border-radius:10px; padding:10px; min-height:60px; }
+  .ok { color:#7dffb0; } .bad { color:#ff6b8b; }
+  video { position:fixed; width:1px; height:1px; opacity:0; left:0; top:0; }
+</style>
+</head>
+<body>
+<h1>모션 게임 진단 2</h1>
+<p>버튼을 <b>위에서부터 하나씩</b> 눌러주세요. 하나가 끝나면(✓ 또는 ✗) 다음 버튼을 눌러요. 멈추면 아래 두 표시를 보고, 30초 뒤 새로고침한 다음 화면을 캡처해 주세요.</p>
+<div id="beat"><div class="spin"></div> 화면 표시 · <span>자바스크립트 <span id="count">0</span></span></div>
+<div id="prev" hidden></div>
+<div>
+  <button data-t="mn">1. MoveNet (카메라 없이)</button>
+  <button data-t="mp">2. MediaPipe (카메라 없이)</button>
+  <button data-t="cam_mn">3. 카메라 + MoveNet</button>
+  <button data-t="cam_mp">4. 카메라 + MediaPipe</button>
+</div>
+<div id="log"></div>
+<video id="v" playsinline muted autoplay></video>
+
+<script>
+const KEY = "motion-diag2";
+const logEl = document.getElementById("log");
+let n = 0; setInterval(() => { document.getElementById("count").textContent = ++n; }, 200);
+
+const prev = localStorage.getItem(KEY);
+if (prev) { const el = document.getElementById("prev"); el.hidden = false; el.textContent = "지난번 마지막 기록:\n" + prev; }
+
+let trail = [];
+function log(s, cls){
+  const line = `[${(performance.now()/1000).toFixed(1)}s] ${s}`;
+  trail.push(line); if (trail.length > 8) trail.shift();
+  localStorage.setItem(KEY, trail.join("\n"));
+  const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = line; logEl.appendChild(d);
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src)); document.head.appendChild(s); }); }
+
+const video = document.getElementById("v");
+async function camOn(){
+  log("카메라 켜는 중");
+  const s = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:"user", width:{ideal:640}, height:{ideal:480} } });
+  video.srcObject = s; await video.play();
+  log(`카메라 켜짐 ${video.videoWidth}×${video.videoHeight}`, "ok");
+}
+
+async function moveNet(withCam){
+  const base = "https://cdn.jsdelivr.net/npm/";
+  log("TF.js 불러오는 중"); await sleep(50);
+  if (!window.tf) await loadScript(base + "@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js");
+  if (!tf.loadGraphModel) await loadScript(base + "@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js");
+  if (!(tf.wasm && tf.wasm.setWasmPaths)) { await loadScript(base + "@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js"); tf.wasm.setWasmPaths(base + "@tensorflow/tfjs-backend-wasm@4.22.0/dist/"); }
+  if (!window.poseDetection) await loadScript(base + "@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js");
+  log("스크립트 OK · WASM 백엔드 시작"); await sleep(50);
+  const ok = await tf.setBackend("wasm"); await tf.ready();
+  log("백엔드: " + tf.getBackend() + " (" + ok + ")"); await sleep(50);
+  log("MoveNet 모델 만드는 중"); await sleep(50);
+  const det = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING });
+  log("MoveNet 준비됨", "ok"); await sleep(50);
+  let src;
+  if (withCam) src = video;
+  else { src = document.createElement("canvas"); src.width = 640; src.height = 480; src.getContext("2d").fillRect(0,0,640,480); }
+  for (let i = 0; i < 5; i++){
+    log(`인식 ${i+1}회 실행 중`); await sleep(30);
+    const t0 = performance.now(); const poses = await det.estimatePoses(src);
+    log(`인식 ${i+1}회: ${(performance.now()-t0).toFixed(0)} ms · 사람 ${poses.length}명`, "ok");
+  }
+  det.dispose();
+}
+
+async function mediaPipe(withCam){
+  log("MediaPipe 워커 시작"); await sleep(50);
+  const w = new Worker(new URL("./pose-worker.js", location.href), { type:"module" });
+  await new Promise((res, rej) => {
+    w.onerror = (e) => rej(new Error("worker: " + (e.message || "load failed")));
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "stage") log("워커: " + m.text);
+      else if (m.type === "ready") { log("MediaPipe 준비됨", "ok"); res(); }
+      else if (m.type === "error") rej(new Error(m.message));
+    };
+    w.postMessage({ type:"init", model:"lite", delegate:"CPU" });
+  });
+  for (let i = 0; i < 5; i++){
+    let bmp;
+    if (withCam) bmp = await createImageBitmap(video);
+    else { const c = document.createElement("canvas"); c.width = 640; c.height = 480; c.getContext("2d").fillRect(0,0,640,480); bmp = await createImageBitmap(c); }
+    log(`인식 ${i+1}회 실행 중`);
+    const r = await new Promise((res) => { w.onmessage = (e) => { if (e.data.type === "result") res(e.data); }; w.postMessage({ type:"frame", id:i, ts:performance.now(), bitmap:bmp }, [bmp]); });
+    log(`인식 ${i+1}회: ${r.ms.toFixed(0)} ms · ${r.landmarks ? "사람 있음" : "사람 없음"}${r.error ? " · 오류 " + r.error : ""}`, r.error ? "bad" : "ok");
+  }
+  w.terminate();
+}
+
+document.querySelectorAll("button[data-t]").forEach(b => b.onclick = async () => {
+  const t = b.dataset.t; trail = []; logEl.innerHTML = ""; document.getElementById("prev").hidden = true;
+  log("시작: " + b.textContent);
+  try {
+    if (t.startsWith("cam_")) await camOn();
+    if (t.endsWith("mn")) await moveNet(t.startsWith("cam_"));
+    else await mediaPipe(t.startsWith("cam_"));
+    log("끝 ✓ 다음 버튼을 눌러주세요", "ok");
+    localStorage.removeItem(KEY);
+  } catch (e) {
+    log("오류 ✗ " + (e && e.message || e), "bad");
+  } finally {
+    if (video.srcObject) { video.srcObject.getTracks().forEach(x => x.stop()); video.srcObject = null; }
+  }
+});
+</script>
+</body>
+</html>
