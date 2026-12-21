@@ -66,39 +66,120 @@
 </div>
 
 <script type="module">
-import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+/* ================= Engines =================
+   1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
+   2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
+   Add ?engine=movenet to the address to use MoveNet directly. */
+const PARAMS = new URLSearchParams(location.search);
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
+const MEDIAPIPE_TIMEOUT_MS = 25000;
 
-const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
-const MODELS = {
-  lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-  full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
-};
+function withTimeout(promise, ms, label){
+  let timer;
+  return Promise.race([promise, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("TIMEOUT:" + label)), ms); })])
+    .finally(() => clearTimeout(timer));
+}
 
+class MediaPipeWorkerEngine {
+  constructor(){ this.name = "MediaPipe"; this.worker = null; this.pending = new Map(); this.nextId = 1; }
+  init(model, say){
+    if (this.worker) this.worker.terminate();
+    this.worker = new Worker(new URL("./pose-worker.js", location.href), { type:"module" });
+    return new Promise((resolve, reject) => {
+      this.worker.onerror = (e) => reject(new Error("WORKER:" + (e.message || "load failed")));
+      this.worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "stage") say(m.text);
+        else if (m.type === "ready") { this.worker.onmessage = (ev) => this.onResult(ev.data); resolve(); }
+        else if (m.type === "error") reject(new Error(m.message));
+      };
+      this.worker.postMessage({ type:"init", model, delegate:DELEGATE });
+    });
+  }
+  onResult(m){
+    if (m.type !== "result") return;
+    const cb = this.pending.get(m.id); if (!cb) return;
+    this.pending.delete(m.id); cb(m);
+  }
+  async process(video, ts){
+    const bitmap = await createImageBitmap(video);
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      this.pending.set(id, (m) => resolve({ landmarks:m.landmarks, ms:m.ms }));
+      this.worker.postMessage({ type:"frame", id, ts, bitmap }, [bitmap]);
+    });
+  }
+  stop(){ if (this.worker) this.worker.terminate(); this.worker = null; this.pending.clear(); }
+}
+
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("SCRIPT:" + src)); document.head.appendChild(s); });
+}
+// MoveNet keypoint order -> MediaPipe 33-point index
+const MOVENET_TO_MP = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+class MoveNetEngine {
+  constructor(){ this.name = "MoveNet"; this.detector = null; }
+  async init(model, say){
+    say("1/3 대체 엔진(MoveNet) 불러오는 중…");
+    if (!window.poseDetection){
+      const base = "https://cdn.jsdelivr.net/npm/";
+      await loadScript(base + "@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js");
+      await loadScript(base + "@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js");
+      await loadScript(base + "@tensorflow/tfjs-backend-webgl@4.22.0/dist/tf-backend-webgl.min.js");
+      await loadScript(base + "@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js");
+    }
+    say("2/3 대체 엔진 준비 중…");
+    await tf.setBackend("webgl"); await tf.ready();
+    say("3/3 대체 엔진 모델 내려받는 중…");
+    const type = model === "full" ? poseDetection.movenet.modelType.SINGLEPOSE_THUNDER : poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING;
+    this.detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, { modelType:type, enableSmoothing:false });
+  }
+  async process(video){
+    const t0 = performance.now();
+    const poses = await this.detector.estimatePoses(video, { flipHorizontal:false });
+    const ms = performance.now() - t0;
+    const p = poses[0]; if (!p || (p.score ?? 1) < 0.25) return { landmarks:null, ms };
+    const W = video.videoWidth, H = video.videoHeight;
+    const out = Array.from({ length:33 }, () => ({ x:0, y:0, v:0 }));
+    p.keypoints.forEach((k, i) => { out[MOVENET_TO_MP[i]] = { x:k.x / W, y:k.y / H, v:k.score ?? 0 }; });
+    return { landmarks:out, ms };
+  }
+  stop(){ if (this.detector) this.detector.dispose(); this.detector = null; }
+}
+
+/* ================= App state ================= */
 const $ = (id) => document.getElementById(id);
 const video = $("cam"), canvas = $("stage"), ctx = canvas.getContext("2d");
 const statusEl = $("status"), perfEl = $("perf");
 
 const state = {
-  facing: "user",          // "user" = front camera, "environment" = rear camera
-  mirror: true,
-  modelKey: "lite",
-  debug: false,
-  landmarker: null,
-  stream: null,
-  lastVideoTime: -1,
-  fps: 0, inferMs: 0,
-  frames: 0, fpsT0: performance.now(),
-  pose: null,              // smoothed landmarks [{x,y,v}]
-  lastSeen: 0,
-  wakeLock: null,
-  delegate: null,          // "GPU" or "CPU" once the model is ready
+  facing:"user", mirror:true, modelKey:"lite", debug:false,
+  engine:null, ready:false, busy:false,
+  stream:null, lastVideoTime:-1,
+  fps:0, inferMs:0, frames:0, fpsT0:performance.now(),
+  pose:null, lastSeen:0, wakeLock:null,
 };
 
-// On iPhone/iPad Safari, starting the GPU delegate can freeze the whole page, so use CPU there.
-// Add ?gpu=1 to the address to try GPU anyway.
-const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const FORCE_GPU = new URLSearchParams(location.search).get("gpu") === "1";
-if (IS_IOS && !FORCE_GPU) state.delegate = "CPU";
+async function startEngine(say){
+  state.ready = false;
+  if (state.engine) state.engine.stop();
+  const wantMoveNet = PARAMS.get("engine") === "movenet";
+  if (!wantMoveNet){
+    const mp = new MediaPipeWorkerEngine();
+    try {
+      await withTimeout(mp.init(state.modelKey, say), MEDIAPIPE_TIMEOUT_MS, "mediapipe");
+      state.engine = mp; state.ready = true; return;
+    } catch (e) {
+      console.warn("MediaPipe failed, switching to MoveNet:", e);
+      mp.stop();
+      say("기본 엔진이 준비되지 않아 대체 엔진으로 바꿔요…");
+    }
+  }
+  const mn = new MoveNetEngine();
+  await withTimeout(mn.init(state.modelKey, say), 60000, "movenet");
+  state.engine = mn; state.ready = true;
+}
 
 /* ---------- One Euro filter: smooth when slow, responsive when fast ---------- */
 class LowPass { constructor(){ this.y=null; } f(x,a){ this.y = this.y===null ? x : a*x + (1-a)*this.y; return this.y; } }
@@ -111,40 +192,34 @@ class OneEuro {
     const dt = Math.max((t-this.tPrev)/1000, 1/240); this.tPrev=t;
     const dx = (x-this.xPrev)/dt; this.xPrev=x;
     const edx = this.dx.f(dx, this.alpha(this.dCutoff, dt));
-    const cutoff = this.minCutoff + this.beta*Math.abs(edx);
-    return this.x.f(x, this.alpha(cutoff, dt));
+    return this.x.f(x, this.alpha(this.minCutoff + this.beta*Math.abs(edx), dt));
   }
 }
-const filters = Array.from({length:33}, () => ({ x:new OneEuro(), y:new OneEuro() }));
-function resetFilters(){ for (let i=0;i<33;i++) filters[i] = { x:new OneEuro(), y:new OneEuro() }; }
+let filters = [];
+function resetFilters(){ filters = Array.from({length:33}, () => ({ x:new OneEuro(), y:new OneEuro() })); }
+resetFilters();
 
-/* ---------- Skeleton definition (MediaPipe 33-point indices) ---------- */
-// L = player's left side, R = player's right side
+/* ---------- Skeleton (MediaPipe 33-point indices; L/R = player's left/right) ---------- */
 const BONES = [
-  [11,12,"c"], [11,23,"c"], [12,24,"c"], [23,24,"c"],           // torso
-  [11,13,"L"], [13,15,"L"], [15,19,"L"],                         // left arm
-  [12,14,"R"], [14,16,"R"], [16,20,"R"],                         // right arm
-  [23,25,"L"], [25,27,"L"], [27,31,"L"],                         // left leg
-  [24,26,"R"], [26,28,"R"], [28,32,"R"],                         // right leg
+  [11,12,"c"], [11,23,"c"], [12,24,"c"], [23,24,"c"],
+  [11,13,"L"], [13,15,"L"], [15,19,"L"],
+  [12,14,"R"], [14,16,"R"], [16,20,"R"],
+  [23,25,"L"], [25,27,"L"], [27,31,"L"],
+  [24,26,"R"], [26,28,"R"], [28,32,"R"],
 ];
 const JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 const COLOR = { L:"#00f0ff", R:"#ff2bd6", c:"#b9a7ff" };
 
-/* ---------- Canvas sizing ---------- */
 function resize(){
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(innerWidth * dpr);
-  canvas.height = Math.round(innerHeight * dpr);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);
 }
 addEventListener("resize", resize); resize();
 
-/* Map normalized camera coords (0..1) into the screen, keeping the camera's aspect ratio. */
 function makeMapper(){
-  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
-  const W = innerWidth, H = innerHeight;
-  const s = Math.min(W/vw, H/vh) * 0.95;
-  const dw = vw*s, dh = vh*s, ox = (W-dw)/2, oy = (H-dh)/2;
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480, W = innerWidth, H = innerHeight;
+  const s = Math.min(W/vw, H/vh) * 0.95, dw = vw*s, dh = vh*s, ox = (W-dw)/2, oy = (H-dh)/2;
   return { ox, oy, dw, dh, map:(x,y) => [ox + (state.mirror ? 1-x : x)*dw, oy + y*dh] };
 }
 
@@ -152,227 +227,120 @@ function makeMapper(){
 async function startCamera(){
   stopCamera();
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio:false,
-    video:{ facingMode:state.facing, width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:60, max:60} }
+    audio:false, video:{ facingMode:state.facing, width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:60, max:60} }
   });
-  state.stream = stream;
-  video.srcObject = stream;
-  await video.play();
-  state.lastVideoTime = -1;
-  resetFilters();
+  state.stream = stream; video.srcObject = stream; await video.play();
+  state.lastVideoTime = -1; resetFilters();
 }
-function stopCamera(){
-  if (state.stream){ state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
-}
-
-/* ---------- Pose model ---------- */
-function withTimeout(promise, ms, label){
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("TIMEOUT:" + label)), ms); }),
-  ]).finally(() => clearTimeout(timer));
-}
-
-let filesetCache = null;
-const modelCache = {};
-
-/* Download the model ourselves so we can show progress and tell network problems from engine problems. */
-async function fetchModel(key, onProgress){
-  if (modelCache[key]) return modelCache[key];
-  const res = await fetch(MODELS[key]);
-  if (!res.ok) throw new Error("MODEL_HTTP_" + res.status);
-  const total = Number(res.headers.get("content-length")) || 0;
-  if (!res.body || !res.body.getReader){ const buf = new Uint8Array(await res.arrayBuffer()); modelCache[key] = buf; return buf; }
-  const reader = res.body.getReader(); const chunks = []; let got = 0;
-  for (;;){
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); got += value.length;
-    onProgress(total ? Math.round(got/total*100) + "%" : (got/1e6).toFixed(1) + " MB");
-  }
-  const buf = new Uint8Array(got); let off = 0;
-  for (const c of chunks){ buf.set(c, off); off += c.length; }
-  modelCache[key] = buf; return buf;
-}
-
-async function loadModel(say = () => {}){
-  if (state.landmarker){ state.landmarker.close(); state.landmarker = null; }
-
-  say("1/3 인식 엔진 불러오는 중…");
-  if (!filesetCache) filesetCache = await withTimeout(FilesetResolver.forVisionTasks(WASM_URL), 45000, "engine");
-
-  say("2/3 인식 모델 내려받는 중…");
-  const buf = await withTimeout(fetchModel(state.modelKey, (p) => say("2/3 인식 모델 내려받는 중… " + p)), 60000, "model");
-
-  const opts = (delegate) => ({
-    baseOptions:{ modelAssetBuffer:buf, delegate },
-    runningMode:"VIDEO", numPoses:1,
-    minPoseDetectionConfidence:0.5, minPosePresenceConfidence:0.5, minTrackingConfidence:0.5,
-  });
-
-  // GPU is faster, but on some iPhones it hangs while starting. Give it a few seconds, then fall back to CPU.
-  if (state.delegate !== "CPU" || FORCE_GPU){
-    try {
-      say("3/3 그래픽 가속(GPU) 준비 중…");
-      state.landmarker = await withTimeout(PoseLandmarker.createFromOptions(filesetCache, opts("GPU")), 8000, "gpu");
-      state.delegate = "GPU";
-      return;
-    } catch (e) { console.warn("GPU delegate failed, using CPU", e); }
-  }
-  say("3/3 일반 모드(CPU)로 준비 중…");
-  state.landmarker = await withTimeout(PoseLandmarker.createFromOptions(filesetCache, opts("CPU")), 30000, "cpu");
-  state.delegate = "CPU";
-}
+function stopCamera(){ if (state.stream){ state.stream.getTracks().forEach(t => t.stop()); state.stream = null; } }
 
 /* ---------- Main loop ---------- */
+function applyResult(r, t0){
+  state.inferMs = state.inferMs*0.9 + r.ms*0.1;
+  state.frames++;
+  if (r.landmarks){
+    state.pose = r.landmarks.map((p,i) => ({ x:filters[i].x.filter(p.x, t0), y:filters[i].y.filter(p.y, t0), v:p.v }));
+    state.lastSeen = t0;
+  } else if (t0 - state.lastSeen > 400){ state.pose = null; resetFilters(); }
+}
+
 function loop(){
   requestAnimationFrame(loop);
   const now = performance.now();
-
-  if (state.landmarker && video.readyState >= 2 && video.currentTime !== state.lastVideoTime){
+  if (state.ready && !state.busy && video.readyState >= 2 && video.currentTime !== state.lastVideoTime){
     state.lastVideoTime = video.currentTime;
+    state.busy = true;
     const t0 = performance.now();
-    const res = state.landmarker.detectForVideo(video, t0);
-    state.inferMs = state.inferMs*0.9 + (performance.now()-t0)*0.1;
-    state.frames++;
-
-    const lm = res.landmarks && res.landmarks[0];
-    if (lm){
-      state.pose = lm.map((p,i) => ({
-        x: filters[i].x.filter(p.x, t0),
-        y: filters[i].y.filter(p.y, t0),
-        v: p.visibility ?? 1,
-      }));
-      state.lastSeen = t0;
-    } else if (t0 - state.lastSeen > 400){
-      state.pose = null; resetFilters();
-    }
+    state.engine.process(video, t0)
+      .then((r) => applyResult(r, t0))
+      .catch((e) => console.warn(e))
+      .finally(() => { state.busy = false; });
   }
-
   if (now - state.fpsT0 >= 1000){
-    state.fps = state.frames * 1000 / (now - state.fpsT0);
-    state.frames = 0; state.fpsT0 = now;
+    state.fps = state.frames * 1000 / (now - state.fpsT0); state.frames = 0; state.fpsT0 = now;
+    const eng = state.engine ? state.engine.name : "-";
     perfEl.textContent = state.debug
-      ? `${state.fps.toFixed(0)} fps · 인식 ${state.inferMs.toFixed(0)} ms · ${state.delegate} · ${video.videoWidth}×${video.videoHeight}`
-      : `${state.fps.toFixed(0)} fps`;
+      ? `${state.fps.toFixed(0)} fps · 인식 ${state.inferMs.toFixed(0)} ms · ${eng}${eng === "MediaPipe" ? " " + DELEGATE : ""} · ${video.videoWidth}×${video.videoHeight}`
+      : `${state.fps.toFixed(0)} fps · ${eng}`;
   }
-
-  draw(now);
-  updateStatus();
+  draw(now); updateStatus();
 }
 
 /* ---------- Drawing ---------- */
-let gridPhase = 0;
 function draw(now){
   const W = innerWidth, H = innerHeight;
   ctx.clearRect(0,0,W,H);
   drawFloor(W, H, now);
-
   const M = makeMapper();
-  if (state.debug){
-    ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1;
-    ctx.strokeRect(M.ox, M.oy, M.dw, M.dh);
-  }
+  if (state.debug){ ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1; ctx.strokeRect(M.ox, M.oy, M.dw, M.dh); }
   if (!state.pose) return;
-  const P = state.pose;
-  const vis = (i) => P[i].v > 0.5;
-  const scale = Math.min(M.dw, M.dh);
-  const lw = Math.max(4, scale * 0.018);
-
+  const P = state.pose, vis = (i) => P[i].v > 0.4;
+  const lw = Math.max(4, Math.min(M.dw, M.dh) * 0.018);
   ctx.lineCap = "round"; ctx.lineJoin = "round";
-  // two passes: wide glow, then bright core
   for (const pass of [0,1]){
     for (const [a,b,side] of BONES){
       if (!vis(a) || !vis(b)) continue;
       const [x1,y1] = M.map(P[a].x, P[a].y), [x2,y2] = M.map(P[b].x, P[b].y);
       ctx.strokeStyle = pass === 0 ? COLOR[side] : "#ffffff";
       ctx.lineWidth = pass === 0 ? lw*2.2 : lw*0.55;
-      ctx.shadowColor = COLOR[side];
-      ctx.shadowBlur = pass === 0 ? lw*3 : lw*1.2;
+      ctx.shadowColor = COLOR[side]; ctx.shadowBlur = pass === 0 ? lw*3 : lw*1.2;
       ctx.globalAlpha = pass === 0 ? 0.55 : 1;
       ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
     }
   }
   ctx.globalAlpha = 1;
-
-  // joints
   for (const i of JOINTS){
     if (!vis(i)) continue;
-    const [x,y] = M.map(P[i].x, P[i].y);
-    const side = [11,13,15,23,25,27].includes(i) ? "L" : "R";
+    const [x,y] = M.map(P[i].x, P[i].y), side = [11,13,15,23,25,27].includes(i) ? "L" : "R";
     ctx.fillStyle = "#fff"; ctx.shadowColor = COLOR[side]; ctx.shadowBlur = lw*2;
     ctx.beginPath(); ctx.arc(x,y,lw*0.75,0,Math.PI*2); ctx.fill();
   }
-
-  // head: circle around nose, sized by shoulder width
   if (vis(0) && vis(11) && vis(12)){
-    const [nx,ny] = M.map(P[0].x, P[0].y);
-    const [ax,ay] = M.map(P[11].x, P[11].y), [bx,by] = M.map(P[12].x, P[12].y);
+    const [nx,ny] = M.map(P[0].x, P[0].y), [ax,ay] = M.map(P[11].x, P[11].y), [bx,by] = M.map(P[12].x, P[12].y);
     const r = Math.hypot(ax-bx, ay-by) * 0.32;
     ctx.strokeStyle = "#b9a7ff"; ctx.lineWidth = lw*0.9; ctx.shadowColor = "#b9a7ff"; ctx.shadowBlur = lw*3;
     ctx.beginPath(); ctx.arc(nx, ny - r*0.15, r, 0, Math.PI*2); ctx.stroke();
   }
-
-  // hands: bigger glowing dots (these will hit blocks in later steps)
   for (const [i, side] of [[15,"L"],[16,"R"]]){
     if (!vis(i)) continue;
-    const [x,y] = M.map(P[i].x, P[i].y);
-    const g = ctx.createRadialGradient(x,y,0,x,y,lw*4);
-    g.addColorStop(0, "#ffffff"); g.addColorStop(0.35, COLOR[side]); g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.shadowBlur = 0; ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x,y,lw*4,0,Math.PI*2); ctx.fill();
+    const [x,y] = M.map(P[i].x, P[i].y), g = ctx.createRadialGradient(x,y,0,x,y,lw*4);
+    g.addColorStop(0,"#ffffff"); g.addColorStop(0.35,COLOR[side]); g.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.shadowBlur = 0; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,lw*4,0,Math.PI*2); ctx.fill();
   }
   ctx.shadowBlur = 0;
-
-  if (state.debug) drawDebug(M, P);
+  if (state.debug) drawDebug(P);
 }
 
 function drawFloor(W, H, now){
-  // simple perspective neon grid as a stage
-  const horizon = H*0.55;
-  gridPhase = (now/1000*0.6) % 1;
-  ctx.save();
-  ctx.strokeStyle = "rgba(140,80,255,.22)"; ctx.lineWidth = 1;
-  for (let i=-10;i<=10;i++){
-    ctx.beginPath(); ctx.moveTo(W/2 + i*W*0.02, horizon); ctx.lineTo(W/2 + i*W*0.16, H); ctx.stroke();
-  }
-  for (let k=0;k<10;k++){
-    const t = (k + gridPhase)/10, y = horizon + (H-horizon)*t*t;
-    ctx.globalAlpha = t; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
-  }
+  const horizon = H*0.55, phase = (now/1000*0.6) % 1;
+  ctx.save(); ctx.strokeStyle = "rgba(140,80,255,.22)"; ctx.lineWidth = 1;
+  for (let i=-10;i<=10;i++){ ctx.beginPath(); ctx.moveTo(W/2 + i*W*0.02, horizon); ctx.lineTo(W/2 + i*W*0.16, H); ctx.stroke(); }
+  for (let k=0;k<10;k++){ const t = (k + phase)/10, y = horizon + (H-horizon)*t*t; ctx.globalAlpha = t; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
   ctx.restore();
 }
 
-function drawDebug(M, P){
+function drawDebug(P){
+  const m = bodyMetrics(P); if (!m) return;
   ctx.font = "12px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.7)";
-  const m = bodyMetrics(P);
-  if (!m) return;
-  const lines = [
-    `몸 높이: ${(m.height*100).toFixed(0)}% (화면 대비)`,
-    `몸 중심 x: ${(m.cx*100).toFixed(0)}%`,
-    `어깨 폭: ${(m.shoulder*100).toFixed(1)}%`,
-    `머리 보임: ${m.headVisible ? "예" : "아니오"} · 발 보임: ${m.feetVisible ? "예" : "아니오"}`,
-  ];
-  lines.forEach((s,i) => ctx.fillText(s, 14, innerHeight - 110 + i*16));
+  [`몸 높이: ${(m.height*100).toFixed(0)}% (화면 대비)`, `몸 중심 x: ${(m.cx*100).toFixed(0)}%`,
+   `어깨 폭: ${(m.shoulder*100).toFixed(1)}%`, `머리 보임: ${m.headVisible ? "예" : "아니오"} · 발 보임: ${m.feetVisible ? "예" : "아니오"}`]
+    .forEach((s,i) => ctx.fillText(s, 14, innerHeight - 110 + i*16));
 }
 
-/* ---------- Body position checks (warnings for later steps) ---------- */
+/* ---------- Body position checks ---------- */
 function bodyMetrics(P){
   if (!P) return null;
-  const headVisible = P[0].v > 0.5 && P[0].y > 0.02;
-  const feetVisible = (P[27].v > 0.5 && P[27].y < 0.98) || (P[28].v > 0.5 && P[28].y < 0.98);
-  const ys = [0,27,28].filter(i => P[i].v > 0.5).map(i => P[i].y);
+  const headVisible = P[0].v > 0.4 && P[0].y > 0.02;
+  const feetVisible = (P[27].v > 0.4 && P[27].y < 0.98) || (P[28].v > 0.4 && P[28].y < 0.98);
+  const ys = [0,27,28].filter(i => P[i].v > 0.4).map(i => P[i].y);
   const height = ys.length >= 2 ? Math.max(...ys) - Math.min(...ys) : 0;
-  const cxRaw = (P[23].x + P[24].x)/2;
-  const cx = state.mirror ? 1 - cxRaw : cxRaw;
+  const cxRaw = (P[23].x + P[24].x)/2, cx = state.mirror ? 1 - cxRaw : cxRaw;
   const shoulder = Math.hypot(P[11].x-P[12].x, P[11].y-P[12].y);
   return { headVisible, feetVisible, height, cx, shoulder };
 }
-
 function setStatus(text, cls){ if (statusEl.textContent !== text) statusEl.textContent = text; statusEl.className = "pill " + cls; }
 function updateStatus(){
-  if (!state.landmarker) return;
+  if (!state.ready) return;
   const m = bodyMetrics(state.pose);
   if (!m){ setStatus("사람을 찾는 중… 카메라 앞에 서 주세요", "bad"); return; }
   if (m.shoulder > 0.38 || m.height > 0.92){ setStatus("너무 가까워요 · 한 걸음 뒤로", "warn"); return; }
@@ -385,54 +353,42 @@ function updateStatus(){
 }
 
 /* ---------- Screen wake lock ---------- */
-async function keepAwake(){
-  try { if ("wakeLock" in navigator) state.wakeLock = await navigator.wakeLock.request("screen"); } catch(e){}
-}
+async function keepAwake(){ try { if ("wakeLock" in navigator) state.wakeLock = await navigator.wakeLock.request("screen"); } catch(e){} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.stream) keepAwake(); });
 
 /* ---------- UI ---------- */
 $("go").addEventListener("click", async () => {
-  const msg = $("msg");
-  $("go").disabled = true;
+  const msg = $("msg"); $("go").disabled = true;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("NO_MEDIA");
     msg.textContent = "카메라 켜는 중…";
     await startCamera();
-    await loadModel((t) => { msg.textContent = t; });
+    await startEngine((t) => { msg.textContent = t; });
     $("start").hidden = true; $("hud").hidden = false; $("controls").hidden = false;
-    keepAwake();
-    requestAnimationFrame(loop);
+    keepAwake(); requestAnimationFrame(loop);
   } catch (e) {
-    console.error(e);
-    $("go").disabled = false;
+    console.error(e); $("go").disabled = false;
+    const s = String(e && e.message || e);
     if (e.name === "NotAllowedError") msg.textContent = "카메라 권한이 거부됐어요. 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.";
     else if (e.name === "NotFoundError") msg.textContent = "사용할 수 있는 카메라를 찾지 못했어요.";
-    else if (e.message === "NO_MEDIA") msg.textContent = "이 브라우저에서는 카메라를 쓸 수 없어요. 사파리나 크롬에서 https 주소로 열어 주세요.";
-    else if (String(e.message).startsWith("TIMEOUT:engine")) msg.textContent = "인식 엔진을 불러오지 못했어요. 와이파이를 확인하고 새로고침해 주세요.";
-    else if (String(e.message).startsWith("TIMEOUT:model") || String(e.message).startsWith("MODEL_HTTP")) msg.textContent = "인식 모델을 내려받지 못했어요. 와이파이를 확인하고 새로고침해 주세요.";
-    else if (String(e.message).startsWith("TIMEOUT:cpu")) msg.textContent = "인식 엔진이 이 기기에서 시작되지 않았어요. 사파리를 완전히 닫았다가 다시 열어 주세요.";
-    else msg.textContent = "시작하지 못했어요: " + (e.message || e);
+    else if (s === "NO_MEDIA") msg.textContent = "이 브라우저에서는 카메라를 쓸 수 없어요. 사파리나 크롬에서 https 주소로 열어 주세요.";
+    else msg.textContent = "두 인식 엔진 모두 시작하지 못했어요: " + s;
   }
 });
-
 $("btnCam").addEventListener("click", async () => {
   state.facing = state.facing === "user" ? "environment" : "user";
   $("btnCam").textContent = "카메라: " + (state.facing === "user" ? "전면" : "후면");
   try { await startCamera(); } catch(e){ console.error(e); }
 });
-$("btnMirror").addEventListener("click", () => {
-  state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror);
-});
+$("btnMirror").addEventListener("click", () => { state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror); });
 $("btnModel").addEventListener("click", async () => {
   state.modelKey = state.modelKey === "lite" ? "full" : "lite";
   $("btnModel").textContent = "모델: " + (state.modelKey === "lite" ? "Lite" : "Full");
-  try { await loadModel((t) => setStatus(t, "warn")); resetFilters(); } catch(e){ console.error(e); setStatus("모델을 바꾸지 못했어요", "bad"); }
+  try { await startEngine((t) => setStatus(t, "warn")); resetFilters(); }
+  catch(e){ console.error(e); setStatus("모델을 바꾸지 못했어요", "bad"); }
 });
-$("btnDebug").addEventListener("click", () => {
-  state.debug = !state.debug; $("btnDebug").classList.toggle("on", state.debug);
-});
-
-addEventListener("pagehide", stopCamera);
+$("btnDebug").addEventListener("click", () => { state.debug = !state.debug; $("btnDebug").classList.toggle("on", state.debug); });
+addEventListener("pagehide", () => { stopCamera(); if (state.engine) state.engine.stop(); });
 </script>
 </body>
 </html>
