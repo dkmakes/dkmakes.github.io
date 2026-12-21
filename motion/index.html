@@ -94,6 +94,12 @@ const state = {
   delegate: null,          // "GPU" or "CPU" once the model is ready
 };
 
+// On iPhone/iPad Safari, starting the GPU delegate can freeze the whole page, so use CPU there.
+// Add ?gpu=1 to the address to try GPU anyway.
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const FORCE_GPU = new URLSearchParams(location.search).get("gpu") === "1";
+if (IS_IOS && !FORCE_GPU) state.delegate = "CPU";
+
 /* ---------- One Euro filter: smooth when slow, responsive when fast ---------- */
 class LowPass { constructor(){ this.y=null; } f(x,a){ this.y = this.y===null ? x : a*x + (1-a)*this.y; return this.y; } }
 class OneEuro {
@@ -206,7 +212,7 @@ async function loadModel(say = () => {}){
   });
 
   // GPU is faster, but on some iPhones it hangs while starting. Give it a few seconds, then fall back to CPU.
-  if (state.delegate !== "CPU"){
+  if (state.delegate !== "CPU" || FORCE_GPU){
     try {
       say("3/3 그래픽 가속(GPU) 준비 중…");
       state.landmarker = await withTimeout(PoseLandmarker.createFromOptions(filesetCache, opts("GPU")), 8000, "gpu");
