@@ -81,7 +81,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "12";
+const VERSION = "13";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -353,10 +353,15 @@ function calibrate(){
     Object.assign(c, { mode:"3d", a, u, f, bodyH: top - bottom, top, spine3: Math.hypot(...Object.values(v3.sub(ms, mh))) });
   }
   state.calib = c; state.wantCalib = false; state.stillSince = 0; state.calibDoneAt = performance.now();
+  anch.locked = false;
   if (!beat.running && !beat.userStopped) clockStart();
 }
 
 /* Screen positions for all 33 joints (array of [x,y]), using the frontal correction when available. */
+function floorY(H){
+  const el = $("controls"); if (!el || el.hidden) return H*0.95;
+  return el.getBoundingClientRect().top - 14;
+}
 function displayPoints(M){
   const P = state.pose, C = state.calib, W = innerWidth, H = innerHeight, m = state.mirror ? -1 : 1;
   if (!C) return P.map(p => M.map(p.x, p.y));
@@ -367,14 +372,15 @@ function displayPoints(M){
   const cr = Math.cos(-C.roll), sr = Math.sin(-C.roll);
   [dx, dy] = [dx*cr - dy*sr, dx*sr + dy*cr];
   if (C.mode === "3d" && state.world){
-    const s = Math.min(H*0.78 / C.bodyH, W*0.9 / 1.9);                       // pixels per metre on screen
+    const floor = floorY(H);
+    const s = Math.min((floor - H*0.1) / C.bodyH, W*0.9 / 1.9);              // pixels per metre on screen
     // metres per camera pixel from the CURRENT spine length, so stepping toward/away from the phone
     // does not make the avatar slide up or down
     const sh = { x:(P[11].x+P[12].x)/2*vw, y:(P[11].y+P[12].y)/2*vh };
     const curSpine = Math.max(10, Math.hypot(sh.x - hp.x, sh.y - hp.y));
     const pxToM = C.spine3 / curSpine;
     const dxM = Math.max(-1.2, Math.min(1.2, dx*pxToM)), dyM = Math.max(-0.8, Math.min(0.4, dy*pxToM));
-    const cx = W/2 + m*dxM*s, cy = H*0.12 + C.top*s + dyM*s;               // hip anchor
+    const cx = W/2 + m*dxM*s, cy = floor - C.bodyH*s + C.top*s + dyM*s;    // hip anchor; feet rest on the floor line
     return state.world.map(p => {
       const qx = v3.dot(p, C.a), qy = v3.dot(p, C.u), qz = v3.dot(p, C.f);
       const k = 1 / (1 - Math.max(-0.5, Math.min(0.5, qz)) * 0.25);          // gentle perspective
@@ -523,8 +529,8 @@ function updateStatus(){
 const BPM = 120, BEAT = 60 / BPM, TRAVEL_BEATS = 2, COUNT_IN = 4;
 const beat = { ctx:null, running:false, t0:0, nextIdx:0, offsetMs:0, timer:null };
 // one entry per beat: [side, level] (side L / R / B = both; level 0 head, 1 chest, 2 waist), null = rest
-const PATTERN = [["L",1],["R",1],["L",1],["R",1], ["L",0],["R",0],["L",2],["R",2],
-                 ["B",1],null,["B",1],null, ["L",0],["R",2],["R",0],["L",2]];
+const PATTERN = [["L",1],null,["R",1],null, ["L",1],null,["R",1],null,
+                 ["L",1],["R",1],["L",1],["R",1], ["B",1],null,["B",1],null];
 
 function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
@@ -548,7 +554,7 @@ function scheduleClicks(){
 }
 function clockStart(){
   if (!beat.ctx) return;
-  beat.t0 = beat.ctx.currentTime + 0.4; beat.nextIdx = 0; beat.running = true;
+  beat.t0 = beat.ctx.currentTime + 0.4; beat.nextIdx = 0; beat.running = true; resetGame();
   clearInterval(beat.timer); beat.timer = setInterval(scheduleClicks, 25); scheduleClicks();
   $("btnBeat").textContent = "박자 정지";
 }
@@ -560,7 +566,7 @@ function heardBeats(){
 }
 
 /* Block targets follow the avatar's body (smoothed) so they line up with the hands. */
-const anch = { ready:false, cx:0, shW:0, headY:0, shY:0, hipY:0, Lx:0, Rx:0 };
+const anch = { locked:false, ready:false, cx:0, shW:0, headY:0, shY:0, hipY:0, Lx:0, Rx:0 };
 function updateAnchors(S, W, H){
   const m = state.mirror ? -1 : 1;
   let t;
@@ -571,8 +577,9 @@ function updateAnchors(S, W, H){
     const shW = Math.min(W, H) * 0.16, cx = W/2;
     t = { cx, shW, headY:H*0.3, shY:H*0.4, hipY:H*0.62, Lx:cx + m*shW/2, Rx:cx - m*shW/2 };
   }
-  if (!anch.ready){ Object.assign(anch, t, { ready:true }); return; }
-  for (const key in t) anch[key] += (t[key] - anch[key]) * 0.08;
+  if (anch.locked) return;
+  Object.assign(anch, t, { ready:true });
+  if (S && state.calib) anch.locked = true;          // target spots stay put after calibration
 }
 function blockTarget(side, level){
   const out = (x) => x + Math.sign(x - anch.cx || 1) * anch.shW * 0.75;
@@ -602,50 +609,130 @@ function drawTunnel(W, H){
 
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
+/* Hit judgement. The camera picture reaches us later than the sound, so the hand time is shifted back. */
+const CAM_LAG = 0.10;                          // seconds the pose result trails real life (tune later)
+const PERFECT = 0.10, GOOD = 0.22, LATE = 0.30; // seconds either side of the beat
+const game = { res:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0, prevHand:{}, pops:[] };
+function resetGame(){ game.res.clear(); Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, prevHand:{}, pops:[] }); }
+function hitSound(perfect){
+  const c = beat.ctx; if (!c) return;
+  const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = "triangle"; o.frequency.setValueAtTime(perfect ? 2200 : 1500, t); o.frequency.exponentialRampToValueAtTime(400, t + 0.12);
+  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
+}
+function segHitsCircle(ax, ay, bx, by, cx, cy, r){
+  const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((cx-ax)*dx + (cy-ay)*dy) / L2)) : 0;
+  return Math.hypot(ax + t*dx - cx, ay + t*dy - cy) <= r;
+}
+function judge(kind, x, y, side){
+  if (kind === "M"){ game.nM++; game.combo = 0; }
+  else {
+    const p = kind === "P"; p ? game.nP++ : game.nG++;
+    game.combo++; game.best = Math.max(game.best, game.combo);
+    game.score += (p ? 100 : 50) * Math.min(4, 1 + Math.floor(game.combo / 8));
+    hitSound(p);
+  }
+  game.pops.push({ kind, x, y, side, t:performance.now() });
+}
+
 function drawGame(S, W, H){
   updateAnchors(S, W, H);
-  if (!beat.running || !beat.ctx) return;
-  const b = heardBeats(), size0 = Math.max(80, anch.shW * 1.1);
-  // blocks, far ones first
-  const items = [];
-  for (let k = Math.max(COUNT_IN, Math.floor(b) - 1); k < b + TRAVEL_BEATS + 1; k++){
-    const p = PATTERN[(k - COUNT_IN) % PATTERN.length]; if (!p) continue;
-    const z = (k - b) / TRAVEL_BEATS;
-    for (const side of (p[0] === "B" ? ["L","R"] : [p[0]])) items.push({ k, z, side, level:p[1] });
-  }
-  items.sort((a, c) => c.z - a.z);
-  for (const it of items){
-    const [tx, ty] = blockTarget(it.side, it.level);
-    const col = COLOR[it.side];
-    if (it.z >= 0 && it.z <= 1){
-      const [vx0, vy0] = vanish(W, H), sx = vx0 + Math.sign(tx - vx0 || 1)*W*0.07, sy = vy0, s = persp(it.z), x = sx + (tx - sx)*s, y = sy + (ty - sy)*s, sz = size0 * Math.max(0.12, s);
-      const a = Math.min(1, (1 - it.z) / 0.3);
-      ctx.globalAlpha = a * 0.25; ctx.fillStyle = col; roundRect(x - sz/2, y - sz/2, sz, sz, sz*0.18); ctx.fill();
-      ctx.globalAlpha = a * 0.45; ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, sz*0.16); ctx.stroke();
-      ctx.globalAlpha = a; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(1, sz*0.04); ctx.stroke();
-      ctx.globalAlpha = 1;
+  // calibrating again: stop the blocks; calibrate() restarts with a count-in
+  if ((!state.calib || state.wantCalib) && beat.running){ clockStop(); resetGame(); }
+  if (!beat.ctx) return;
+  const size0 = Math.max(80, anch.shW * 1.1), R = size0 * 0.8;     // generous hit radius
+  if (beat.running){
+    const b = heardBeats(), bHand = b - CAM_LAG / BEAT;
+    const notes = [];
+    for (let k = Math.max(COUNT_IN, Math.floor(b) - 2); k < b + TRAVEL_BEATS + 1; k++){
+      const p = PATTERN[(k - COUNT_IN) % PATTERN.length]; if (!p) continue;
+      for (const side of (p[0] === "B" ? ["L","R"] : [p[0]])){
+        const [tx, ty] = blockTarget(side, p[1]);
+        notes.push({ id:k + side, k, side, tx, ty, z:(k - b) / TRAVEL_BEATS, r:game.res.get(k + side) });
+      }
     }
-    const since = b - it.k;                                   // beats since arrival
-    if (since >= 0 && since < 0.5){
-      const a = 1 - since / 0.5, r = size0 * (0.5 + since * 2.2);
-      ctx.globalAlpha = a; ctx.strokeStyle = col; ctx.lineWidth = 6 * a + 1;
-      ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI*2); ctx.stroke();
-      ctx.globalAlpha = a * 0.35; ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(tx, ty, size0*0.45*a, 0, Math.PI*2); ctx.fill();
-      ctx.globalAlpha = 1;
+    // judge: the hand's path since the last frame must pass through the target, same colour only
+    const hands = (S && S.hands) || {};
+    for (const n of notes){
+      if (n.r) continue;
+      const dt = (bHand - n.k) * BEAT;                         // + late, - early
+      if (dt > LATE){ game.res.set(n.id, "M"); n.r = "M"; judge("M", n.tx, n.ty, n.side); continue; }
+      if (dt < -LATE) continue;
+      const h = hands[n.side], ph = game.prevHand[n.side];
+      if (!h) continue;
+      const hit = ph ? segHitsCircle(ph[0], ph[1], h[0], h[1], n.tx, n.ty, R) : Math.hypot(h[0]-n.tx, h[1]-n.ty) <= R;
+      if (hit){
+        const kind = Math.abs(dt) <= PERFECT ? "P" : Math.abs(dt) <= GOOD ? "G" : null;
+        if (kind){ game.res.set(n.id, kind); n.r = kind; judge(kind, n.tx, n.ty, n.side); }
+      }
+    }
+    game.prevHand = { L:hands.L, R:hands.R };
+    for (const key of game.res.keys()) if (parseInt(key) < b - 6) game.res.delete(key);
+
+    // where: target outline from 2 beats ahead; when: ring shrinking onto it, touching exactly on the click
+    notes.sort((a, c) => c.z - a.z);
+    for (const n of notes){
+      if (n.r) continue;
+      const col = COLOR[n.side];
+      if (n.z <= 1 && n.z > -0.4){
+        const a = n.z < 0 ? 1 + n.z/0.4 : Math.min(1, (1 - n.z) / 0.25);
+        ctx.globalAlpha = 0.7 * a; ctx.strokeStyle = col; ctx.lineWidth = 3;
+        roundRect(n.tx - size0/2, n.ty - size0/2, size0, size0, size0*0.18); ctx.stroke();
+        if (n.z >= 0){
+          ctx.globalAlpha = a; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(n.tx, n.ty, size0*0.6*(1 + 2.2*n.z), 0, Math.PI*2); ctx.stroke();
+        }
+      }
+      if (n.z >= 0 && n.z <= 1){                              // the flying block
+        const vx0 = W/2, vy0 = H*0.12, sx = vx0 + Math.sign(n.tx - vx0 || 1)*W*0.07;
+        const s = persp(n.z), x = sx + (n.tx - sx)*s, y = vy0 + (n.ty - vy0)*s, sz = size0 * Math.max(0.12, s) * 0.85;
+        ctx.globalAlpha = 0.55; ctx.fillStyle = col; roundRect(x - sz/2, y - sz/2, sz, sz, sz*0.18); ctx.fill();
+        ctx.globalAlpha = 1; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // beat dots and count-in
+    const cur = Math.floor(b), frac = b - cur, dy = H*0.1 + 40;
+    for (let i = 0; i < 4; i++){
+      const on = cur >= 0 && (cur % 4) === i, r = on ? 8 + 5*(1 - frac) : 6;
+      ctx.fillStyle = on ? (i === 0 ? "#00f0ff" : "#ffffff") : "rgba(255,255,255,.18)";
+      ctx.beginPath(); ctx.arc(W - 120 + i*26, dy, r, 0, Math.PI*2); ctx.fill();
+    }
+    if (b >= 0 && b < COUNT_IN){
+      ctx.font = `700 ${Math.round(Math.min(W, H)*0.22)}px -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.globalAlpha = 1 - frac*0.7; ctx.fillStyle = "#ffffff"; ctx.fillText(String(COUNT_IN - cur), W/2, H*0.4);
+      ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
     }
   }
-  // beat dots (top centre) and count-in
-  const cur = Math.floor(b), frac = b - cur, dy = state.debug ? 176 : Math.max(80, H*0.1);
-  for (let i = 0; i < 4; i++){
-    const on = cur >= 0 && (cur % 4) === i, r = on ? 9 + 6*(1 - frac) : 7;
-    ctx.fillStyle = on ? (i === 0 ? "#00f0ff" : "#ffffff") : "rgba(255,255,255,.18)";
-    ctx.beginPath(); ctx.arc(W/2 + (i - 1.5)*30, dy, r, 0, Math.PI*2); ctx.fill();
+  // judgement pops
+  const now = performance.now();
+  game.pops = game.pops.filter(p => now - p.t < 700);
+  ctx.textAlign = "center";
+  for (const p of game.pops){
+    const u = (now - p.t) / 700;
+    ctx.globalAlpha = 1 - u;
+    if (p.kind !== "M"){
+      ctx.strokeStyle = COLOR[p.side]; ctx.lineWidth = 6*(1 - u) + 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, size0*(0.5 + u*0.9), 0, Math.PI*2); ctx.stroke();
+    }
+    ctx.font = "800 22px -apple-system, sans-serif";
+    ctx.fillStyle = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#9dffb0" : "rgba(255,255,255,.6)";
+    ctx.fillText(p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS", p.x, p.y - size0*0.7 - u*20);
   }
-  if (b >= 0 && b < COUNT_IN){
-    ctx.font = `700 ${Math.round(Math.min(W, H)*0.22)}px -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.globalAlpha = 1 - frac*0.7; ctx.fillStyle = "#ffffff";
-    ctx.fillText(String(COUNT_IN - cur), W/2, H*0.45); ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.globalAlpha = 1;
+  // score
+  const judged = game.nP + game.nG + game.nM;
+  if (judged || beat.running){
+    const acc = judged ? Math.round((game.nP + game.nG*0.5) / judged * 100) : 100;
+    ctx.textAlign = "right"; ctx.fillStyle = "#ffffff"; ctx.font = "800 24px -apple-system, sans-serif";
+    ctx.fillText(String(game.score), W - 16, H*0.1);
+    ctx.font = "600 13px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.fillText(`콤보 ${game.combo} · 정확도 ${acc}% · P${game.nP} G${game.nG} M${game.nM}`, W - 16, H*0.1 + 18);
   }
+  ctx.textAlign = "left";
 }
 
 /* ---------- Screen wake lock ---------- */
