@@ -118,20 +118,24 @@ function loadScript(src){
 }
 // MoveNet keypoint order -> MediaPipe 33-point index
 const MOVENET_TO_MP = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+// backend "wasm" avoids WebGL entirely (on this iPhone, WebGL setup is where things freeze).
 class MoveNetEngine {
-  constructor(){ this.name = "MoveNet"; this.detector = null; }
+  constructor(backend = "wasm"){ this.backend = backend; this.name = "MoveNet " + backend.toUpperCase(); this.detector = null; }
   async init(model, say){
-    say("1/3 대체 엔진(MoveNet) 불러오는 중…");
-    if (!window.poseDetection){
-      const base = "https://cdn.jsdelivr.net/npm/";
-      await loadScript(base + "@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js");
-      await loadScript(base + "@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js");
-      await loadScript(base + "@tensorflow/tfjs-backend-webgl@4.22.0/dist/tf-backend-webgl.min.js");
-      await loadScript(base + "@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js");
+    const base = "https://cdn.jsdelivr.net/npm/";
+    say("1/3 인식 엔진(MoveNet) 불러오는 중…");
+    if (!window.tf) await loadScript(base + "@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js");
+    if (!tf.loadGraphModel) await loadScript(base + "@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js");
+    if (this.backend === "wasm" && !(tf.wasm && tf.wasm.setWasmPaths)){
+      await loadScript(base + "@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.min.js");
+      tf.wasm.setWasmPaths(base + "@tensorflow/tfjs-backend-wasm@4.22.0/dist/");
     }
-    say("2/3 대체 엔진 준비 중…");
-    await tf.setBackend("webgl"); await tf.ready();
-    say("3/3 대체 엔진 모델 내려받는 중…");
+    if (this.backend === "webgl" && !tf.findBackend("webgl")) await loadScript(base + "@tensorflow/tfjs-backend-webgl@4.22.0/dist/tf-backend-webgl.min.js");
+    if (!window.poseDetection) await loadScript(base + "@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js");
+    say("2/3 인식 엔진 준비 중…");
+    const ok = await tf.setBackend(this.backend); await tf.ready();
+    if (!ok) throw new Error("BACKEND:" + this.backend);
+    say("3/3 인식 모델 내려받는 중…");
     const type = model === "full" ? poseDetection.movenet.modelType.SINGLEPOSE_THUNDER : poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING;
     this.detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, { modelType:type, enableSmoothing:false });
   }
@@ -164,8 +168,10 @@ const state = {
 async function startEngine(say){
   state.ready = false;
   if (state.engine) state.engine.stop();
-  const wantMoveNet = PARAMS.get("engine") === "movenet";
-  if (!wantMoveNet){
+  // iPhone/iPad: go straight to MoveNet on WASM (MediaPipe's WebGL setup freezes there). ?engine=mediapipe forces MediaPipe.
+  const engineParam = PARAMS.get("engine");
+  const useMediaPipe = engineParam === "mediapipe" || (!IS_IOS && engineParam !== "movenet");
+  if (useMediaPipe){
     const mp = new MediaPipeWorkerEngine();
     try {
       await withTimeout(mp.init(state.modelKey, say), MEDIAPIPE_TIMEOUT_MS, "mediapipe");
@@ -173,10 +179,10 @@ async function startEngine(say){
     } catch (e) {
       console.warn("MediaPipe failed, switching to MoveNet:", e);
       mp.stop();
-      say("기본 엔진이 준비되지 않아 대체 엔진으로 바꿔요…");
+      say("다른 인식 엔진으로 바꿔요…");
     }
   }
-  const mn = new MoveNetEngine();
+  const mn = new MoveNetEngine(PARAMS.get("backend") === "webgl" ? "webgl" : "wasm");
   await withTimeout(mn.init(state.modelKey, say), 60000, "movenet");
   state.engine = mn; state.ready = true;
 }
