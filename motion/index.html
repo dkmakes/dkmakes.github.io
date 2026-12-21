@@ -81,7 +81,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "15";
+const VERSION = "16";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -250,9 +250,25 @@ class OneEuro {
 }
 let filters = [];
 let wfilters = [];
+// arms and legs react fast (they are what you hit with); the torso stays calm
+const LIMB = new Set([13,14,15,16,17,18,19,20,21,22,25,26,27,28,29,30,31,32]);
+const LEAD = 0.06;                 // seconds of prediction drawn ahead for limbs
+let prevRaw = null, prevRawW = null, prevT = 0;
 function resetFilters(){
-  filters = Array.from({length:33}, () => ({ x:new OneEuro(), y:new OneEuro() }));
-  wfilters = Array.from({length:33}, () => ({ x:new OneEuro(), y:new OneEuro(), z:new OneEuro() }));
+  filters = Array.from({length:33}, (_, i) => LIMB.has(i) ? { x:new OneEuro(2.0, 4.0), y:new OneEuro(2.0, 4.0) } : { x:new OneEuro(1.2, 0.3), y:new OneEuro(1.2, 0.3) });
+  wfilters = Array.from({length:33}, (_, i) => LIMB.has(i)
+    ? { x:new OneEuro(2.0, 2.0), y:new OneEuro(2.0, 2.0), z:new OneEuro(1.2, 0.5) }
+    : { x:new OneEuro(1.2, 0.2), y:new OneEuro(1.2, 0.2), z:new OneEuro(1.0, 0.1) });
+  prevRaw = prevRawW = null;
+}
+function lead(cur, prev, dt, keys){
+  if (!prev || dt <= 0 || dt > 0.2) return cur;
+  return cur.map((p, i) => {
+    if (!LIMB.has(i)) return p;
+    const q = { ...p };
+    for (const k of keys){ const v = (p[k] - prev[i][k]) / dt; q[k] = p[k] + Math.max(-3, Math.min(3, v)) * LEAD; }
+    return q;
+  });
 }
 resetFilters();
 
@@ -302,8 +318,12 @@ function applyResult(r, t0){
   state.inferMs = state.inferMs*0.9 + r.ms*0.1;
   state.frames++;
   if (r.landmarks){
-    state.pose = r.landmarks.map((p,i) => ({ x:filters[i].x.filter(p.x, t0), y:filters[i].y.filter(p.y, t0), v:p.v }));
-    state.world = r.world ? r.world.map((p,i) => ({ x:wfilters[i].x.filter(p.x, t0), y:wfilters[i].y.filter(p.y, t0), z:wfilters[i].z.filter(p.z, t0) })) : null;
+    const dt = (t0 - prevT) / 1000; prevT = t0;
+    const pose = r.landmarks.map((p,i) => ({ x:filters[i].x.filter(p.x, t0), y:filters[i].y.filter(p.y, t0), v:p.v }));
+    const world = r.world ? r.world.map((p,i) => ({ x:wfilters[i].x.filter(p.x, t0), y:wfilters[i].y.filter(p.y, t0), z:wfilters[i].z.filter(p.z, t0) })) : null;
+    state.pose = lead(pose, prevRaw, dt, ["x","y"]);
+    state.world = world ? lead(world, prevRawW, dt, ["x","y","z"]) : null;
+    prevRaw = pose; prevRawW = world;
     state.lastSeen = t0;
     trackStillness(t0);
   } else if (t0 - state.lastSeen > 400){ state.pose = null; state.world = null; resetFilters(); state.stillSince = 0; }
@@ -534,13 +554,16 @@ function updateStatus(){
 const BPM = 120, BEAT = 60 / BPM, TRAVEL_BEATS = 2, COUNT_IN = 4;
 const beat = { ctx:null, running:false, t0:0, nextIdx:0, offsetMs:0, timer:null };
 // one entry per beat: [side, level] (side L / R / B = both; level 0 head, 1 chest, 2 waist), null = rest
+const _ = null;
 const PATTERN = [
-  ["L","M"],null,["R","M"],null,  ["L","M"],null,["R","M"],null,
-  ["L","U"],null,["R","U"],null,  ["L","U"],null,["R","U"],null,
-  ["L","M"],["R","M"],["L","U"],["R","U"],  ["B","M"],null,["B","U"],null,
-  ["L","F"],null,["R","F"],null,  ["L","F"],null,["R","F"],null,
-  ["L","M"],null,["R","F"],null,  ["R","M"],null,["L","F"],null,
-  ["B","U"],null,["B","M"],null,  ["L","U"],null,["R","F"],null];
+  // one every 2 s, arms out to the side
+  ["L","M"],_,_,_,  ["R","M"],_,_,_,  ["L","M"],_,_,_,  ["R","M"],_,_,_,
+  // one every 1 s
+  ["L","M"],_,["R","M"],_,  ["L","M"],_,["R","M"],_,
+  // arms up joins in
+  ["L","U"],_,_,_,  ["R","U"],_,_,_,  ["L","U"],_,["R","U"],_,  ["L","M"],_,["R","U"],_,
+  // feet join in (skipped if feet are not in view)
+  ["L","F"],_,_,_,  ["R","F"],_,_,_,  ["L","F"],_,["R","F"],_,  ["L","M"],_,["R","F"],_];
 
 function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
@@ -601,7 +624,7 @@ function blockTarget(side, level){
   x = Math.max(sz*0.6, Math.min(W - sz*0.6, x)); y = Math.max(H*0.16, Math.min(H - sz*0.5, y));
   return [x, y];
 }
-function noteSize(level){ return Math.max(level === "F" ? 90 : 76, anch.shW * (level === "F" ? 1.2 : 1.0)); }
+function noteSize(level){ return 1.3 * Math.max(level === "F" ? 90 : 76, anch.shW * (level === "F" ? 1.2 : 1.0)); }
 function vanish(W, H){ return [W/2, H*0.12]; }
 function laneStart(side, W, H){ const m = state.mirror ? -1 : 1; const [vx, vy] = vanish(W, H); const d = side === "L" ? m : -m; return [vx + d*W*0.07, vy]; }
 function persp(z){ return 1 / (1 + 4*Math.max(0, z)); }
@@ -628,7 +651,7 @@ function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo
    Timing only decides whether a hit counts (a wide window, because TV mirroring lags and wobbles).
    Accuracy comes from position: how close the hand (or foot) got to the centre of the target.
    The limb has to come in from outside; resting inside the target does not count. */
-const CAM_LAG = 0.10, WINDOW = 0.35;
+const CAM_LAG = 0.06, WINDOW = 0.45;
 const game = { notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0, prev:{}, pops:[] };
 function resetGame(){ game.notes.clear(); Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, prev:{}, pops:[] }); }
 function hitSound(perfect){
@@ -705,9 +728,17 @@ function drawGame(S, W, H){
     for (const key of game.notes.keys()) if (parseInt(key) < b - 6) game.notes.delete(key);
 
     // where: target outline from 2 beats ahead; when: ring shrinking onto it, touching on the click
+    const ks = [...new Set(notes.filter(n => !n.st.done && n.z > -0.4).map(n => n.k))].sort((a, c) => a - c);
     notes.sort((a, c) => c.z - a.z);
     for (const n of notes){
       if (n.st.done) continue;
+      if (n.k === ks[1]){                                              // next one: small and faint, no ring, no block
+        const sz = noteSize(n.level) * 0.7, col = n.level === "F" ? COLOR.F : COLOR[n.side];
+        ctx.globalAlpha = 0.3; ctx.strokeStyle = col; ctx.lineWidth = 2;
+        roundRect(n.tx - sz/2, n.ty - sz/2, sz, sz, sz*0.18); ctx.stroke(); ctx.globalAlpha = 1;
+        continue;
+      }
+      if (n.k !== ks[0]) continue;
       const col = n.level === "F" ? COLOR.F : COLOR[n.side], sz = noteSize(n.level), foot = false;
       if (n.z <= 1 && n.z > -0.4){
         const a = n.z < 0 ? 1 + n.z/0.4 : Math.min(1, (1 - n.z) / 0.25);
@@ -721,7 +752,7 @@ function drawGame(S, W, H){
         ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
         if (n.z >= 0){
           ctx.globalAlpha = a; ctx.lineWidth = 3;
-          const g = 1 + 1.4*n.z;
+          const g = 1 + 0.6*n.z;
           if (foot){ ctx.beginPath(); ctx.ellipse(n.tx, n.ty, sz*0.6*g, sz*0.22*g, 0, 0, Math.PI*2); ctx.stroke(); }
           else { ctx.beginPath(); ctx.arc(n.tx, n.ty, sz*0.62*g, 0, Math.PI*2); ctx.stroke(); }
         }
