@@ -81,7 +81,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "14";
+const VERSION = "15";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -265,7 +265,7 @@ const BONES = [
   [24,26,"R"], [26,28,"R"], [28,32,"R"],
 ];
 const JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
-const COLOR = { L:"#00f0ff", R:"#ff2bd6", c:"#b9a7ff" };
+const COLOR = { L:"#00f0ff", R:"#ff2bd6", c:"#b9a7ff", F:"#ffb020" };
 
 function resize(){
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -592,10 +592,13 @@ function blockTarget(side, level){
   const W = innerWidth, H = innerHeight, sz = noteSize(level);
   const outDir = (x) => Math.sign(x - anch.cx) || (side === "L" ? -1 : 1);
   let x, y;
-  if (level === "U"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*0.95; y = anch.headY - anch.shW*0.25; }
-  else if (level === "M"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*1.1; y = anch.shY + (anch.hipY - anch.shY)*0.2; }
-  else { const b = anch.hip[side]; x = b[0] + outDir(b[0])*anch.shW*0.85; y = Math.max(anch.ank.L[1], anch.ank.R[1]); }
-  x = Math.max(sz*0.6, Math.min(W - sz*0.6, x)); y = Math.max(H*0.2, Math.min(H - sz*0.5, y));
+  if (level === "U"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*0.55; y = anch.headY - anch.shW*1.0; }   // arms up overhead
+  else if (level === "M"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*1.45; y = anch.shY; }              // arm straight out sideways
+  else {                                                                                                                  // lift the foot to shin height
+    const b = anch.hip[side], ank = Math.max(anch.ank.L[1], anch.ank.R[1]);
+    x = b[0] + outDir(b[0])*anch.shW*0.25; y = ank - (ank - anch.hipY)*0.4;
+  }
+  x = Math.max(sz*0.6, Math.min(W - sz*0.6, x)); y = Math.max(H*0.16, Math.min(H - sz*0.5, y));
   return [x, y];
 }
 function noteSize(level){ return Math.max(level === "F" ? 90 : 76, anch.shW * (level === "F" ? 1.2 : 1.0)); }
@@ -648,12 +651,12 @@ function judge(kind, x, y, side){
     game.score += (p ? 100 : 50) * Math.min(4, 1 + Math.floor(game.combo / 8));
     hitSound(p);
   }
-  game.pops.push({ kind, x, y, side, t:performance.now() });
+  game.pops.push({ kind, x, y, col:side, t:performance.now() });
 }
 function finish(n){
   const sz = noteSize(n.level), perfR = sz * (n.level === "F" ? 0.35 : 0.3);
   n.st.done = n.st.minD <= perfR ? "P" : "G";
-  judge(n.st.done, n.tx, n.ty, n.side);
+  judge(n.st.done, n.tx, n.ty, n.level === "F" ? COLOR.F : COLOR[n.side]);
 }
 
 function drawGame(S, W, H){
@@ -695,7 +698,7 @@ function drawGame(S, W, H){
       }
       if (dt > WINDOW){
         if (st.inside) finish(n);
-        else { st.done = "M"; judge("M", n.tx, n.ty, n.side); }
+        else { st.done = "M"; judge("M", n.tx, n.ty, n.level === "F" ? COLOR.F : COLOR[n.side]); }
       }
     }
     for (const side of ["L","R"]){ game.prev["hand" + side] = limbs.hand[side]; game.prev["foot" + side] = limbs.foot[side]; }
@@ -705,13 +708,17 @@ function drawGame(S, W, H){
     notes.sort((a, c) => c.z - a.z);
     for (const n of notes){
       if (n.st.done) continue;
-      const col = COLOR[n.side], sz = noteSize(n.level), foot = n.level === "F";
+      const col = n.level === "F" ? COLOR.F : COLOR[n.side], sz = noteSize(n.level), foot = false;
       if (n.z <= 1 && n.z > -0.4){
         const a = n.z < 0 ? 1 + n.z/0.4 : Math.min(1, (1 - n.z) / 0.25);
         ctx.globalAlpha = 0.8 * a; ctx.strokeStyle = col; ctx.lineWidth = n.st.inside ? 6 : 3;
         if (foot){ ctx.beginPath(); ctx.ellipse(n.tx, n.ty, sz*0.6, sz*0.22, 0, 0, Math.PI*2); ctx.stroke(); }
         else { roundRect(n.tx - sz/2, n.ty - sz/2, sz, sz, sz*0.18); ctx.stroke(); }
-        ctx.globalAlpha = 0.35 * a; ctx.beginPath(); ctx.arc(n.tx, n.ty, 3, 0, Math.PI*2); ctx.fillStyle = col; ctx.fill();
+        ctx.globalAlpha = 0.9 * a; ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = `800 ${Math.round(sz*0.42)}px -apple-system, sans-serif`;
+        const outRight = n.tx > anch.cx;
+        ctx.fillText(n.level === "U" ? "↑" : n.level === "M" ? (outRight ? "→" : "←") : "🦶", n.tx, n.ty);
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
         if (n.z >= 0){
           ctx.globalAlpha = a; ctx.lineWidth = 3;
           const g = 1 + 1.4*n.z;
@@ -750,7 +757,7 @@ function drawGame(S, W, H){
     const u = (now - p.t) / 700;
     ctx.globalAlpha = 1 - u;
     if (p.kind !== "M"){
-      ctx.strokeStyle = COLOR[p.side]; ctx.lineWidth = 6*(1 - u) + 1;
+      ctx.strokeStyle = p.col; ctx.lineWidth = 6*(1 - u) + 1;
       ctx.beginPath(); ctx.arc(p.x, p.y, 40*(1 + u*1.5), 0, Math.PI*2); ctx.stroke();
     }
     ctx.font = "800 22px -apple-system, sans-serif";
