@@ -59,7 +59,9 @@ self.onmessage = async (e) => {
       const ms = performance.now() - t0;
       const lm = res.landmarks && res.landmarks[0];
       const out = lm ? lm.map((p) => ({ x: p.x, y: p.y, v: p.visibility ?? 1 })) : null;
-      self.postMessage({ type: "result", id: m.id, landmarks: out, ms });
+      const wl = res.worldLandmarks && res.worldLandmarks[0];
+      const world = wl ? wl.map((p) => ({ x: p.x, y: p.y, z: p.z })) : null;   // metres, origin between the hips
+      self.postMessage({ type: "result", id: m.id, landmarks: out, world, ms });
     } catch (err) {
       self.postMessage({ type: "result", id: m.id, landmarks: null, ms: 0, error: String(err && err.message || err) });
     } finally {
