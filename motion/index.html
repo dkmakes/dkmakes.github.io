@@ -57,7 +57,6 @@
 <div id="controls" hidden>
   <button id="btnCam">카메라: 전면</button>
   <button id="btnMirror" class="on">거울 모드</button>
-  <button id="btnModel">모델: Lite</button>
   <button id="btnDebug">정보 보기</button>
 </div>
 
@@ -78,7 +77,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "8";
+const VERSION = "9";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -199,8 +198,17 @@ const state = {
   pose:null, lastSeen:0, wakeLock:null,
 };
 
+async function restartEngine(){
+  if (state.restarting) return;
+  state.restarting = true; state.ready = false; state.busy = false; state.pose = null; resetFilters();
+  setStatus("인식이 멈춰서 다시 시작하는 중…", "warn");
+  try { await startEngine((t) => setStatus(t, "warn")); }
+  catch(e){ console.error(e); setStatus("인식 엔진을 다시 시작하지 못했어요. 새로고침해 주세요.", "bad"); }
+  state.restarting = false;
+}
+
 async function startEngine(say){
-  state.ready = false;
+  state.ready = false; state.engineGen = (state.engineGen || 0) + 1;
   if (state.engine) state.engine.stop();
   // MediaPipe (33 joints) in a worker first; MoveNet on WASM if it is not ready in time. ?engine=movenet skips MediaPipe.
   const useMediaPipe = PARAMS.get("engine") !== "movenet";
@@ -291,11 +299,14 @@ function loop(){
     state.lastVideoTime = video.currentTime;
     state.busy = true;
     const t0 = performance.now();
+    state.busySince = t0;
+    const gen = state.engineGen;
     state.engine.process(video, t0)
-      .then((r) => applyResult(r, t0))
+      .then((r) => { if (gen === state.engineGen) applyResult(r, t0); })
       .catch((e) => console.warn(e))
-      .finally(() => { state.busy = false; });
+      .finally(() => { if (gen === state.engineGen) state.busy = false; });
   }
+  if (state.ready && state.busy && now - state.busySince > 3000) restartEngine();
   if (now - state.fpsT0 >= 1000){
     state.fps = state.frames * 1000 / (now - state.fpsT0); state.frames = 0; state.fpsT0 = now;
     const eng = state.engine ? state.engine.name : "-";
@@ -422,15 +433,10 @@ $("go").addEventListener("click", async () => {
 $("btnCam").addEventListener("click", async () => {
   state.facing = state.facing === "user" ? "environment" : "user";
   $("btnCam").textContent = "카메라: " + (state.facing === "user" ? "전면" : "후면");
+  state.pose = null; resetFilters();
   try { await startCamera(); } catch(e){ console.error(e); }
 });
 $("btnMirror").addEventListener("click", () => { state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror); });
-$("btnModel").addEventListener("click", async () => {
-  state.modelKey = state.modelKey === "lite" ? "full" : "lite";
-  $("btnModel").textContent = "모델: " + (state.modelKey === "lite" ? "Lite" : "Full");
-  try { await startEngine((t) => setStatus(t, "warn")); resetFilters(); }
-  catch(e){ console.error(e); setStatus("모델을 바꾸지 못했어요", "bad"); }
-});
 $("btnDebug").addEventListener("click", () => { state.debug = !state.debug; $("btnDebug").classList.toggle("on", state.debug); });
 addEventListener("pagehide", () => { stopCamera(); if (state.engine) state.engine.stop(); });
 </script>
