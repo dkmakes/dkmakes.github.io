@@ -38,6 +38,10 @@
   #go { font-size:18px; padding:14px 28px; border-color:var(--cyan); box-shadow:0 0 16px rgba(0,240,255,.45); }
   #msg { min-height:20px; font-size:14px; color:#ffd166; }
   .small { font-size:12px !important; color:#8f8ab8 !important; }
+  #beat { display:flex; gap:8px; align-items:center; justify-content:center; }
+  .spin { display:inline-block; width:12px; height:12px; border:2px solid #00f0ff; border-top-color:transparent; border-radius:50%; animation:sp 1s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #trail { white-space:pre-wrap; text-align:left; max-width:420px; margin:0 auto; }
 </style>
 </head>
 <body>
@@ -62,6 +66,8 @@
      폰을 세워두고 2~3m 뒤로 물러나 몸 전체가 보이게 서 주세요.</p>
   <button id="go">카메라 시작</button>
   <div id="msg"></div>
+  <div id="beat" class="small" hidden><span class="spin"></span> <span id="beatTxt"></span></div>
+  <pre id="trail" class="small"></pre>
   <p class="small" id="ver"></p>
   <p class="small">카메라 영상은 화면에 표시되지 않으며, 저장하거나 전송하지 않아요. 관절 위치만 이 기기 안에서 계산해요.</p>
 </div>
@@ -71,7 +77,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "6";
+const VERSION = "7";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -92,10 +98,12 @@ class MediaPipeWorkerEngine {
       this.worker.onerror = (e) => reject(new Error("WORKER:" + (e.message || "load failed")));
       this.worker.onmessage = (e) => {
         const m = e.data;
+        tlog("워커: " + (m.type === "stage" ? m.text : m.type + (m.message ? " " + m.message : "")));
         if (m.type === "stage") say(m.text);
         else if (m.type === "ready") { this.worker.onmessage = (ev) => this.onResult(ev.data); resolve(); }
         else if (m.type === "error") reject(new Error(m.message));
       };
+      tlog("워커에 시작 요청 (" + DELEGATE + ")");
       this.worker.postMessage({ type:"init", model, delegate:DELEGATE });
     });
   }
@@ -123,7 +131,8 @@ const MOVENET_TO_MP = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27
 // backend "wasm" avoids WebGL entirely (on this iPhone, WebGL setup is where things freeze).
 class MoveNetEngine {
   constructor(backend = "wasm"){ this.backend = backend; this.name = "MoveNet " + backend.toUpperCase(); this.detector = null; }
-  async init(model, say){
+  async init(model, say0){
+    const say = (t) => { tlog(t); say0(t); };
     const base = "https://cdn.jsdelivr.net/npm/";
     say("1/3 인식 엔진(MoveNet) 불러오는 중…");
     if (!window.tf) await loadScript(base + "@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js");
@@ -156,6 +165,26 @@ class MoveNetEngine {
 
 document.getElementById("ver").textContent = "버전 " + VERSION;
 
+/* Startup trace: shows elapsed time and what happened, and remembers it across a reload. */
+const TRACE_KEY = "motion-trace";
+let trace = [], traceT0 = 0, beatTimer = null;
+const lastTrace = localStorage.getItem(TRACE_KEY);
+if (lastTrace) document.getElementById("trail").textContent = "지난번 기록:\n" + lastTrace;
+function tlog(s){
+  const line = `[${((performance.now() - traceT0)/1000).toFixed(1)}s] ${s}`;
+  trace.push(line); if (trace.length > 10) trace.shift();
+  localStorage.setItem(TRACE_KEY, trace.join("\n"));
+  document.getElementById("trail").textContent = trace.join("\n");
+}
+function beatStart(){
+  traceT0 = performance.now(); trace = [];
+  document.getElementById("beat").hidden = false;
+  beatTimer = setInterval(() => {
+    document.getElementById("beatTxt").textContent = `경과 ${((performance.now() - traceT0)/1000).toFixed(0)}초 (이 숫자가 멈추면 페이지가 멈춘 거예요)`;
+  }, 250);
+}
+function beatStop(){ clearInterval(beatTimer); document.getElementById("beat").hidden = true; localStorage.removeItem(TRACE_KEY); }
+
 /* ================= App state ================= */
 const $ = (id) => document.getElementById(id);
 const video = $("cam"), canvas = $("stage"), ctx = canvas.getContext("2d");
@@ -181,6 +210,7 @@ async function startEngine(say){
       state.engine = mp; state.ready = true; return;
     } catch (e) {
       console.warn("MediaPipe failed, switching to MoveNet:", e);
+      tlog("MediaPipe 실패: " + (e && e.message || e));
       mp.stop();
       say("다른 인식 엔진으로 바꿔요…");
     }
@@ -370,13 +400,17 @@ $("go").addEventListener("click", async () => {
   const msg = $("msg"); $("go").disabled = true;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("NO_MEDIA");
+    beatStart(); tlog("시작 · 버전 " + VERSION);
     msg.textContent = "카메라 켜는 중…";
     await startCamera();
+    tlog(`카메라 켜짐 ${video.videoWidth}×${video.videoHeight}`);
     await startEngine((t) => { msg.textContent = t; });
+    tlog("엔진 준비됨: " + state.engine.name);
+    beatStop();
     $("start").hidden = true; $("hud").hidden = false; $("controls").hidden = false;
     keepAwake(); requestAnimationFrame(loop);
   } catch (e) {
-    console.error(e); $("go").disabled = false;
+    console.error(e); $("go").disabled = false; tlog("오류: " + (e && e.message || e)); clearInterval(beatTimer);
     const s = String(e && e.message || e);
     if (e.name === "NotAllowedError") msg.textContent = "카메라 권한이 거부됐어요. 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.";
     else if (e.name === "NotFoundError") msg.textContent = "사용할 수 있는 카메라를 찾지 못했어요.";
