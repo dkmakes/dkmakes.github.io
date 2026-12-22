@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -32,6 +32,9 @@
   .sheet .col { display:flex; flex-direction:column; gap:12px; width:min(300px, 86vw); }
   .sheet .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
   #settings { background:#0b0720; }
+  #cast { background:#0b0720; } #cast p { max-width:460px; font-size:15px; line-height:1.5; color:#b9b4e2; }
+  .steps { display:flex; gap:14px; justify-content:center; } .steps div { width:min(27vw, 150px); } .steps span { display:block; margin-top:8px; font-size:15px; line-height:1.35; }
+  .steps svg { width:min(20vw, 104px); fill:none; stroke:#a9a2e0; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; } .steps .c { stroke:var(--cyan); }
   #settings p { max-width:320px; font-size:14px; line-height:1.5; color:#b9b4e2; }
   #who { display:flex; gap:12px; }
   .seg { flex-wrap:nowrap; } .seg button { flex:1; } .seg button.on { border-color:var(--cyan); background:#0d2c44; color:#fff; }
@@ -67,44 +70,56 @@
 
 <div id="hint" class="top" hidden></div>
 <div id="perf" hidden></div>
-<div id="devbar" hidden><button id="btnCam">카메라: 전면</button></div>
+<div id="safe" style="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"></div>
+<div id="devbar" hidden><button id="btnCam">Camera: front</button></div>
 
 <div id="start">
-  <button id="gear" aria-label="설정"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   <h1>NEON BEAT</h1>
-  <p>날아오는 풍선을 같은 색 손으로 박자에 맞춰 베어 보세요.</p>
+  <p>Slice the balloons to the beat</p>
   <div class="gap"></div>
-  <div id="who"><button data-k="f">여자</button><button data-k="m">남자</button></div>
-  <button id="go" class="main">시작</button>
+  <div id="who"><button data-k="f">Girl</button><button data-k="m">Boy</button></div>
+  <button id="go" class="main">Play</button>
   <div id="msg"></div>
   <div id="beat" class="small" hidden><span class="spin"></span> <span id="beatTxt"></span></div>
   <pre id="trail" class="small" hidden></pre>
-  <p class="small">카메라 영상은 보이지도, 저장되지도, 전송되지도 않아요. <span id="ver"></span></p>
+  <p class="small">No video. Never recorded, never sent. <span id="ver"></span></p>
 </div>
 
 <div id="pause" class="sheet" hidden>
-  <h2>일시정지</h2>
-  <div class="col"><button id="pGo" class="main">계속하기</button><button id="pAgain">처음부터 다시</button><button id="pSet">설정</button><button id="pHome">시작 화면으로</button></div>
+  <h2>Paused</h2>
+  <div class="col"><button id="pGo" class="main">Resume</button><button id="pAgain">Restart</button><button id="pSet">Settings</button><button id="pHome">Home</button></div>
 </div>
 
 <div id="result" class="sheet" hidden>
   <div id="rBest"></div>
   <div class="big" id="rScore">0</div>
-  <div class="stats"><div><b id="rAcc"></b><span>정확도</span></div><div><b id="rCombo"></b><span>최고 콤보</span></div><div><b id="rP"></b><span>PERFECT</span></div></div>
-  <div id="again">두 손을 들면 다시 시작</div><div id="upbar"><i></i></div>
-  <div class="row"><button id="rAgain">다시 하기</button><button id="rHome">시작 화면으로</button></div>
+  <div class="stats"><div><b id="rAcc"></b><span>Accuracy</span></div><div><b id="rCombo"></b><span>Best combo</span></div><div><b id="rP"></b><span>PERFECT</span></div></div>
+  <div id="again">Raise both hands to play again</div><div id="upbar"><i></i></div>
+  <div class="row"><button id="rAgain">Play again</button><button id="rHome">Home</button></div>
   <p class="small" id="rDiag"></p>
 </div>
 
 <div id="settings" class="sheet" hidden>
-  <h2>설정</h2>
+  <h2>Settings</h2>
   <div class="col">
-    <button id="btnVoice">응원 목소리: 켜짐</button>
-    <div class="row seg" id="screen"><button data-k="phone">폰 화면</button><button data-k="tv">TV 화면</button></div>
-    <button id="btnLat">연습 다시 하기</button>
+    <button id="btnVoice">Cheer voice: On</button>
+    <div class="row seg" id="screen"><button data-k="phone">Phone</button><button data-k="tv">TV</button></div>
+    <button id="btnLat">Practise again</button>
     <p id="latNote"></p>
-    <button id="btnClose" class="main">닫기</button>
+    <button id="btnClose" class="main">Done</button>
   </div>
+</div>
+
+<div id="cast" class="sheet" hidden>
+  <h2>Play on your TV</h2>
+  <div class="steps">
+    <div><svg viewBox="0 0 120 120"><rect x="34" y="8" width="52" height="104" rx="10"/><path class="c" d="M78 14v40M69 45l9 10 9-10"/></svg><span>Swipe down from the top right corner</span></div>
+    <div><svg viewBox="0 0 120 120"><rect x="14" y="34" width="66" height="44" rx="7"/><path d="M92 50h7a7 7 0 0 1 7 7v30a7 7 0 0 1-7 7H47a7 7 0 0 1-7-7" class="c"/></svg><span>Tap Screen Mirroring</span></div>
+    <div><svg viewBox="0 0 120 120"><rect x="10" y="22" width="100" height="62" rx="7"/><path d="M42 100h36"/><path class="c" d="M44 53l11 11 22-23"/></svg><span>Choose your TV</span></div>
+  </div>
+  <p>Then come back here and turn the phone sideways. On Android, look for Cast or Smart View.</p>
+  <button id="castOk" class="main">Got it</button>
 </div>
 
 <script type="module">
@@ -113,7 +128,7 @@ import { createStage } from "./stage3d.js?v=1";
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "29";
+const VERSION = "30";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -134,12 +149,12 @@ class MediaPipeWorkerEngine {
       this.worker.onerror = (e) => reject(new Error("WORKER:" + (e.message || "load failed")));
       this.worker.onmessage = (e) => {
         const m = e.data;
-        tlog("워커: " + (m.type === "stage" ? m.text : m.type + (m.message ? " " + m.message : "")));
+        tlog("worker: " + (m.type === "stage" ? m.text : m.type + (m.message ? " " + m.message : "")));
         if (m.type === "stage") say(m.text);
         else if (m.type === "ready") { this.worker.onmessage = (ev) => this.onResult(ev.data); resolve(); }
         else if (m.type === "error") reject(new Error(m.message));
       };
-      tlog("워커에 시작 요청 (" + DELEGATE + ")");
+      tlog("worker init (" + DELEGATE + ")");
       this.worker.postMessage({ type:"init", model, delegate:DELEGATE });
     });
   }
@@ -176,7 +191,7 @@ class MoveNetEngine {
   async init(model, say0){
     const say = (t) => { tlog(t); say0(t); };
     const base = "https://cdn.jsdelivr.net/npm/";
-    say("1/3 인식 엔진(MoveNet) 불러오는 중…");
+    say("Loading 1/3…");
     if (!window.tf) await loadScript(base + "@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js");
     if (!tf.loadGraphModel) await loadScript(base + "@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js");
     if (this.backend === "wasm" && !(tf.wasm && tf.wasm.setWasmPaths)){
@@ -185,10 +200,10 @@ class MoveNetEngine {
     }
     if (this.backend === "webgl" && !tf.findBackend("webgl")) await loadScript(base + "@tensorflow/tfjs-backend-webgl@4.22.0/dist/tf-backend-webgl.min.js");
     if (!window.poseDetection) await loadScript(base + "@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js");
-    say("2/3 인식 엔진 준비 중…");
+    say("Loading 2/3…");
     const ok = await tf.setBackend(this.backend); await tf.ready();
     if (!ok) throw new Error("BACKEND:" + this.backend);
-    say("3/3 인식 모델 내려받는 중…");
+    say("Loading 3/3…");
     const type = model === "full" ? poseDetection.movenet.modelType.SINGLEPOSE_THUNDER : poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING;
     this.detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, { modelType:type, enableSmoothing:false });
   }
@@ -205,13 +220,13 @@ class MoveNetEngine {
   stop(){ if (this.detector) this.detector.dispose(); this.detector = null; }
 }
 
-document.getElementById("ver").textContent = "버전 " + VERSION;
+document.getElementById("ver").textContent = "v" + VERSION;
 
 /* Startup trace: shows elapsed time and what happened, and remembers it across a reload. */
 const TRACE_KEY = "motion-trace";
 let trace = [], traceT0 = 0, beatTimer = null;
 const lastTrace = localStorage.getItem(TRACE_KEY);
-if (lastTrace) document.getElementById("trail").textContent = "지난번 기록:\n" + lastTrace;
+if (lastTrace) document.getElementById("trail").textContent = "Last time:\n" + lastTrace;
 function tlog(s){
   const line = `[${((performance.now() - traceT0)/1000).toFixed(1)}s] ${s}`;
   trace.push(line); if (trace.length > 10) trace.shift();
@@ -222,7 +237,7 @@ function beatStart(){
   traceT0 = performance.now(); trace = [];
   document.getElementById("beat").hidden = false;
   beatTimer = setInterval(() => {
-    document.getElementById("beatTxt").textContent = `경과 ${((performance.now() - traceT0)/1000).toFixed(0)}초 (이 숫자가 멈추면 페이지가 멈춘 거예요)`;
+    document.getElementById("beatTxt").textContent = `Loading… ${((performance.now() - traceT0)/1000).toFixed(0)} s`;
   }, 250);
 }
 function beatStop(){ clearInterval(beatTimer); document.getElementById("beat").hidden = true; localStorage.removeItem(TRACE_KEY); }
@@ -249,9 +264,9 @@ const state = {
 async function restartEngine(){
   if (state.restarting) return;
   state.restarting = true; state.ready = false; state.busy = false; state.pose = null; resetFilters();
-  setStatus("인식이 멈춰서 다시 시작하는 중…", "warn");
+  setStatus("One moment… restarting", "warn");
   try { await startEngine((t) => setStatus(t, "warn")); }
-  catch(e){ console.error(e); setStatus("인식 엔진을 다시 시작하지 못했어요. 새로고침해 주세요.", "bad"); }
+  catch(e){ console.error(e); setStatus("Something went wrong. Please reload the page.", "bad"); }
   state.restarting = false;
 }
 
@@ -267,9 +282,9 @@ async function startEngine(say){
       state.engine = mp; state.ready = true; return;
     } catch (e) {
       console.warn("MediaPipe failed, switching to MoveNet:", e);
-      tlog("MediaPipe 실패: " + (e && e.message || e));
+      tlog("MediaPipe failed: " + (e && e.message || e));
       mp.stop();
-      say("다른 인식 엔진으로 바꿔요…");
+      say("Trying another way…");
     }
   }
   const mn = new MoveNetEngine(PARAMS.get("backend") === "webgl" ? "webgl" : "wasm");
@@ -326,7 +341,9 @@ const BONES = [
 const JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28];
 const COLOR = { L:"#00f0ff", R:"#ff2bd6", c:"#b9a7ff", F:"#ffb020" };
 
+const safe = { l:0, r:0, t:0, b:0 };
 function resize(){
+  const cs = getComputedStyle($("safe")); safe.l = parseFloat(cs.paddingLeft) || 0; safe.r = parseFloat(cs.paddingRight) || 0; safe.t = parseFloat(cs.paddingTop) || 0; safe.b = parseFloat(cs.paddingBottom) || 0;
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   for (const c of [canvas, $("gl")]){ c.style.width = W + "px"; c.style.height = H + "px"; }
@@ -441,12 +458,12 @@ function floorY(H){ return H < 500 ? H*0.95 : H*0.93; }
 let lastError = "";
 function showError(e){
   const m = (e && (e.stack || e.message)) || String(e);
-  if (m === lastError) return; lastError = m; tlog("오류: " + m);
+  if (m === lastError) return; lastError = m; tlog("error: " + m);
   let el = document.getElementById("errbox");
   if (!el){ el = document.createElement("pre"); el.id = "errbox";
     el.style.cssText = "position:fixed;left:8px;right:8px;top:48px;z-index:99;max-height:40vh;overflow:auto;background:rgba(120,0,20,.92);color:#fff;font:11px/1.35 ui-monospace,monospace;padding:8px;border-radius:8px;white-space:pre-wrap;margin:0";
     el.onclick = () => el.remove(); document.body.appendChild(el); }
-  el.textContent = "v" + VERSION + " 오류 (누르면 닫혀요)\n" + m.slice(0, 900);
+  el.textContent = "v" + VERSION + " error (tap to close)\n" + m.slice(0, 900);
 }
 window.addEventListener("error", (ev) => showError(ev.error || ev.message));
 window.addEventListener("unhandledrejection", (ev) => showError(ev.reason));
@@ -457,9 +474,9 @@ function loop(){
   if (video.currentTime !== state.camLastT){ state.camLastT = video.currentTime; state.camMovedAt = now; }
   else if (state.ready && state.stream && state.camMovedAt && !state.camFixing){
     const still = now - state.camMovedAt;
-    if (still > 800 && !state.camNudged){ state.camNudged = true; video.play().catch(() => {}); tlog("카메라 멈춤 → 다시 재생"); }
+    if (still > 800 && !state.camNudged){ state.camNudged = true; video.play().catch(() => {}); tlog("camera stalled: play again"); }
     if (still > 2000){
-      state.camFixing = true; tlog("카메라 멈춤 → 다시 켜기");
+      state.camFixing = true; tlog("camera stalled: reopen");
       startCamera().catch(showError).finally(() => { state.camFixing = false; state.camNudged = false; state.camMovedAt = performance.now(); });
     }
   }
@@ -479,7 +496,7 @@ function loop(){
   if (now - state.fpsT0 >= 1000){
     state.fps = state.frames * 1000 / (now - state.fpsT0); state.frames = 0; state.fpsT0 = now;
     if (phase === "play"){ game.fpsSum = (game.fpsSum || 0) + state.fps; game.fpsN = (game.fpsN || 0) + 1; }
-    if (DEV) perfEl.textContent = `v${VERSION} · 인식 ${state.fps.toFixed(0)}회/초 · ${state.inferMs.toFixed(0)}ms · ${state.engine ? state.engine.name : "-"} ${DELEGATE} · 화면 ${state.drawFps || 0} · 지연 ${Math.round(LAT*1000)}ms`;
+    if (DEV) perfEl.textContent = `v${VERSION} · track ${state.fps.toFixed(0)}/s · ${state.inferMs.toFixed(0)}ms · ${state.engine ? state.engine.name : "-"} ${DELEGATE} · draw ${state.drawFps || 0} · delay ${Math.round(LAT*1000)}ms`;
   }
   drawN++; if (now - drawT0 >= 1000){ state.drawFps = drawN; drawN = 0; drawT0 = now; }
   try { draw(now); updateStatus(); showHint(); } catch(e){ showError(e); }
@@ -556,10 +573,10 @@ function stampGlow(hex, x, y, r, a){ ctx.globalAlpha = a; ctx.drawImage(glow(hex
 function drawDebug(P){
   const m = bodyMetrics(P); if (!m) return;
   const lines = [
-   `몸 높이 ${(m.height*100).toFixed(0)}% · 중심 x ${(m.cx*100).toFixed(0)}% · 어깨 ${(m.shoulder*100).toFixed(1)}%`,
-   `정면 ${state.calib ? (state.calib.mode === "3d" ? "3D" : "2D") + ` · 기울기 ${(state.calib.roll*180/Math.PI).toFixed(0)}°` : "아직"} · 머리 ${m.headVisible ? "O" : "X"} · 발 ${m.feetVisible ? "O" : "X"}`,
-   `화면 ${innerWidth}×${innerHeight} · 카메라 ${video.videoWidth}×${video.videoHeight}`,
-   `소리 지연 보정 ${Math.round(beat.offsetMs)} ms`];
+   `height ${(m.height*100).toFixed(0)}% · x ${(m.cx*100).toFixed(0)}% · shoulder ${(m.shoulder*100).toFixed(1)}%`,
+   `front ${state.calib ? (state.calib.mode === "3d" ? "3D" : "2D") + ` · roll ${(state.calib.roll*180/Math.PI).toFixed(0)}°` : "-"} · head ${m.headVisible ? "O" : "X"} · feet ${m.feetVisible ? "O" : "X"}`,
+   `screen ${innerWidth}×${innerHeight} · camera ${video.videoWidth}×${video.videoHeight}`,
+   `offset ${Math.round(beat.offsetMs)} ms`];
   ctx.font = "11px -apple-system, sans-serif";
   const top = innerHeight - 90, w = Math.min(innerWidth - 20, 290);
   ctx.fillStyle = "rgba(10,8,24,.7)"; ctx.fillRect(10, top - 12, w, lines.length*14 + 8);
@@ -578,10 +595,11 @@ function bodyMetrics(P){
   const shoulder = Math.hypot(P[11].x-P[12].x, P[11].y-P[12].y);
   // where raised and stretched hands would be, from the length of the torso (feet do not have to be seen)
   const shY = (P[11].y+P[12].y)/2, spine = (P[23].y+P[24].y)/2 - shY, asp = (video.videoHeight || 640) / (video.videoWidth || 480);
-  const reachUp = shY - spine*1.25, side = spine*asp*1.1, x0 = Math.min(P[11].x, P[12].x) - side, x1 = Math.max(P[11].x, P[12].x) + side;
+  const reachUp = shY - spine*1.05, side = spine*asp*0.95, x0 = Math.min(P[11].x, P[12].x) - side, x1 = Math.max(P[11].x, P[12].x) + side;
   return { headVisible, feetVisible, height, cx, shoulder, spine, near:reachUp < 0 || x1 - x0 > 1, off:x0 < 0 || x1 > 1 };
 }
 let hint = { text:"", cls:"", since:0 };
+const P0y = (P) => P[0].v < 0.4 || P[0].y < 0.02;
 function setStatus(text, cls){ if (hint.cls !== cls) hint.since = performance.now(); hint.text = text; hint.cls = cls; showHint(); }
 // before the round: big instructions, readable from across the room. During it: only a problem that lasts.
 function showHint(){
@@ -592,23 +610,22 @@ function showHint(){
 function updateStatus(){
   if (!state.ready) return;
   const m = bodyMetrics(state.pose);
-  if (!m){ setStatus(innerWidth > innerHeight ? "폰을 허리 높이에 두고 뒤로 물러나 주세요" : "폰을 세우고 2m쯤 뒤로 물러나 주세요", "bad"); return; }
+  if (!m && phase !== "ready" && phase !== "resume"){ setStatus("Step back into view", "bad"); return; }
+  if (!m){ setStatus(innerWidth > innerHeight ? "Phone at waist height, then step back" : "Stand the phone up and step back", "bad"); return; }
   if (state.wantCalib){
-    if (!torsoVisible(state.pose)){ setStatus("어깨부터 엉덩이까지 보이게 서 주세요", "warn"); return; }
-    if (m.near){ setStatus("손을 들면 화면 밖으로 나가요. 한 걸음 뒤로", "warn"); return; }
-    if (m.spine < 0.09){ setStatus("너무 멀어요. 조금 가까이 와 주세요", "warn"); return; }
-    if (!state.stillSince){ setStatus("화면을 보고 똑바로 서 주세요", "warn"); return; }
+    if (!torsoVisible(state.pose)){ setStatus("Step back so I can see your hips", "warn"); return; }
+    if (m.near){ setStatus("One step back", "warn"); return; }
+    if (m.spine < 0.09){ setStatus("Come a little closer", "warn"); return; }
+    if (!state.stillSince){ setStatus("Face the screen and stand still", "warn"); return; }
     const left = Math.max(0, (STILL_MS - (performance.now() - state.stillSince)) / 1000);
-    setStatus("좋아요, 그대로 서 계세요" + ".".repeat(1 + Math.min(2, Math.floor((STILL_MS/1000 - left)*2))), "ok"); return;
+    setStatus("Almost there" + ".".repeat(1 + Math.min(2, Math.floor((STILL_MS/1000 - left)*2))), "ok"); return;
   }
-  if (performance.now() - state.calibDoneAt < 1500){ setStatus("정면 맞춤 완료 ✓", "ok"); return; }
-  if (m.near){ setStatus("너무 가까워요 · 한 걸음 뒤로", "warn"); return; }
-  if (!m.headVisible){ setStatus("머리가 잘렸어요 · 뒤로 물러나 주세요", "warn"); return; }
-
-  if (m.cx < 0.22){ setStatus("오른쪽으로 조금 이동해 주세요", "warn"); return; }
-  if (m.cx > 0.78){ setStatus("왼쪽으로 조금 이동해 주세요", "warn"); return; }
-  if (m.spine < 0.09){ setStatus("조금 가까이 와 주세요", "warn"); return; }
-  setStatus(m.feetVisible ? "전신 인식됨 ✓" : "상체 인식됨 ✓", "ok");
+  if (performance.now() - state.calibDoneAt < 1500){ setStatus("Ready!", "ok"); return; }
+  if (!torsoVisible(state.pose) || P0y(state.pose)){ setStatus("One step back", "warn"); return; }
+  if (m.cx < 0.22){ setStatus("Move right a little", "warn"); return; }
+  if (m.cx > 0.78){ setStatus("Move left a little", "warn"); return; }
+  if (m.spine < 0.09){ setStatus("Come a little closer", "warn"); return; }
+  setStatus(m.feetVisible ? "OK" : "OK", "ok");
 }
 
 /* ================= Step 2: beat clock and blocks =================
@@ -628,7 +645,7 @@ const SONG = (
   "x...y...b...B..." +
   "l.r.B...");
 const CODE = { l:[["L","M"]], r:[["R","M"]], L:[["L","U"]], R:[["R","U"]], b:[["L","M"],["R","M"]], B:[["L","U"],["R","U"]], x:[["L","M"],["R","U"]], y:[["L","U"],["R","M"]] };
-const WARM = "l...r...l...r...l...r...";                       // practice: six slow balloons
+const WARM = "l...r...L...R...l...r...L...R...";               // practice: eight slow balloons, out to the side and up
 const song = () => game.mode === "warm" ? WARM : SONG, last = () => COUNT_IN + song().length - 4, end = () => COUNT_IN + song().length;   // final hit, end of the round
 const notesAt = (k) => (k >= COUNT_IN && CODE[song()[k - COUNT_IN]]) || [];
 
@@ -716,7 +733,7 @@ function guideBase(){ return Math.max(58, stage3d.scale * 0.36); }
 function guide(side, level){
   const W = innerWidth, H = innerHeight, base = guideBase(), g = side === "L" ? -1 : 1;
   const [w, h] = level === "M" ? [base*1.5, base*0.9] : [base*0.9, base*1.5];
-  let [x, y] = level === "M" ? stage3d.point(g*(W > H ? 0.75 : 0.7), 1.5, 0.15) : stage3d.point(g*(W > H ? 0.44 : 0.38), W > H ? 2.05 : 2.08, 0.1);
+  let [x, y] = level === "M" ? stage3d.point(g*reach.M[0], reach.M[1], 0) : stage3d.point(g*reach.U[0], reach.U[1], 0);
   x = Math.max(w/2 + 4, Math.min(W - w/2 - 4, x)); y = Math.max(h/2 + (W > H ? 10 : 50), y);
   return { x, y, w, h };
 }
@@ -732,7 +749,7 @@ function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo
    It is measured by the practice balloons, kept separately for phone and TV, and follows the player slowly during a round. */
 const WINDOW = 0.4, EARLY = 0.24, MIN_SPEED = 2.2;          // speed in shoulder-widths per second
 let screenKind = (() => { try { return localStorage.getItem("motion-screen") === "tv" ? "tv" : "phone"; } catch(e){ return "phone"; } })();
-const latKey = () => "motion-lat29-" + screenKind;
+const latKey = () => "motion-lat30-" + screenKind;
 let LAT = 0.15, LAT0 = 0.15;
 function loadLat(){ let v = NaN; try { v = parseFloat(localStorage.getItem(latKey())); } catch(e){} needLat = !isFinite(v); LAT = LAT0 = isFinite(v) ? v : (screenKind === "tv" ? 0.25 : 0.15); }
 function saveLat(){ try { localStorage.setItem(latKey(), LAT.toFixed(3)); } catch(e){} LAT0 = LAT; }
@@ -868,13 +885,39 @@ function splitJelly(cx, cy, sz, px, py, dx, dy, col, perfect){
   if (game.drops.length > 80) game.drops.splice(0, game.drops.length - 80);
 }
 
-/* ---- practice: cut six slow balloons; how late the cuts are tells us the delay ---- */
-function startWarm(){ audioInit(); game.mode = "warm"; clockStart(); game.warm = []; game.warmMsg = ""; setPhase("warm"); }
+/* Where this player's hands really end up, in metres on the stage, seen from the middle of the dancer.
+   Practice measures it, so the guides sit where the hands go: right for a child and for a tall adult. */
+const REACH0 = { M:[0.68, 1.52], U:[0.30, 2.05] };
+let reach = REACH0;
+try { const v = JSON.parse(localStorage.getItem("motion-reach")); if (v && v.M && v.U) reach = v; } catch(e){}
+const LIMIT = { M:[[0.52, 0.76], [1.3, 1.68]], U:[[0.2, 0.44], [1.86, 2.1]] };
+function trackReach(b, hands){
+  const o = stage3d.point(0, 0, 0), u = stage3d.scale;
+  for (let k = Math.max(COUNT_IN, Math.floor(b) - 2); k <= b + 0.6; k++) for (const [side, level] of notesAt(k)){
+    const h = hands[side]; if (!h || b < k - 0.6 || b > k + 1.8) continue;
+    const x = (h[0] - o[0])/u*(side === "L" ? -1 : 1), y = (o[1] - h[1])/u, v = level === "M" ? x : y, id = k + side + level, old = game.reach.get(id);
+    if (!old || v > old.v) game.reach.set(id, { v, level, x, y });
+  }
+}
+function finishReach(){
+  const med = (a) => a.sort((p, q) => p - q)[Math.floor(a.length/2)], out = {};
+  for (const level of ["M","U"]){
+    // ignore balloons the player did not go for
+    const a = [...game.reach.values()].filter(q => q.level === level && (level === "M" ? q.x > 0.4 && q.y > 1.05 : q.y > 1.6)), L = LIMIT[level];
+    if (a.length < 2){ out[level] = reach[level]; continue; }
+    const x = med(a.map(q => q.x)) - (level === "M" ? 0.05 : 0), y = med(a.map(q => q.y)) - (level === "U" ? 0.05 : 0);      // the hand passes through the guide just before it stops
+    out[level] = [Math.max(L[0][0], Math.min(L[0][1], x)), Math.max(L[1][0], Math.min(L[1][1], y))];
+  }
+  reach = out; try { localStorage.setItem("motion-reach", JSON.stringify(reach)); } catch(e){}
+}
+/* ---- practice: cut eight slow balloons; how late the cuts are tells us the delay ---- */
+function startWarm(){ audioInit(); game.mode = "warm"; clockStart(); game.warm = []; game.reach = new Map(); game.warmMsg = ""; setPhase("warm"); }
 function endWarm(){
   if (game.warmMsg) return;
   const d = game.warm.slice().sort((a, c) => a - c), med = d.length ? d[Math.floor((d.length - 1)/2)] : 0, ok = d.filter(x => Math.abs(x - med) < 0.18);
-  if (ok.length >= 3){ LAT = Math.max(0, Math.min(0.7, ok.reduce((a, c) => a + c, 0) / ok.length)); saveLat(); game.warmMsg = "좋아요! 이제 시작해요"; say("great"); }
-  else game.warmMsg = "이제 시작해요";                       // too few cuts: play with the value we have, practise again next time
+  if (ok.length >= 3){ LAT = Math.max(0, Math.min(0.7, ok.reduce((a, c) => a + c, 0) / ok.length)); saveLat(); game.warmMsg = "Here we go!"; say("great"); }
+  else game.warmMsg = "Here we go!";                       // too few cuts: play with the value we have, practise again next time
+  finishReach();
   needLat = false; clockStop(); setTimeout(() => { if (phase === "warm") startRound(); }, 1800);
 }
 
@@ -914,7 +957,7 @@ function drawGame(S, W, H){
     }
   }
 
-  if (phase === "warm") drawWarmText(W, H);
+  if (phase === "warm"){ drawWarmText(W, H); if (S && beat.running) trackReach(heardBeats(), hands); }
   if (beat.running && anch.locked && phase !== "result") drawPlay(W, H, phase === "play" || phase === "warm" ? swings : {});
 
   // shards
@@ -950,7 +993,7 @@ function drawGame(S, W, H){
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   for (const p of game.pops){
     const u = (now - p.t) / 750, sc = u < 0.12 ? 1.5 - (u/0.12)*0.5 : 1, y = Math.max(p.y - 60, Math.max(H*0.1, 66) + 74) - u*26;
-    const word = p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : p.kind === "W" ? "좋아요!" : "MISS";
+    const word = p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : p.kind === "W" ? "NICE!" : "MISS";
     const tone = p.kind === "P" ? "#ffe066" : p.kind === "G" || p.kind === "W" ? "#7dffa8" : "#9a9ab0";
     ctx.save(); ctx.translate(Math.max(86, Math.min(W - 86, p.x)), y); ctx.scale(sc, sc); ctx.globalAlpha = 1 - u*u;
     ctx.font = `900 ${p.kind === "M" ? 22 : 30}px -apple-system, sans-serif`;
@@ -959,7 +1002,7 @@ function drawGame(S, W, H){
     ctx.fillStyle = "#ffffff"; ctx.fillText(word, 0, 0);
     if (DEV && p.dtMs !== undefined){
       const d = p.dtMs; ctx.font = "700 13px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.8)";
-      ctx.fillText(Math.abs(d) <= 50 ? "정박" : d < 0 ? `빠름 ${-d}ms` : `느림 ${d}ms`, 0, 24);
+      ctx.fillText(Math.abs(d) <= 50 ? "on beat" : d < 0 ? `early ${-d}ms` : `late ${d}ms`, 0, 24);
     }
     ctx.restore();
   }
@@ -973,16 +1016,16 @@ function drawGame(S, W, H){
     ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
   }
   if (phase === "play" || phase === "pause" || phase === "resume"){
-    const big = Math.max(26, Math.min(W, H)*(W > H ? 0.115 : 0.075)), top = 14 + big, f = (w, z) => `${w} ${Math.round(z)}px -apple-system, sans-serif`;
+    const big = Math.max(26, Math.min(W, H)*(W > H ? 0.115 : 0.075)), top = 14 + big + safe.t, xL = 16 + safe.l, xR = W - 16 - safe.r, f = (w, z) => `${w} ${Math.round(z)}px -apple-system, sans-serif`;
     // progress of the round
     const pr = beat.running ? Math.max(0, Math.min(1, (heardBeats() - COUNT_IN) / (last() - COUNT_IN))) : 0;
     ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.fillRect(0, 0, W, 4); ctx.fillStyle = `hsl(${265 - Math.min(game.combo, 30)*2.4},100%,70%)`; ctx.fillRect(0, 0, W*pr, 4);
-    ctx.textAlign = "right"; ctx.fillStyle = "#ffffff"; ctx.font = f(800, big); ctx.fillText(String(game.score), W - 16, top);
+    ctx.textAlign = "right"; ctx.fillStyle = "#ffffff"; ctx.font = f(800, big); ctx.fillText(String(game.score), xR, top);
     if (game.combo >= 3){
       ctx.textAlign = "left"; ctx.font = f(900, big*1.25);
-      ctx.strokeStyle = `hsla(${275 - Math.min(game.combo, 30)*2.7},100%,65%,0.7)`; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.strokeText(String(game.combo), 16, top + big*0.12);
-      ctx.fillText(String(game.combo), 16, top + big*0.12); const cw = ctx.measureText(String(game.combo)).width;
-      ctx.font = f(800, big*0.45); ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.fillText("COMBO", 24 + cw, top + big*0.12);
+      ctx.strokeStyle = `hsla(${275 - Math.min(game.combo, 30)*2.7},100%,65%,0.7)`; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.strokeText(String(game.combo), xL, top + big*0.12);
+      ctx.fillText(String(game.combo), xL, top + big*0.12); const cw = ctx.measureText(String(game.combo)).width;
+      ctx.font = f(800, big*0.45); ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.fillText("COMBO", xL + 8 + cw, top + big*0.12);
     }
   }
   ctx.textAlign = "left";
@@ -992,25 +1035,21 @@ function guidePath(g, scale){
   const w = g.w*scale, h = g.h*scale;
   roundRect(g.x - w/2, g.y - h/2, w, h, Math.min(w, h)*0.22);
 }
-// bright = cut this one now; faint = the one after it. While its balloon is about to land the guide fills up: full = go.
-function drawGuides(now, next, fill){
+// A guide is only a faint outline while its balloon comes. A ring closes in on it; when the ring arrives the guide lights up: go!
+function drawGuides(go, come){
   for (const side of ["L","R"]) for (const level of ["M","U"]){
-    const id = side + level, g = guide(side, level), on = now.has(id), soon = next.has(id), q = fill[id] || 0, go = q >= 1;
-    if (q > 0){
-      ctx.save(); guidePath(g, 1); ctx.clip(); ctx.globalAlpha = go ? 0.5 : 0.32; ctx.fillStyle = COLOR[side];
-      const e = Math.min(1, q); if (level === "U") ctx.fillRect(g.x - g.w/2, g.y + g.h/2 - g.h*e, g.w, g.h*e); else ctx.fillRect(side === "L" ? g.x + g.w/2 - g.w*e : g.x - g.w/2, g.y - g.h/2, g.w*e, g.h);
-      ctx.restore();
-    }
-    ctx.globalAlpha = on ? 1 : soon ? 0.3 : 0.13; ctx.strokeStyle = go ? "#ffffff" : COLOR[side]; ctx.lineWidth = go ? 7 : on ? 4 : 2;
+    const id = side + level, g = guide(side, level), lit = go.has(id);
+    if (lit){ stampGlow(COLOR[side], g.x, g.y, Math.max(g.w, g.h)*0.95, 0.75); guidePath(g, 1); ctx.globalAlpha = 0.85; ctx.fillStyle = COLOR[side]; ctx.fill(); }
+    ctx.globalAlpha = lit ? 1 : come.has(id) ? 0.42 : 0.14; ctx.strokeStyle = lit ? "#ffffff" : COLOR[side]; ctx.lineWidth = lit ? 6 : 2;
     guidePath(g, 1); ctx.stroke();
-    ctx.fillStyle = go ? "#ffffff" : COLOR[side]; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = lit ? "#ffffff" : COLOR[side]; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = `800 ${Math.round(Math.min(g.w, g.h)*0.5)}px -apple-system, sans-serif`;
     ctx.fillText(level === "U" ? "↑" : (side === "R" ? "→" : "←"), g.x, g.y);
   }
   ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
 
-const GO = 0.5;                                    // the guide is full this many beats before the balloon lands: time to start the swing
+const GO = 0.5;                                    // the guide lights up this many beats before the balloon lands: time to start the swing
 function drawPlay(W, H, swings){
   const warm = phase === "warm", early = warm ? 0.3 : EARLY, win = warm ? 0.95 : WINDOW;      // practice accepts any delay
   const b = heardBeats(), bLimb = warm ? b : b - LAT / BEAT, objSz = guideBase()*0.72;
@@ -1023,6 +1062,7 @@ function drawPlay(W, H, swings){
     }
   }
   // cuts
+  const wide = warm ? 1.7 : 1;                    // the guides may not fit this player yet
   for (const n of notes){
     const st = n.st; if (st.done) continue;
     const dt = (bLimb - n.k) * BEAT, col = COLOR[n.side];
@@ -1039,7 +1079,7 @@ function drawPlay(W, H, swings){
     if (sw && dt >= -early && dt <= win && sw.speed >= MIN_SPEED){
       const d = segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y);
       const bonus = sw.speed > 5 ? 1.15 : 1;                    // a big, fast swing is rewarded
-      if (d <= objSz*0.85*bonus && (!st.near || d < st.near.d)) st.near = { d, sw, dt, perfect:d <= objSz*0.42*bonus };
+      if (d <= objSz*0.85*bonus*wide && (!st.near || d < st.near.d)) st.near = { d, sw, dt, perfect:d <= objSz*0.42*bonus*(warm ? 1.2 : 1) };
     }
     if (st.near){
       const h = sw ? sw.b : null, away = !h || Math.hypot(h[0]-n.g.x, h[1]-n.g.y) > st.near.d + objSz*0.1 || sw.speed < MIN_SPEED*0.6;
@@ -1064,21 +1104,21 @@ function drawPlay(W, H, swings){
   for (const key of game.notes.keys()) if (parseInt(key) < b - 6) game.notes.delete(key);
 
   const live = notes.filter(n => !n.st.done && n.z <= 1), k0 = live.length ? Math.min(...live.map(n => n.k)) : -1;
-  const first = new Set(), later = new Set(), fill = {};
-  for (const n of live){ (n.k === k0 ? first : later).add(n.side + n.level); if (n.k === k0) fill[n.side + n.level] = Math.max(0, (b - (n.k - 1)) / (1 - GO)); }
-  drawGuides(first, later, fill);
+  const go = new Set(), come = new Set();
+  for (const n of live) if (n.k === k0) (b >= n.k - GO ? go : come).add(n.side + n.level);
+  drawGuides(go, come);
   // objects: fly in, arrive on the beat, hang until the window closes
   notes.sort((a, c) => c.z - a.z);
   for (const n of notes){
     if (n.st.done || n.z > 1) continue;
     const col = COLOR[n.side];
-    let x, y, sz, a = 1; const dim = n.k === k0 ? 1 : 0.5;
+    let x, y, sz, a = 1; const dim = n.k === k0 ? 1 : 0.4;
     if (n.z >= 0){
-      const vx0 = W/2, vy0 = H*0.1, sx = vx0 + Math.sign(n.g.x - vx0 || 1)*W*0.07, s = persp(n.z);
-      x = sx + (n.g.x - sx)*s; y = vy0 + (n.g.y - vy0)*s; sz = objSz * Math.max(0.12, s);
+      // it grows in its own place, coming only slightly from the middle, so it never crosses another guide
+      const s = persp(n.z), e = 0.22*(1 - s); x = n.g.x + (W/2 - n.g.x)*e; y = n.g.y + (H*0.3 - n.g.y)*e*0.6; sz = objSz * Math.max(0.12, s);
       // approach outline shrinking onto the guide
-      ctx.globalAlpha = Math.min(1, (1 - n.z) / 0.3) * 0.7 * dim; ctx.strokeStyle = col; ctx.lineWidth = 2;
-      guidePath(n.g, 1 + 0.5*n.z); ctx.stroke();
+      const left = n.k - GO - b;                                 // beats until the signal
+      if (n.k === k0 && left > 0){ ctx.globalAlpha = Math.min(1, (TRAVEL_BEATS - GO - left)/0.4)*0.6; ctx.strokeStyle = col; ctx.lineWidth = 3; guidePath(n.g, 1 + 0.45*left); ctx.stroke(); }
     } else {
       x = n.g.x; y = n.g.y; sz = objSz;
       const over = -n.z * TRAVEL_BEATS * BEAT;                 // seconds since arrival
@@ -1113,10 +1153,10 @@ function drawResume(W, H, now){
 function endRound(){
   const total = game.nP + game.nG + game.nM, acc = total ? Math.round((game.nP + game.nG*0.5) / total * 100) : 0;
   let best = 0; try { best = +localStorage.getItem("motion-best") || 0; if (game.score > best) localStorage.setItem("motion-best", String(game.score)); } catch(e){}
-  $("rBest").textContent = game.score > best && game.score > 0 ? "최고 기록!" : best ? `최고 기록 ${best}` : "";
+  $("rBest").textContent = game.score > best && game.score > 0 ? "New best!" : best ? `Best ${best}` : "";
   $("rScore").textContent = game.score; $("rAcc").textContent = acc + "%"; $("rCombo").textContent = game.best; $("rP").textContent = game.nP + "/" + total;
   const d = (game.dts || []).slice().sort((a, c) => a - c), mid = d.length ? d[Math.floor(d.length/2)] : 0;
-  $("rDiag").textContent = `v${VERSION} · GOOD ${game.nG} · MISS ${game.nM} · DOUBLE ${game.doubles} · 인식 ${game.fpsN ? Math.round(game.fpsSum/game.fpsN) : 0}회/초 · 지연 ${Math.round(LAT*1000)}ms (${screenKind === "tv" ? "TV" : "폰"}) · 카메라 ${video.videoWidth}×${video.videoHeight} · 손 ${mid > 0 ? "+" : ""}${mid}ms`;
+  $("rDiag").textContent = `v${VERSION} · GOOD ${game.nG} · MISS ${game.nM} · DOUBLE ${game.doubles} · track ${game.fpsN ? Math.round(game.fpsSum/game.fpsN) : 0}/s · delay ${Math.round(LAT*1000)}ms (${screenKind === "tv" ? "TV" : "phone"}) · camera ${video.videoWidth}×${video.videoHeight} · hand ${mid > 0 ? "+" : ""}${mid}ms`;
   if (game.nP + game.nG >= 10) saveLat();
   clockStop(); resultAt = performance.now(); handsWereDown = false; upSince = 0; setPhase("result"); say(total && acc >= 60 ? "welldone" : "nice");
 }
@@ -1129,10 +1169,10 @@ function checkRaise(now){
 }
 
 function drawWarmText(W, H){
-  const z = Math.max(19, Math.min(W, H)*0.062), y = H - z*1.6, t = game.warmMsg || "연습: 표시가 하얗게 되면 베세요";
+  const z = Math.max(19, Math.min(W, H)*0.062), y = H - z*1.6 - safe.b*0.5, t = game.warmMsg || "Practice: slice when it lights up";
   ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.font = `800 ${Math.round(z)}px -apple-system, sans-serif`;
   ctx.strokeStyle = "rgba(6,4,18,.85)"; ctx.lineWidth = z*0.35; ctx.strokeText(t, W/2, y); ctx.fillStyle = "#ffffff"; ctx.fillText(t, W/2, y);
-  for (let i = 0; i < 6; i++){ ctx.beginPath(); ctx.arc(W/2 + (i - 2.5)*z*0.9, y + z*0.75, z*0.2, 0, Math.PI*2); ctx.fillStyle = i < game.warm.length ? "#7dffb0" : "rgba(255,255,255,.28)"; ctx.fill(); }
+  for (let i = 0; i < 8; i++){ ctx.beginPath(); ctx.arc(W/2 + (i - 3.5)*z*0.9, y + z*0.75, z*0.2, 0, Math.PI*2); ctx.fillStyle = i < game.warm.length ? "#7dffb0" : "rgba(255,255,255,.28)"; ctx.fill(); }
   ctx.textAlign = "left";
 }
 
@@ -1147,36 +1187,36 @@ $("go").addEventListener("click", async () => {
   if (state.stream && state.ready){ $("go").disabled = false; msg.textContent = ""; getReady("ready"); return; }     // back from the title page
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("NO_MEDIA");
-    beatStart(); tlog("시작 · 버전 " + VERSION);
-    msg.textContent = "카메라 켜는 중…";
+    beatStart(); tlog("start v" + VERSION);
+    msg.textContent = "Starting the camera…";
     await startCamera();
-    tlog(`카메라 켜짐 ${video.videoWidth}×${video.videoHeight}`);
+    tlog(`camera on ${video.videoWidth}×${video.videoHeight}`);
     await startEngine((t) => { msg.textContent = t; });
-    msg.textContent = "댄서 불러오는 중…"; await loadStage();
-    tlog("엔진 준비됨: " + state.engine.name);
+    msg.textContent = "Loading your dancer…"; await loadStage();
+    tlog("engine ready: " + state.engine.name);
     beatStop();
     $("go").disabled = false; msg.textContent = ""; $("trail").hidden = true; getReady("ready");
     keepAwake();
   } catch (e) {
-    console.error(e); $("go").disabled = false; $("trail").hidden = false; tlog("오류: " + (e && e.message || e)); clearInterval(beatTimer);
+    console.error(e); $("go").disabled = false; $("trail").hidden = false; tlog("error: " + (e && e.message || e)); clearInterval(beatTimer);
     const s = String(e && e.message || e);
-    if (e.name === "NotAllowedError") msg.textContent = "카메라 권한이 거부됐어요. 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.";
-    else if (e.name === "NotFoundError") msg.textContent = "사용할 수 있는 카메라를 찾지 못했어요.";
-    else if (s === "NO_MEDIA") msg.textContent = "이 브라우저에서는 카메라를 쓸 수 없어요. 사파리나 크롬에서 https 주소로 열어 주세요.";
-    else msg.textContent = "두 인식 엔진 모두 시작하지 못했어요: " + s;
+    if (e.name === "NotAllowedError") msg.textContent = "The camera is blocked. Allow it in your browser settings, then tap Play again.";
+    else if (e.name === "NotFoundError") msg.textContent = "No camera found on this device.";
+    else if (s === "NO_MEDIA") msg.textContent = "This browser cannot use the camera. Please open the page in Safari or Chrome.";
+    else msg.textContent = "Could not start. Please reload the page. " + s;
   }
 });
 $("btnCam").addEventListener("click", async () => {
   state.facing = state.facing === "user" ? "environment" : "user";
-  $("btnCam").textContent = "카메라: " + (state.facing === "user" ? "전면" : "후면");
+  $("btnCam").textContent = "Camera: " + (state.facing === "user" ? "front" : "back");
   state.pose = null; state.world = null; resetFilters();
   state.calib = null; state.wantCalib = true;            // new camera = new angle
   try { await startCamera(); } catch(e){ console.error(e); }
 });
 try { game.voice = localStorage.getItem("motion-voice") !== "0"; } catch(e){}
 const labels = () => {
-  $("btnVoice").textContent = "응원 목소리: " + (game.voice ? "켜짐" : "꺼짐");
-  $("latNote").textContent = needLat ? "시작하면 연습 풍선 6개가 먼저 나와요. 박자와 손을 자동으로 맞춰요." : "연습 풍선 6개로 박자와 손을 자동으로 맞춰요. 폰과 TV는 따로 기억해요.";
+  $("btnVoice").textContent = "Cheer voice: " + (game.voice ? "On" : "Off");
+  $("latNote").textContent = needLat ? "Next: 8 practice balloons. They match the game to your timing and your reach." : "New player or new place? Practise again to match the game to your timing and reach.";
   $("btnLat").classList.toggle("on", needLat);
   for (const b of $("screen").children) b.classList.toggle("on", b.dataset.k === screenKind);
   for (const b of $("who").children) b.classList.toggle("on", b.dataset.k === silStyle);
@@ -1188,8 +1228,9 @@ $("btnVoice").addEventListener("click", () => {
 });
 $("btnLat").addEventListener("click", () => { audioInit(); needLat = true; labels(); if (phase === "pause") getReady("ready"); });
 for (const b of $("screen").children) b.addEventListener("click", () => {
-  if (b.dataset.k === screenKind) return;
+  if (b.dataset.k === screenKind){ if (screenKind === "tv") $("cast").hidden = false; return; }
   screenKind = b.dataset.k; try { localStorage.setItem("motion-screen", screenKind); } catch(e){}
+  if (screenKind === "tv") $("cast").hidden = false;
   loadLat(); labels(); if (phase === "pause" && beat.running){ clockStop(); resetGame(); }      // another screen, another delay: start the round again
 });
 for (const b of $("who").children) b.addEventListener("click", async () => {
@@ -1198,6 +1239,7 @@ for (const b of $("who").children) b.addEventListener("click", async () => {
 });
 const openSettings = () => { labels(); $("settings").hidden = false; };
 $("gear").addEventListener("click", openSettings); $("pSet").addEventListener("click", openSettings);
+$("castOk").addEventListener("click", () => { $("cast").hidden = true; });
 $("btnClose").addEventListener("click", () => { $("settings").hidden = true; });
 canvas.addEventListener("click", pauseGame);
 $("pGo").addEventListener("click", () => { audioInit(); getReady(beat.running && beat.pausedAt != null ? "resume" : "ready"); });
