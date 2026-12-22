@@ -34,6 +34,7 @@
   #settings { background:#0b0720; }
   #settings p { max-width:320px; font-size:14px; line-height:1.5; color:#b9b4e2; }
   #who { display:flex; gap:12px; }
+  .seg { flex-wrap:nowrap; } .seg button { flex:1; } .seg button.on { border-color:var(--cyan); background:#0d2c44; color:#fff; }
   #who button { min-width:112px; font-size:17px; font-weight:600; }
   #who button.on { border-color:var(--cyan); background:#0d2c44; color:#fff; box-shadow:0 0 12px rgba(0,240,255,.35); }
   #gear { position:absolute; top:max(12px, env(safe-area-inset-top)); right:12px; width:48px; height:48px; padding:0; display:grid; place-items:center; }
@@ -99,7 +100,8 @@
   <h2>설정</h2>
   <div class="col">
     <button id="btnVoice">응원 목소리: 켜짐</button>
-    <button id="btnLat">지연 맞추기</button>
+    <div class="row seg" id="screen"><button data-k="phone">폰 화면</button><button data-k="tv">TV 화면</button></div>
+    <button id="btnLat">연습 다시 하기</button>
     <p id="latNote"></p>
     <button id="btnClose" class="main">닫기</button>
   </div>
@@ -111,7 +113,7 @@ import { createStage } from "./stage3d.js?v=1";
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "28";
+const VERSION = "29";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -147,10 +149,16 @@ class MediaPipeWorkerEngine {
     this.pending.delete(m.id); cb(m);
   }
   async process(video, ts){
-    const bitmap = await createImageBitmap(video);
+    const vw = video.videoWidth, vh = video.videoHeight, C = state.crop && state.crop.x + state.crop.w <= vw && state.crop.h === vh ? state.crop : { x:0, y:0, w:vw, h:vh };
+    const k = Math.min(1, 640 / Math.max(C.w, C.h) * (vw > vh ? 1.15 : 1));
+    let bitmap;
+    if (vw <= vh || MediaPipeWorkerEngine.plain) bitmap = await createImageBitmap(video, C.x, C.y, C.w, C.h);
+    else try { bitmap = await createImageBitmap(video, C.x, C.y, C.w, C.h, { resizeWidth:Math.round(C.w*k), resizeHeight:Math.round(C.h*k), resizeQuality:"medium" }); }
+    catch(e){ MediaPipeWorkerEngine.plain = true; bitmap = await createImageBitmap(video, C.x, C.y, C.w, C.h); }
+    const back = (L) => L && C.w !== vw ? L.map(p => ({ ...p, x:(C.x + p.x*C.w)/vw })) : L;
     const id = this.nextId++;
     return new Promise((resolve) => {
-      this.pending.set(id, (m) => resolve({ landmarks:m.landmarks, world:m.world, ms:m.ms }));
+      this.pending.set(id, (m) => resolve({ landmarks:back(m.landmarks), world:m.world, ms:m.ms }));
       this.worker.postMessage({ type:"frame", id, ts, bitmap }, [bitmap]);
     });
   }
@@ -223,7 +231,7 @@ function beatStop(){ clearInterval(beatTimer); document.getElementById("beat").h
 const $ = (id) => document.getElementById(id);
 const video = $("cam"), canvas = $("stage"), ctx = canvas.getContext("2d");
 const perfEl = $("perf"), DEV = PARAMS.has("dev");
-/* start: title page · ready: stepping back and standing straight · play · lat: delay measurement
+/* start: title page · ready: stepping back and standing straight · warm: practice balloons that measure the delay · play
    pause: menu · resume: stand straight again, then 3-2-1 · result */
 let phase = "start", needLat = false, resumeAt = 0, resultAt = 0, handsWereDown = false, upSince = 0;
 function setPhase(p){ phase = p; $("start").hidden = p !== "start"; $("pause").hidden = p !== "pause"; $("result").hidden = p !== "result"; $("settings").hidden = true; document.body.classList.toggle("title", p === "start"); }
@@ -335,8 +343,9 @@ function makeMapper(){
 /* ---------- Camera ---------- */
 async function startCamera(){
   stopCamera();
+  const wide = innerWidth > innerHeight && PARAMS.get("cam") !== "low"; state.camWide = wide; state.crop = null;      // landscape has fewer lines: ask for a sharper picture
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio:false, video:{ facingMode:state.facing, width:{ideal:640}, height:{ideal:480} }
+    audio:false, video:{ facingMode:state.facing, width:{ideal:wide ? 960 : 640}, height:{ideal:wide ? 720 : 480}, frameRate:{ideal:30} }
   });
   state.stream = stream; video.srcObject = stream; await video.play();
   state.lastVideoTime = -1; resetFilters();
@@ -347,6 +356,16 @@ video.addEventListener("resize", () => {
   if (lastDims && d !== lastDims){ state.calib = null; state.wantCalib = true; state.pose = null; state.world = null; resetFilters(); }
   lastDims = d;
 });
+let turnTimer = 0;
+addEventListener("resize", () => { clearTimeout(turnTimer); turnTimer = setTimeout(() => {
+  if (!state.stream || document.hidden || (innerWidth > innerHeight) === state.camWide) return;
+  state.calib = null; state.wantCalib = true; state.pose = null; state.world = null; startCamera().catch(showError);
+}, 700); });
+/* In landscape only the part around the player is sent to the recogniser. It is fixed once per calibration, so tracking is not disturbed. */
+function setCrop(cx){
+  const vw = video.videoWidth, vh = video.videoHeight; if (vw <= vh){ state.crop = null; return; }
+  const w = Math.min(vw, Math.round(vh*1.15)); state.crop = { x:Math.round(Math.max(0, Math.min(vw - w, cx - w/2))), y:0, w, h:vh };
+}
 function stopCamera(){ if (state.stream){ state.stream.getTracks().forEach(t => t.stop()); state.stream = null; } }
 
 /* ---------- Main loop ---------- */
@@ -362,7 +381,7 @@ function applyResult(r, t0){
     prevRaw = pose; prevRawW = world;
     state.lastSeen = t0; state.poseSeq = (state.poseSeq || 0) + 1;
     trackStillness(t0);
-  } else if (t0 - state.lastSeen > 400){ state.pose = null; state.world = null; resetFilters(); state.stillSince = 0; }
+  } else if (t0 - state.lastSeen > 400){ state.pose = null; state.world = null; resetFilters(); state.stillSince = 0; if (t0 - state.lastSeen > 1200) state.crop = null; }
 }
 
 /* ================= Frontal correction =================
@@ -386,7 +405,7 @@ function trackStillness(t){
   stillBuf.push({ t, ...c }); while (stillBuf.length && t - stillBuf[0].t > 600) stillBuf.shift();
   const moving = stillBuf.some(p => Math.hypot(p.x - c.x, p.y - c.y) > 0.02);
   if (moving){ state.stillSince = 0; return; }
-  const bm = bodyMetrics(P); if (state.wantCalib && bm && (bm.shoulder > 0.38 || bm.height > 0.92)){ state.stillSince = 0; return; }   // still next to the phone
+  const bm = bodyMetrics(P); if (state.wantCalib && bm && (bm.near || bm.spine < 0.09)){ state.stillSince = 0; return; }   // still next to the phone
   if (!state.stillSince) state.stillSince = t;
   if (state.wantCalib && t - state.stillSince >= STILL_MS) calibrate();
 }
@@ -411,9 +430,9 @@ function calibrate(){
     Object.assign(c, { nod:Math.atan2(v3.dot(nv, u), v3.dot(nv, f)), mode:"3d", a, u, f, bodyH: top - bottom, top, spine3: Math.hypot(...Object.values(v3.sub(ms, mh))) });
   }
   state.calib = c; state.wantCalib = false; state.stillSince = 0; state.calibDoneAt = performance.now();
-  anch.locked = false;
+  anch.locked = false; setCrop(hp2.x);
   if (phase === "resume") resumeAt = performance.now();
-  else if (phase === "ready"){ if (needLat) startLatency(); else startRound(); }
+  else if (phase === "ready"){ if (needLat) startWarm(); else startRound(); }
 }
 
 /* Screen positions for all 33 joints (array of [x,y]), using the frontal correction when available. */
@@ -480,7 +499,7 @@ function dancerInput(){
   const sh = { x:(P[11].x+P[12].x)/2*vw, y:(P[11].y+P[12].y)/2*vh }, hp = { x:(P[23].x+P[24].x)/2*vw, y:(P[23].y+P[24].y)/2*vh };
   const k = (C.spine3 || 0.5) / Math.max(10, Math.hypot(sh.x-hp.x, sh.y-hp.y));
   let J;
-  if (C.mode === "3d" && state.world) J = state.world.map((p, i) => [-v3.dot(p, C.a), v3.dot(p, C.u), v3.dot(p, C.f), P[i].v]);
+  if (C.mode === "3d" && state.world) J = state.world.map((p, i) => [-v3.dot(p, C.a), v3.dot(p, C.u), v3.dot(p, C.f), i >= 25 && P[i].y > 0.98 ? 0 : P[i].v]);
   else J = P.map((p, i) => { const x = (p.x*vw - hp.x)*k, y = (p.y*vh - hp.y)*k; return [-(x*c - y*s), -(x*s + y*c), i < 7 ? 0.1 : 0, p.v]; });   // flat fallback (2D engine)
   for (const [a, b] of MIRROR_SWAP){ const t = J[a]; J[a] = J[b]; J[b] = t; }
   const dx = hp.x - C.hip2.x, dy = hp.y - C.hip2.y;
@@ -495,7 +514,9 @@ function draw(now){
   const run = beat.running && beat.ctx, b = run ? heardBeats() : now/1000/BEAT*0.5, frac = b - Math.floor(b);
   const rings = [];
   if (run) for (let k = Math.floor(b); k < b + TRAVEL_BEATS*1.25; k++){ const z = (k - b)/TRAVEL_BEATS; if (z >= 0) rings.push({ z, bar:k % 4 === 0, a:Math.max(0, 1 - z)*(k % 4 === 0 ? 0.55 : 0.25)*Math.min(1, z*5) }); }
-  if (phase === "start" && H >= 500) stage3d.layout(W, H, H*0.67, H*0.13); else stage3d.layout(W, H, floorY(H), H < 500 ? 64 : Math.max(H*0.13, 96));
+  if (phase === "start" && H >= 500) stage3d.layout(W, H, H*0.67, H*0.13); else if (W > H && phase !== "start"){                     // landscape: from the knees up, so the arms and the guides are as large as possible
+    const top = H*0.05, S = Math.min((H - top)/1.86, W/2.1); stage3d.layout(W, H, top + S*2.42, top);
+  } else stage3d.layout(W, H, floorY(H), H < 500 ? 64 : Math.max(H*0.13, 96));
   const input = dancerInput();
   const S = stage3d.frame({ input, dt, now, pulse:run && b >= 0 ? Math.exp(-frac*5) : 0, scroll:frac, hue:265 - Math.min(game.combo || 0, 30)*2.4,
     flash:game.flashT ? Math.max(0, 1 - (now - game.flashT)/250) : 0, rings });
@@ -555,34 +576,38 @@ function bodyMetrics(P){
   const height = ys.length >= 2 ? Math.max(...ys) - Math.min(...ys) : 0;
   const cxRaw = (P[23].x + P[24].x)/2, cx = state.mirror ? 1 - cxRaw : cxRaw;
   const shoulder = Math.hypot(P[11].x-P[12].x, P[11].y-P[12].y);
-  return { headVisible, feetVisible, height, cx, shoulder };
+  // where raised and stretched hands would be, from the length of the torso (feet do not have to be seen)
+  const shY = (P[11].y+P[12].y)/2, spine = (P[23].y+P[24].y)/2 - shY, asp = (video.videoHeight || 640) / (video.videoWidth || 480);
+  const reachUp = shY - spine*1.25, side = spine*asp*1.1, x0 = Math.min(P[11].x, P[12].x) - side, x1 = Math.max(P[11].x, P[12].x) + side;
+  return { headVisible, feetVisible, height, cx, shoulder, spine, near:reachUp < 0 || x1 - x0 > 1, off:x0 < 0 || x1 > 1 };
 }
 let hint = { text:"", cls:"", since:0 };
 function setStatus(text, cls){ if (hint.cls !== cls) hint.since = performance.now(); hint.text = text; hint.cls = cls; showHint(); }
 // before the round: big instructions, readable from across the room. During it: only a problem that lasts.
 function showHint(){
-  const el = $("hint"), prep = phase === "ready" || (phase === "resume" && !resumeAt), on = prep || ((phase === "play" || phase === "lat") && hint.cls !== "ok" && performance.now() - hint.since > 1200);
+  const el = $("hint"), prep = phase === "ready" || (phase === "resume" && !resumeAt), on = prep || ((phase === "play" || phase === "warm") && hint.cls !== "ok" && performance.now() - hint.since > 1200);
   el.hidden = !on || !hint.text; if (on && el.textContent !== hint.text) el.textContent = hint.text;
   const c = (prep ? "top " : "low ") + hint.cls; if (el.className !== c) el.className = c;
 }
 function updateStatus(){
   if (!state.ready) return;
   const m = bodyMetrics(state.pose);
-  if (!m){ setStatus("폰을 세우고 2~3m 뒤로 물러나 주세요", "bad"); return; }
+  if (!m){ setStatus(innerWidth > innerHeight ? "폰을 허리 높이에 두고 뒤로 물러나 주세요" : "폰을 세우고 2m쯤 뒤로 물러나 주세요", "bad"); return; }
   if (state.wantCalib){
-    if (!torsoVisible(state.pose)){ setStatus("몸 전체가 보이게 뒤로 물러나 주세요", "warn"); return; }
+    if (!torsoVisible(state.pose)){ setStatus("어깨부터 엉덩이까지 보이게 서 주세요", "warn"); return; }
+    if (m.near){ setStatus("손을 들면 화면 밖으로 나가요. 한 걸음 뒤로", "warn"); return; }
+    if (m.spine < 0.09){ setStatus("너무 멀어요. 조금 가까이 와 주세요", "warn"); return; }
     if (!state.stillSince){ setStatus("화면을 보고 똑바로 서 주세요", "warn"); return; }
-    if (m.shoulder > 0.38 || m.height > 0.92){ setStatus("너무 가까워요. 뒤로 물러나 주세요", "warn"); return; }
     const left = Math.max(0, (STILL_MS - (performance.now() - state.stillSince)) / 1000);
     setStatus("좋아요, 그대로 서 계세요" + ".".repeat(1 + Math.min(2, Math.floor((STILL_MS/1000 - left)*2))), "ok"); return;
   }
   if (performance.now() - state.calibDoneAt < 1500){ setStatus("정면 맞춤 완료 ✓", "ok"); return; }
-  if (m.shoulder > 0.38 || m.height > 0.92){ setStatus("너무 가까워요 · 한 걸음 뒤로", "warn"); return; }
+  if (m.near){ setStatus("너무 가까워요 · 한 걸음 뒤로", "warn"); return; }
   if (!m.headVisible){ setStatus("머리가 잘렸어요 · 뒤로 물러나 주세요", "warn"); return; }
 
   if (m.cx < 0.22){ setStatus("오른쪽으로 조금 이동해 주세요", "warn"); return; }
   if (m.cx > 0.78){ setStatus("왼쪽으로 조금 이동해 주세요", "warn"); return; }
-  if (m.height < 0.35){ setStatus("조금 가까이 와 주세요", "warn"); return; }
+  if (m.spine < 0.09){ setStatus("조금 가까이 와 주세요", "warn"); return; }
   setStatus(m.feetVisible ? "전신 인식됨 ✓" : "상체 인식됨 ✓", "ok");
 }
 
@@ -603,8 +628,9 @@ const SONG = (
   "x...y...b...B..." +
   "l.r.B...");
 const CODE = { l:[["L","M"]], r:[["R","M"]], L:[["L","U"]], R:[["R","U"]], b:[["L","M"],["R","M"]], B:[["L","U"],["R","U"]], x:[["L","M"],["R","U"]], y:[["L","U"],["R","M"]] };
-const LAST = COUNT_IN + SONG.length - 4, END = COUNT_IN + SONG.length;          // final hit, end of the round
-const notesAt = (k) => (k >= COUNT_IN && CODE[SONG[k - COUNT_IN]]) || [];
+const WARM = "l...r...l...r...l...r...";                       // practice: six slow balloons
+const song = () => game.mode === "warm" ? WARM : SONG, last = () => COUNT_IN + song().length - 4, end = () => COUNT_IN + song().length;   // final hit, end of the round
+const notesAt = (k) => (k >= COUNT_IN && CODE[song()[k - COUNT_IN]]) || [];
 
 function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
@@ -640,13 +666,12 @@ function stick(t, accent){
 }
 function noteAt(n){                          // is there an object arriving on beat n?
   if (n < COUNT_IN) return false;
-  if (game.mode === "lat") return (n - COUNT_IN) % 2 === 0 && (n - COUNT_IN) / 2 < LAT_FLASHES;
   return notesAt(n).length > 0;
 }
 function scheduleBeat(n, t){
   if (n < COUNT_IN){ stick(t, n === 0); return; }                       // count-in: sticks only
-  if (game.mode === "play" && n > LAST) return;                          // the music stops on the last hit
-  if (game.mode === "play" && n === LAST){ kick(t, 1); snare(t); noiseHit(t, "highpass", 4500, 0.5, 0.5, 1.6); }
+  if (n > last()) return;                          // the music stops on the last hit
+  if (game.mode === "play" && n === last()){ kick(t, 1); snare(t); noiseHit(t, "highpass", 4500, 0.5, 0.5, 1.6); }
   const bar = (n - COUNT_IN) % 4;
   kick(t, bar === 0 ? 0.9 : 0.6);
   if (bar === 1 || bar === 3) snare(t);
@@ -691,8 +716,8 @@ function guideBase(){ return Math.max(58, stage3d.scale * 0.36); }
 function guide(side, level){
   const W = innerWidth, H = innerHeight, base = guideBase(), g = side === "L" ? -1 : 1;
   const [w, h] = level === "M" ? [base*1.5, base*0.9] : [base*0.9, base*1.5];
-  let [x, y] = level === "M" ? stage3d.point(g*0.7, 1.5, 0.15) : stage3d.point(g*0.38, 2.08, 0.1);
-  x = Math.max(w/2 + 4, Math.min(W - w/2 - 4, x)); y = Math.max(h/2 + 50, y);
+  let [x, y] = level === "M" ? stage3d.point(g*(W > H ? 0.75 : 0.7), 1.5, 0.15) : stage3d.point(g*(W > H ? 0.44 : 0.38), W > H ? 2.05 : 2.08, 0.1);
+  x = Math.max(w/2 + 4, Math.min(W - w/2 - 4, x)); y = Math.max(h/2 + (W > H ? 10 : 50), y);
   return { x, y, w, h };
 }
 function persp(z){ return 1 / (1 + 4*Math.max(0, z)); }
@@ -703,13 +728,17 @@ function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo
    A note can be cut while it hangs at its guide: WINDOW seconds either side of its beat.
    Cut = the hand's path between two camera frames passes through the object, moving fast enough.
    Accuracy from position: through the middle = PERFECT, clipping it = GOOD.
-   LAT is the whole delay between the beat on this phone and the swing the camera reports
-   (TV mirroring + camera + reaction). It is measured on the "지연 맞추기" screen and saved. */
+   LAT is the whole delay between the beat on this phone and the swing the camera reports (TV mirroring + camera + the player's habit).
+   It is measured by the practice balloons, kept separately for phone and TV, and follows the player slowly during a round. */
 const WINDOW = 0.4, EARLY = 0.24, MIN_SPEED = 2.2;          // speed in shoulder-widths per second
-const LAT_KEY = "motion-lat";
-let LAT = (() => { const v = parseFloat(localStorage.getItem(LAT_KEY)); return isFinite(v) ? v : 0.15; })();
+let screenKind = (() => { try { return localStorage.getItem("motion-screen") === "tv" ? "tv" : "phone"; } catch(e){ return "phone"; } })();
+const latKey = () => "motion-lat29-" + screenKind;
+let LAT = 0.15, LAT0 = 0.15;
+function loadLat(){ let v = NaN; try { v = parseFloat(localStorage.getItem(latKey())); } catch(e){} needLat = !isFinite(v); LAT = LAT0 = isFinite(v) ? v : (screenKind === "tv" ? 0.25 : 0.15); }
+function saveLat(){ try { localStorage.setItem(latKey(), LAT.toFixed(3)); } catch(e){} LAT0 = LAT; }
 const game = { mode:"play", notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0,
-               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, lat:null, voice:true };
+               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, voice:true, warm:[], warmMsg:"" };
+loadLat();
 function resetGame(){
   game.notes.clear();
   Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, dts:[], doubles:0, fpsSum:0, fpsN:0 });
@@ -839,27 +868,19 @@ function splitJelly(cx, cy, sz, px, py, dx, dy, col, perfect){
   if (game.drops.length > 80) game.drops.splice(0, game.drops.length - 80);
 }
 
-/* ---- delay measurement: a flash every 2 beats, swing down on each flash ---- */
-const LAT_FLASHES = 8;
-function startLatency(){ audioInit(); setPhase("lat"); clockStart(); game.mode = "lat"; game.lat = { flashes:[], onsets:[], lastOnset:0, done:false }; }
-function finishLatency(){
-  const L = game.lat, diffs = [];
-  for (const f of L.flashes){
-    const near = L.onsets.filter(o => o > f - 0.45 && o < f + 0.7).sort((a, c) => Math.abs(a - f) - Math.abs(c - f))[0];
-    if (near !== undefined) diffs.push(near - f);
-  }
-  diffs.sort((a, c) => a - c);
-  if (diffs.length >= 4){
-    LAT = Math.max(0, Math.min(0.6, diffs[Math.floor(diffs.length/2)]));
-    try { localStorage.setItem(LAT_KEY, String(LAT)); } catch(e){}
-    L.msg = `지연 ${Math.round(LAT*1000)}ms 저장됨 ✓  (${diffs.length}/${LAT_FLASHES}번 인식)`; needLat = false; say("welldone");
-  } else L.msg = `인식된 동작이 ${diffs.length}번뿐이에요. 다시 해 볼게요`;
-  L.done = true; L.doneAt = performance.now(); clockStop();
+/* ---- practice: cut six slow balloons; how late the cuts are tells us the delay ---- */
+function startWarm(){ audioInit(); game.mode = "warm"; clockStart(); game.warm = []; game.warmMsg = ""; setPhase("warm"); }
+function endWarm(){
+  if (game.warmMsg) return;
+  const d = game.warm.slice().sort((a, c) => a - c), med = d.length ? d[Math.floor((d.length - 1)/2)] : 0, ok = d.filter(x => Math.abs(x - med) < 0.18);
+  if (ok.length >= 3){ LAT = Math.max(0, Math.min(0.7, ok.reduce((a, c) => a + c, 0) / ok.length)); saveLat(); game.warmMsg = "좋아요! 이제 시작해요"; say("great"); }
+  else game.warmMsg = "이제 시작해요";                       // too few cuts: play with the value we have, practise again next time
+  needLat = false; clockStop(); setTimeout(() => { if (phase === "warm") startRound(); }, 1800);
 }
 
 function drawGame(S, W, H){
   updateAnchors(S, W, H);
-  if (!state.calib && beat.running && (phase === "play" || phase === "lat")){ clockStop(); resetGame(); setPhase("ready"); }     // phone turned: set up again
+  if (!state.calib && beat.running && (phase === "play" || phase === "warm")){ clockStop(); resetGame(); setPhase("ready"); }     // phone turned: set up again
   if (!beat.ctx) return;
   const now = performance.now(), nowS = now / 1000;
   const newSample = !!S;
@@ -893,8 +914,8 @@ function drawGame(S, W, H){
     }
   }
 
-  if (beat.running && anch.locked && phase === "lat") drawLatency(W, H, now, swings);
-  else if (beat.running && anch.locked && phase !== "result") drawPlay(W, H, phase === "play" ? swings : {});
+  if (phase === "warm") drawWarmText(W, H);
+  if (beat.running && anch.locked && phase !== "result") drawPlay(W, H, phase === "play" || phase === "warm" ? swings : {});
 
   // shards
   for (const sh of game.shards){
@@ -929,8 +950,8 @@ function drawGame(S, W, H){
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   for (const p of game.pops){
     const u = (now - p.t) / 750, sc = u < 0.12 ? 1.5 - (u/0.12)*0.5 : 1, y = Math.max(p.y - 60, Math.max(H*0.1, 66) + 74) - u*26;
-    const word = p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS";
-    const tone = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#7dffa8" : "#9a9ab0";
+    const word = p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : p.kind === "W" ? "좋아요!" : "MISS";
+    const tone = p.kind === "P" ? "#ffe066" : p.kind === "G" || p.kind === "W" ? "#7dffa8" : "#9a9ab0";
     ctx.save(); ctx.translate(Math.max(86, Math.min(W - 86, p.x)), y); ctx.scale(sc, sc); ctx.globalAlpha = 1 - u*u;
     ctx.font = `900 ${p.kind === "M" ? 22 : 30}px -apple-system, sans-serif`;
     ctx.strokeStyle = hexA(tone, 0.45); ctx.lineWidth = 9; ctx.strokeText(word, 0, 0);
@@ -952,9 +973,9 @@ function drawGame(S, W, H){
     ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
   }
   if (phase === "play" || phase === "pause" || phase === "resume"){
-    const big = Math.max(26, Math.min(W, H)*0.075), top = 14 + big, f = (w, z) => `${w} ${Math.round(z)}px -apple-system, sans-serif`;
+    const big = Math.max(26, Math.min(W, H)*(W > H ? 0.115 : 0.075)), top = 14 + big, f = (w, z) => `${w} ${Math.round(z)}px -apple-system, sans-serif`;
     // progress of the round
-    const pr = beat.running ? Math.max(0, Math.min(1, (heardBeats() - COUNT_IN) / (LAST - COUNT_IN))) : 0;
+    const pr = beat.running ? Math.max(0, Math.min(1, (heardBeats() - COUNT_IN) / (last() - COUNT_IN))) : 0;
     ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.fillRect(0, 0, W, 4); ctx.fillStyle = `hsl(${265 - Math.min(game.combo, 30)*2.4},100%,70%)`; ctx.fillRect(0, 0, W*pr, 4);
     ctx.textAlign = "right"; ctx.fillStyle = "#ffffff"; ctx.font = f(800, big); ctx.fillText(String(game.score), W - 16, top);
     if (game.combo >= 3){
@@ -963,10 +984,6 @@ function drawGame(S, W, H){
       ctx.fillText(String(game.combo), 16, top + big*0.12); const cw = ctx.measureText(String(game.combo)).width;
       ctx.font = f(800, big*0.45); ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.fillText("COMBO", 24 + cw, top + big*0.12);
     }
-  }
-  if (game.lat && game.lat.done && performance.now() - game.lat.doneAt < 4000){
-    ctx.textAlign = "center"; ctx.fillStyle = "#ffffff"; ctx.font = "700 18px -apple-system, sans-serif";
-    ctx.fillText(game.lat.msg, W/2, H*0.32);
   }
   ctx.textAlign = "left";
 }
@@ -995,7 +1012,8 @@ function drawGuides(now, next, fill){
 
 const GO = 0.5;                                    // the guide is full this many beats before the balloon lands: time to start the swing
 function drawPlay(W, H, swings){
-  const b = heardBeats(), bLimb = b - LAT / BEAT, objSz = guideBase()*0.72;
+  const warm = phase === "warm", early = warm ? 0.3 : EARLY, win = warm ? 0.95 : WINDOW;      // practice accepts any delay
+  const b = heardBeats(), bLimb = warm ? b : b - LAT / BEAT, objSz = guideBase()*0.72;
   const notes = [];
   for (let k = Math.max(COUNT_IN, Math.floor(b) - 2); k < b + TRAVEL_BEATS + 1; k++){
     for (const p of notesAt(k)){
@@ -1013,29 +1031,35 @@ function drawPlay(W, H, swings){
     // through the middle = PERFECT at once; only clipped = GOOD once it is moving away again
     // Well before the beat a passing hand does not cut (it may be on its way to another balloon);
     // a hand that comes early and waits at the balloon does, as GOOD.
-    if (sw && dt < -EARLY && dt >= -0.5 && sw.speed >= MIN_SPEED && segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y) <= objSz*0.6) st.wait = sw;
+    if (sw && dt < -early && dt >= -0.5 && sw.speed >= MIN_SPEED && segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y) <= objSz*0.6) st.wait = sw;
     if (st.wait && !st.near && dt >= -0.06){
       const h = sw && sw.b; if (h && Math.hypot(h[0]-n.g.x, h[1]-n.g.y) <= objSz*0.8) st.near = { d:objSz*0.5, sw:st.wait, dt, perfect:false, now:true };
       st.wait = null;
     }
-    if (sw && dt >= -EARLY && dt <= WINDOW && sw.speed >= MIN_SPEED){
+    if (sw && dt >= -early && dt <= win && sw.speed >= MIN_SPEED){
       const d = segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y);
       const bonus = sw.speed > 5 ? 1.15 : 1;                    // a big, fast swing is rewarded
       if (d <= objSz*0.85*bonus && (!st.near || d < st.near.d)) st.near = { d, sw, dt, perfect:d <= objSz*0.42*bonus };
     }
     if (st.near){
       const h = sw ? sw.b : null, away = !h || Math.hypot(h[0]-n.g.x, h[1]-n.g.y) > st.near.d + objSz*0.1 || sw.speed < MIN_SPEED*0.6;
-      if (st.near.perfect || st.near.now || away || dt > WINDOW){
+      if (st.near.perfect || st.near.now || away || dt > win){
         const w = st.near.sw, kind = st.near.perfect ? "P" : "G";
-        st.done = kind; judge(kind, n.g.x, n.g.y, col, n.k, Math.round(st.near.dt*1000));
+        st.done = kind;
+        if (warm){ if (!st.near.now) game.warm.push(st.near.dt); hitSound(true, n.k); game.pops.push({ kind:"W", x:n.g.x, y:n.g.y, col, t:performance.now() }); }
+        else {
+          judge(kind, n.g.x, n.g.y, col, n.k, Math.round(st.near.dt*1000));
+          // follow the player's timing a little with every cut, never far from where the round began
+          if (!st.near.now) LAT = Math.max(0, LAT0 - 0.12, Math.min(0.7, LAT0 + 0.12, LAT + 0.1*Math.max(-0.15, Math.min(0.15, st.near.dt))));
+        }
         // cut line: through the closest point of the swing, along the swing direction
         const L2 = w.dx*w.dx + w.dy*w.dy, t = L2 ? Math.max(0, Math.min(1, ((n.g.x-w.a[0])*w.dx + (n.g.y-w.a[1])*w.dy) / L2)) : 0.5;
         splitJelly(n.g.x, n.g.y, objSz, w.a[0] + t*w.dx, w.a[1] + t*w.dy, w.dx, w.dy, col, kind === "P");
-        const mate = notes.find(m => m !== n && m.k === n.k); if (mate && (mate.st.done === "P" || mate.st.done === "G")) doubleHit(n.k);
+        const mate = notes.find(m => m !== n && m.k === n.k); if (!warm && mate && (mate.st.done === "P" || mate.st.done === "G")) doubleHit(n.k);
         continue;
       }
     }
-    if (dt > WINDOW){ st.done = "M"; judge("M", n.g.x, n.g.y, col); }
+    if (dt > win){ st.done = "M"; if (!warm) judge("M", n.g.x, n.g.y, col); }
   }
   for (const key of game.notes.keys()) if (parseInt(key) < b - 6) game.notes.delete(key);
 
@@ -1058,13 +1082,13 @@ function drawPlay(W, H, swings){
     } else {
       x = n.g.x; y = n.g.y; sz = objSz;
       const over = -n.z * TRAVEL_BEATS * BEAT;                 // seconds since arrival
-      a = Math.max(0.25, 1 - over / (WINDOW + 0.2));
+      a = Math.max(0.25, 1 - over / (win + 0.2));
     }
     drawJelly(x, y, sz, col, performance.now()/1000, sz > objSz*0.45 ? (n.level === "U" ? "↑" : (n.g.x > anch.cx ? "→" : "←")) : null, a*dim);
   }
   ctx.globalAlpha = 1;
   drawCount(W, H, b);
-  if (phase === "play" && b >= END) endRound();
+  if (b >= end()){ if (phase === "play") endRound(); else if (warm) endWarm(); }
 }
 
 function bigText(t, W, H, a){
@@ -1075,12 +1099,12 @@ function bigText(t, W, H, a){
 function drawCount(W, H, b){ const c = Math.floor(b); if (c >= 1 && c < COUNT_IN) bigText(String(COUNT_IN - c), W, H, 1 - (b - c)*0.7); }
 
 /* ---------- flow of a round ---------- */
-function startRound(){ audioInit(); clockStart(); game.mode = "play"; game.lat = null; game.doubleT = 0; setPhase("play"); }
+function startRound(){ audioInit(); game.mode = "play"; LAT0 = LAT; clockStart(); game.doubleT = 0; setPhase("play"); }
 function getReady(p){ clockStopUnless(p); state.wantCalib = true; state.stillSince = 0; resumeAt = 0; setPhase(p); }
 function clockStopUnless(p){ if (p !== "resume"){ clockStop(); resetGame(); } }
 function pauseGame(){
   if (phase === "play"){ clockPause(); setPhase("pause"); }
-  else if (phase === "lat" || phase === "ready" || phase === "resume"){ if (phase !== "resume") clockStop(); setPhase("pause"); }
+  else if (phase === "warm" || phase === "ready" || phase === "resume"){ if (phase !== "resume") clockStop(); setPhase("pause"); }
 }
 function drawResume(W, H, now){
   const t = (now - resumeAt) / 700; if (t < 3){ bigText(String(3 - Math.floor(t)), W, H, 1 - (t % 1)*0.7); return; }
@@ -1092,7 +1116,8 @@ function endRound(){
   $("rBest").textContent = game.score > best && game.score > 0 ? "최고 기록!" : best ? `최고 기록 ${best}` : "";
   $("rScore").textContent = game.score; $("rAcc").textContent = acc + "%"; $("rCombo").textContent = game.best; $("rP").textContent = game.nP + "/" + total;
   const d = (game.dts || []).slice().sort((a, c) => a - c), mid = d.length ? d[Math.floor(d.length/2)] : 0;
-  $("rDiag").textContent = `v${VERSION} · GOOD ${game.nG} · MISS ${game.nM} · DOUBLE ${game.doubles} · 인식 ${game.fpsN ? Math.round(game.fpsSum/game.fpsN) : 0}회/초 · 지연 ${Math.round(LAT*1000)}ms · 손 ${mid > 0 ? "+" : ""}${mid}ms`;
+  $("rDiag").textContent = `v${VERSION} · GOOD ${game.nG} · MISS ${game.nM} · DOUBLE ${game.doubles} · 인식 ${game.fpsN ? Math.round(game.fpsSum/game.fpsN) : 0}회/초 · 지연 ${Math.round(LAT*1000)}ms (${screenKind === "tv" ? "TV" : "폰"}) · 카메라 ${video.videoWidth}×${video.videoHeight} · 손 ${mid > 0 ? "+" : ""}${mid}ms`;
+  if (game.nP + game.nG >= 10) saveLat();
   clockStop(); resultAt = performance.now(); handsWereDown = false; upSince = 0; setPhase("result"); say(total && acc >= 60 ? "welldone" : "nice");
 }
 // both hands above the head for a second starts the next round (they have to come down once first: the last move ends with hands up)
@@ -1103,37 +1128,17 @@ function checkRaise(now){
   if (q >= 1){ upSince = 0; if (state.calib) startRound(); else getReady("ready"); }
 }
 
-function drawLatency(W, H, now, swings){
-  const L = game.lat, b = heardBeats(), nowS = now / 1000;
-  // flashes on beats COUNT_IN, +2, +4 ... ; time stamped when drawn (when it is seen/heard on this phone)
-  const idx = Math.floor((b - COUNT_IN) / 2);
-  if (b >= COUNT_IN && idx < LAT_FLASHES && L.flashes.length === idx) L.flashes.push(nowS);
-  // swing onset: a hand moving fast after a quiet moment
-  for (const side of ["L","R"]){
-    const sw = swings[side];
-    if (sw && sw.speed >= MIN_SPEED * 1.2 && nowS - L.lastOnset > 0.45){ L.onsets.push(nowS); L.lastOnset = nowS; }
-  }
-  const since = b - COUNT_IN - idx*2, flash = b >= COUNT_IN && idx < LAT_FLASHES && since < 0.35;
-  ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
-  if (flash){
-    ctx.globalAlpha = 1 - since/0.35; ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(W/2, H*0.32, Math.min(W, H)*0.18, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
-  } else {
-    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(W/2, H*0.32, Math.min(W, H)*0.18, 0, Math.PI*2); ctx.stroke();
-  }
-  ctx.fillStyle = "#ffffff"; ctx.font = `800 ${Math.round(Math.max(18, Math.min(W, H)*0.055))}px -apple-system, sans-serif`;
-  ctx.fillText("원이 번쩍일 때 손을 휙 내려 주세요", W/2, H*0.32 + Math.min(W, H)*0.18 + 30);
-  ctx.font = "600 14px -apple-system, sans-serif";
-  ctx.fillText(`${Math.min(LAT_FLASHES, Math.max(0, idx + (b >= COUNT_IN ? 1 : 0)))} / ${LAT_FLASHES}`, W/2, H*0.32 + Math.min(W, H)*0.18 + 52);
+function drawWarmText(W, H){
+  const z = Math.max(19, Math.min(W, H)*0.062), y = H - z*1.6, t = game.warmMsg || "연습: 표시가 하얗게 되면 베세요";
+  ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.font = `800 ${Math.round(z)}px -apple-system, sans-serif`;
+  ctx.strokeStyle = "rgba(6,4,18,.85)"; ctx.lineWidth = z*0.35; ctx.strokeText(t, W/2, y); ctx.fillStyle = "#ffffff"; ctx.fillText(t, W/2, y);
+  for (let i = 0; i < 6; i++){ ctx.beginPath(); ctx.arc(W/2 + (i - 2.5)*z*0.9, y + z*0.75, z*0.2, 0, Math.PI*2); ctx.fillStyle = i < game.warm.length ? "#7dffb0" : "rgba(255,255,255,.28)"; ctx.fill(); }
   ctx.textAlign = "left";
-  drawCount(W, H, b);
-  if (b >= COUNT_IN + LAT_FLASHES*2) { finishLatency(); setTimeout(() => { if (phase === "lat") needLat ? startLatency() : startRound(); }, 2800); }
 }
 
 /* ---------- Screen wake lock ---------- */
 async function keepAwake(){ try { if ("wakeLock" in navigator) state.wakeLock = await navigator.wakeLock.request("screen"); } catch(e){} }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ if (state.stream) keepAwake(); } else if (phase === "play" || phase === "lat") pauseGame(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ if (state.stream) keepAwake(); } else if (phase === "play" || phase === "warm") pauseGame(); });
 
 /* ---------- UI ---------- */
 $("go").addEventListener("click", async () => {
@@ -1168,10 +1173,12 @@ $("btnCam").addEventListener("click", async () => {
   state.calib = null; state.wantCalib = true;            // new camera = new angle
   try { await startCamera(); } catch(e){ console.error(e); }
 });
-try { game.voice = localStorage.getItem("motion-voice") !== "0"; needLat = localStorage.getItem(LAT_KEY) === null; } catch(e){}
+try { game.voice = localStorage.getItem("motion-voice") !== "0"; } catch(e){}
 const labels = () => {
   $("btnVoice").textContent = "응원 목소리: " + (game.voice ? "켜짐" : "꺼짐");
-  $("latNote").textContent = needLat ? "다음에 시작할 때 먼저 지연을 맞춰요." : `화면과 손이 어긋나면 눌러 주세요. TV에 연결했을 때는 꼭 한 번 맞춰야 해요. 지금 ${Math.round(LAT*1000)}ms`;
+  $("latNote").textContent = needLat ? "시작하면 연습 풍선 6개가 먼저 나와요. 박자와 손을 자동으로 맞춰요." : "연습 풍선 6개로 박자와 손을 자동으로 맞춰요. 폰과 TV는 따로 기억해요.";
+  $("btnLat").classList.toggle("on", needLat);
+  for (const b of $("screen").children) b.classList.toggle("on", b.dataset.k === screenKind);
   for (const b of $("who").children) b.classList.toggle("on", b.dataset.k === silStyle);
 };
 labels();
@@ -1180,6 +1187,11 @@ $("btnVoice").addEventListener("click", () => {
   labels(); if (game.voice) say("letsgo");
 });
 $("btnLat").addEventListener("click", () => { audioInit(); needLat = true; labels(); if (phase === "pause") getReady("ready"); });
+for (const b of $("screen").children) b.addEventListener("click", () => {
+  if (b.dataset.k === screenKind) return;
+  screenKind = b.dataset.k; try { localStorage.setItem("motion-screen", screenKind); } catch(e){}
+  loadLat(); labels(); if (phase === "pause" && beat.running){ clockStop(); resetGame(); }      // another screen, another delay: start the round again
+});
 for (const b of $("who").children) b.addEventListener("click", async () => {
   silStyle = b.dataset.k; try { localStorage.setItem("motion-style", silStyle); } catch(e){}
   labels(); if (stage3d) await stage3d.use(silStyle);
