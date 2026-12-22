@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D 사람 모델 · 움직임 미리보기</title>
+<style>
+  html,body{margin:0;height:100%;background:#07061a;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+  .bar{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 12px}
+  button{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:10px 14px;font:600 14px -apple-system,sans-serif}
+  button.on{border-color:#00f0ff;box-shadow:0 0 12px rgba(0,240,255,.5)}
+  .title{position:fixed;top:calc(14px + env(safe-area-inset-top));left:0;right:0;text-align:center;font:800 15px -apple-system,sans-serif;letter-spacing:.08em;opacity:.85}
+  .fps{position:fixed;top:calc(36px + env(safe-area-inset-top));left:0;right:0;text-align:center;font:500 11px -apple-system,sans-serif;opacity:.5}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="title">3D 사람 모델 · 움직임 미리보기</div>
+<div class="fps" id="fps"></div>
+<div class="bar">
+  <button id="bFront" class="on">정면</button>
+  <button id="bSide">비스듬히</button>
+  <button id="bSpin">돌려 보기</button>
+  <button id="bMove" class="on">움직임 켜짐</button>
+  <button id="bBloom">빛 번짐 꺼짐</button>
+  <button id="bStyle">기본 모습</button>
+</div>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/" } }</script>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { demoPose } from "./mannequin3d.js?v=7";
+import { createAvatar, mirrorPose } from "./avatar3d.js?v=2";
+
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07061a);
+scene.fog = new THREE.Fog(0x07061a, 6, 16);
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+
+// lights: soft purple fill, white key from the front, cyan rim from the left, pink rim from the right
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+scene.add(new THREE.HemisphereLight(0x5fd8ff, 0x0c0a24, 0.35));
+const key = new THREE.DirectionalLight(0xdff6ff, 1.0); key.position.set(0.5, 2.5, 3); scene.add(key);
+const rimL = new THREE.DirectionalLight(0x00f0ff, 3.2); rimL.position.set(-3, 1.5, -1.5); scene.add(rimL);
+const rimR = new THREE.DirectionalLight(0xff2bd6, 3.2); rimR.position.set(3, 1.5, -1.5); scene.add(rimR);
+
+// stage: neon grid floor and a glowing horizon band
+const grid = new THREE.GridHelper(30, 60, 0x8a5cff, 0x3a2470); grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
+const band = new THREE.Mesh(new THREE.PlaneGeometry(40, 3), new THREE.MeshBasicMaterial({ color:0x6a3cff, transparent:true, opacity:0.18 }));
+band.position.set(0, 1.2, -9); scene.add(band);
+
+// two looks of the same rigged model; only one is shown
+const looks = { base: await createAvatar("./models/Xbot.glb"), suit: await createAvatar("./models/Xbot.glb", { style:"suit" }) };
+window.__av = looks; window.__ca = createAvatar; window.__dp = demoPose; window.__mp = mirrorPose; window.__T = THREE;
+let look = "base"; scene.add(looks.base.root); scene.add(looks.suit.root); looks.suit.root.visible = false;
+document.getElementById("bStyle").onclick = (e) => {
+  look = look === "base" ? "suit" : "base"; looks.base.root.visible = look === "base"; looks.suit.root.visible = look === "suit";
+  e.target.textContent = look === "base" ? "기본 모습" : "라이트 수트";
+};
+// glowing hands: player's left = cyan, right = pink (mirror view, so the model's right hand is the player's left)
+const GL = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,"rgba(255,255,255,1)"); gr.addColorStop(0.3,"rgba(255,255,255,.5)"); gr.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
+const handGlow = (col) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:GL, color:col, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true })); s.scale.set(0.3, 0.3, 1); scene.add(s); return s; };
+const glowPlayerL = handGlow(0x00f0ff), glowPlayerR = handGlow(0xff2bd6);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.3, 1.0);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+let useBloom = false;
+document.getElementById("bBloom").onclick = (e) => { useBloom = !useBloom; e.target.textContent = useBloom ? "빛 번짐 켜짐" : "빛 번짐 꺼짐"; e.target.classList.toggle("on", useBloom); };
+
+let view = "front", spin = false, moving = true, yaw = 0, dragX = null;
+function setView(v){ view = v; spin = false; yaw = v === "side" ? 0.6 : 0;
+  for (const [id, on] of [["bFront", v === "front"], ["bSide", v === "side"], ["bSpin", false]]) document.getElementById(id).classList.toggle("on", on); }
+document.getElementById("bFront").onclick = () => setView("front");
+document.getElementById("bSide").onclick = () => setView("side");
+document.getElementById("bSpin").onclick = () => { spin = !spin; document.getElementById("bSpin").classList.toggle("on", spin); };
+document.getElementById("bMove").onclick = (e) => { moving = !moving; e.target.textContent = moving ? "움직임 켜짐" : "움직임 꺼짐"; e.target.classList.toggle("on", moving); };
+canvas.addEventListener("pointerdown", (e) => { dragX = e.clientX; spin = false; });
+addEventListener("pointermove", (e) => { if (dragX !== null){ yaw += (e.clientX - dragX) * 0.01; dragX = e.clientX; } });
+addEventListener("pointerup", () => { dragX = null; });
+
+function resize(){
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+  composer.setSize(w, h); composer.setPixelRatio(Math.min(2, devicePixelRatio));
+  bloom.resolution.set(w / 2, h / 2);
+  camera.aspect = w / h;
+  const dist = w < h ? 5.4 : 4.2;                 // portrait needs to stand further back to fit the body
+  camera.position.set(0, 1.15, dist); camera.lookAt(0, 0.95, 0); camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+let t = 0, last = performance.now(), frames = 0, fpsT = last;
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (moving) t += dt;
+  if (spin) yaw += dt * 0.6;
+  const P = mirrorPose(demoPose(t));                     // what the TV shows: a mirror of the player
+  const av = looks[look]; av.update(P); av.root.rotation.y = yaw; av.root.updateMatrixWorld(true);
+  const hp = av.handPos(); glowPlayerL.position.copy(hp.R); glowPlayerR.position.copy(hp.L);
+  if (useBloom) composer.render(); else renderer.render(scene, camera);
+  frames++; if (now - fpsT > 1000){ document.getElementById("fps").textContent = Math.round(frames * 1000 / (now - fpsT)) + " fps"; frames = 0; fpsT = now; }
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
