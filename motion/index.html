@@ -83,7 +83,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "23";
+const VERSION = "24";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -497,31 +497,65 @@ function stampGlow(hex, x, y, r, a){ ctx.globalAlpha = a; ctx.drawImage(glow(hex
 // no character: a very faint body outline so you know where you stand, and bright neon hands (the "blades")
 let ghostCv = null, ghostCtx = null;
 function drawAvatar(M){
-  const P = state.pose, S = displayPoints(M);
+  const P = state.pose, S0 = displayPoints(M);
   const fade = (i) => Math.max(0, Math.min(1, (P[i].v - 0.3) / 0.4));
   const W = canvas.width, H = canvas.height, dpr = W / innerWidth;
-  const u = Math.max(30, Math.hypot(S[11][0]-S[12][0], S[11][1]-S[12][1]));          // shoulder width on screen
   const lerp = (a, b, t) => [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t];
+  const add = (a, b, k = 1) => [a[0] + b[0]*k, a[1] + b[1]*k], sub = (a, b) => [a[0]-b[0], a[1]-b[1]];
+  // idol proportions: a slightly smaller upper body and head, longer legs (around the hips)
+  const hc = lerp(S0[23], S0[24], 0.5), S = S0.map(p => p.slice());
+  for (let i = 0; i <= 22; i++) S[i] = add(hc, sub(S0[i], hc), 0.92);
+  for (const [h, k, a, he, t] of [[23,25,27,29,31],[24,26,28,30,32]]){
+    S[h] = add(hc, sub(S0[h], hc), 0.92);
+    S[k] = add(S[h], sub(S0[k], S0[h]), 1.14);
+    S[a] = add(S[k], sub(S0[a], S0[k]), 1.14);
+    S[he] = add(S[a], sub(S0[he], S0[a])); S[t] = add(S[a], sub(S0[t], S0[a]));
+  }
+  const u = Math.max(30, Math.hypot(S[11][0]-S[12][0], S[11][1]-S[12][1]));          // shoulder width on screen
   // 1) silhouette drawn solid on its own layer, then laid down faintly in one go (no dark overlaps)
   if (!ghostCv || ghostCv.width !== W || ghostCv.height !== H){
     ghostCv = document.createElement("canvas"); ghostCv.width = W; ghostCv.height = H; ghostCtx = ghostCv.getContext("2d");
   }
   const g = ghostCtx;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#cfe0ff";
-  const seg = (a, b, w) => { if (Math.min(fade(a), fade(b)) <= 0) return; g.lineWidth = w; g.beginPath(); g.moveTo(S[a][0], S[a][1]); g.lineTo(S[b][0], S[b][1]); g.stroke(); };
-  seg(23, 25, u*0.34); seg(25, 27, u*0.26); seg(24, 26, u*0.34); seg(26, 28, u*0.26);
-  seg(11, 13, u*0.24); seg(13, 15, u*0.2); seg(12, 14, u*0.24); seg(14, 16, u*0.2);
+  g.fillStyle = "#cfe0ff";
+  // a limb that narrows toward its end, with round joints
+  const taper = (a, b, w0, w1) => {
+    if (Math.min(fade(a), fade(b)) <= 0) return;
+    const A = S[a], B = S[b], d = sub(B, A), L = Math.hypot(d[0], d[1]) || 1, n = [-d[1]/L, d[0]/L];
+    g.beginPath();
+    g.moveTo(A[0] + n[0]*w0/2, A[1] + n[1]*w0/2); g.lineTo(B[0] + n[0]*w1/2, B[1] + n[1]*w1/2);
+    g.lineTo(B[0] - n[0]*w1/2, B[1] - n[1]*w1/2); g.lineTo(A[0] - n[0]*w0/2, A[1] - n[1]*w0/2); g.closePath(); g.fill();
+    g.beginPath(); g.arc(A[0], A[1], w0/2, 0, Math.PI*2); g.arc(B[0], B[1], w1/2, 0, Math.PI*2); g.fill();
+  };
+  taper(23, 25, u*0.3, u*0.17); taper(25, 27, u*0.17, u*0.1); taper(24, 26, u*0.3, u*0.17); taper(26, 28, u*0.17, u*0.1);
+  for (const [a, t] of [[27, 31], [28, 32]]) taper(a, t, u*0.1, u*0.07);
+  taper(11, 13, u*0.16, u*0.12); taper(13, 15, u*0.12, u*0.08); taper(12, 14, u*0.16, u*0.12); taper(14, 16, u*0.12, u*0.08);
   if (fade(11) > 0 && fade(12) > 0 && fade(23) > 0 && fade(24) > 0){
-    const sL = lerp(S[12], S[11], 1.08), sR = lerp(S[11], S[12], 1.08), hL = lerp(S[24], S[23], 1.1), hR = lerp(S[23], S[24], 1.1);
-    g.beginPath(); [sL, hL, hR, sR].forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill();
-    g.lineWidth = u*0.22; g.stroke();
-    const neckBot = lerp(S[11], S[12], 0.5);
+    // torso: shoulders -> narrow waist -> hips, with soft curves
+    const sL = lerp(S[12], S[11], 1.06), sR = lerp(S[11], S[12], 1.06);
+    const hL = lerp(S[24], S[23], 1.2), hR = lerp(S[23], S[24], 1.2);
+    const wC = lerp(lerp(S[11], S[12], 0.5), lerp(S[23], S[24], 0.5), 0.68), across = sub(sL, sR), aw = Math.hypot(across[0], across[1]) || 1;
+    const wL = add(wC, across, 0.3), wR = add(wC, across, -0.3);
+    const ctl = (p, q, k) => lerp(p, q, 0.5).map((v, i) => v + (i === 0 ? across[0] : across[1]) * k);
+    g.beginPath(); g.moveTo(sL[0], sL[1]);
+    let c = ctl(sL, wL, 0.02); g.quadraticCurveTo(c[0], c[1], wL[0], wL[1]);
+    c = ctl(wL, hL, 0.06); g.quadraticCurveTo(c[0], c[1], hL[0], hL[1]);
+    g.lineTo(hR[0], hR[1]);
+    c = ctl(hR, wR, -0.06); g.quadraticCurveTo(c[0], c[1], wR[0], wR[1]);
+    c = ctl(wR, sR, -0.02); g.quadraticCurveTo(c[0], c[1], sR[0], sR[1]);
+    g.closePath(); g.fill();
+    g.beginPath(); g.arc(sL[0], sL[1], u*0.09, 0, Math.PI*2); g.arc(sR[0], sR[1], u*0.09, 0, Math.PI*2); g.fill();
+    // slim neck, small oval head
     if (fade(0) > 0){
+      const neckBot = lerp(S[11], S[12], 0.5);
       const ears = fade(7) > 0 && fade(8) > 0 ? lerp(S[7], S[8], 0.5) : S[0];
-      const r = u*0.3, hc = [ears[0], Math.min(S[0][1], ears[1]) - u*0.06];
-      g.lineWidth = u*0.18; g.beginPath(); g.moveTo(neckBot[0], neckBot[1]); g.lineTo(hc[0], hc[1]); g.stroke();
-      g.beginPath(); g.arc(hc[0], hc[1], r, 0, Math.PI*2); g.fill();
+      const hd = [ears[0], Math.min(S[0][1], ears[1]) - u*0.04], up = sub(hd, neckBot), ul = Math.hypot(up[0], up[1]) || 1;
+      const tilt = Math.atan2(up[0], -up[1]);
+      g.save(); g.translate(neckBot[0], neckBot[1]); g.rotate(tilt);
+      g.fillRect(-u*0.055, -ul*0.75, u*0.11, ul*0.75);
+      g.beginPath(); g.ellipse(0, -ul, u*0.19, u*0.24, 0, 0, Math.PI*2); g.fill();
+      g.restore();
     }
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
