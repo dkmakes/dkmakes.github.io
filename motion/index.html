@@ -60,6 +60,7 @@
   <button id="btnCalib">정면 맞추기</button>
   <button id="btnBeat">박자 정지</button>
   <button id="btnLat">지연 맞추기</button>
+  <button id="btnStyle">윤곽: 여자</button>
   <button id="btnVoice" class="on">음성 켜짐</button>
   <button id="btnOffMinus" hidden>◀ 소리</button>
   <button id="btnOffPlus" hidden>소리 ▶</button>
@@ -83,7 +84,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "24";
+const VERSION = "25";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -496,70 +497,129 @@ function stampGlow(hex, x, y, r, a){ ctx.globalAlpha = a; ctx.drawImage(glow(hex
 
 // no character: a very faint body outline so you know where you stand, and bright neon hands (the "blades")
 let ghostCv = null, ghostCtx = null;
+// a smooth band through points with widths (limbs, sleeves, baggy trousers, hair)
+function ribbon(g, pts){
+  if (pts.length < 2) return;
+  const L = [], R = [];
+  for (let i = 0; i < pts.length; i++){
+    const a = pts[Math.max(0, i-1)][0], b = pts[Math.min(pts.length-1, i+1)][0];
+    let dx = b[0]-a[0], dy = b[1]-a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const [p, w] = pts[i]; L.push([p[0] - dy*w/2, p[1] + dx*w/2]); R.push([p[0] + dy*w/2, p[1] - dx*w/2]);
+  }
+  const smooth = (arr, first) => {
+    if (first) g.moveTo(arr[0][0], arr[0][1]); else g.lineTo(arr[0][0], arr[0][1]);
+    for (let i = 1; i < arr.length - 1; i++){ const m = [(arr[i][0]+arr[i+1][0])/2, (arr[i][1]+arr[i+1][1])/2]; g.quadraticCurveTo(arr[i][0], arr[i][1], m[0], m[1]); }
+    g.lineTo(arr[arr.length-1][0], arr[arr.length-1][1]);
+  };
+  g.beginPath(); smooth(L, true); smooth(R.reverse(), false); g.closePath(); g.fill();
+  const [p0, w0] = pts[0]; g.beginPath(); g.arc(p0[0], p0[1], w0/2, 0, Math.PI*2); g.fill();
+}
+const hair = { pts:null };                       // long hair that swings behind the head
+let silStyle = (() => { try { return localStorage.getItem("motion-style") || "f"; } catch(e){ return "f"; } })();
 function drawAvatar(M){
-  const P = state.pose, S0 = displayPoints(M);
+  const P = state.pose, S = displayPoints(M);
   const fade = (i) => Math.max(0, Math.min(1, (P[i].v - 0.3) / 0.4));
   const W = canvas.width, H = canvas.height, dpr = W / innerWidth;
   const lerp = (a, b, t) => [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t];
   const add = (a, b, k = 1) => [a[0] + b[0]*k, a[1] + b[1]*k], sub = (a, b) => [a[0]-b[0], a[1]-b[1]];
-  // idol proportions: a slightly smaller upper body and head, longer legs (around the hips)
-  const hc = lerp(S0[23], S0[24], 0.5), S = S0.map(p => p.slice());
-  for (let i = 0; i <= 22; i++) S[i] = add(hc, sub(S0[i], hc), 0.92);
-  for (const [h, k, a, he, t] of [[23,25,27,29,31],[24,26,28,30,32]]){
-    S[h] = add(hc, sub(S0[h], hc), 0.92);
-    S[k] = add(S[h], sub(S0[k], S0[h]), 1.14);
-    S[a] = add(S[k], sub(S0[a], S0[k]), 1.14);
-    S[he] = add(S[a], sub(S0[he], S0[a])); S[t] = add(S[a], sub(S0[t], S0[a]));
-  }
+  const len = (a) => Math.hypot(a[0], a[1]) || 1;
   const u = Math.max(30, Math.hypot(S[11][0]-S[12][0], S[11][1]-S[12][1]));          // shoulder width on screen
-  // 1) silhouette drawn solid on its own layer, then laid down faintly in one go (no dark overlaps)
+  const fem = silStyle === "f";
   if (!ghostCv || ghostCv.width !== W || ghostCv.height !== H){
     ghostCv = document.createElement("canvas"); ghostCv.width = W; ghostCv.height = H; ghostCtx = ghostCv.getContext("2d");
   }
   const g = ghostCtx;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = "#cfe0ff";
-  // a limb that narrows toward its end, with round joints
-  const taper = (a, b, w0, w1) => {
-    if (Math.min(fade(a), fade(b)) <= 0) return;
-    const A = S[a], B = S[b], d = sub(B, A), L = Math.hypot(d[0], d[1]) || 1, n = [-d[1]/L, d[0]/L];
-    g.beginPath();
-    g.moveTo(A[0] + n[0]*w0/2, A[1] + n[1]*w0/2); g.lineTo(B[0] + n[0]*w1/2, B[1] + n[1]*w1/2);
-    g.lineTo(B[0] - n[0]*w1/2, B[1] - n[1]*w1/2); g.lineTo(A[0] - n[0]*w0/2, A[1] - n[1]*w0/2); g.closePath(); g.fill();
-    g.beginPath(); g.arc(A[0], A[1], w0/2, 0, Math.PI*2); g.arc(B[0], B[1], w1/2, 0, Math.PI*2); g.fill();
-  };
-  taper(23, 25, u*0.3, u*0.17); taper(25, 27, u*0.17, u*0.1); taper(24, 26, u*0.3, u*0.17); taper(26, 28, u*0.17, u*0.1);
-  for (const [a, t] of [[27, 31], [28, 32]]) taper(a, t, u*0.1, u*0.07);
-  taper(11, 13, u*0.16, u*0.12); taper(13, 15, u*0.12, u*0.08); taper(12, 14, u*0.16, u*0.12); taper(14, 16, u*0.12, u*0.08);
-  if (fade(11) > 0 && fade(12) > 0 && fade(23) > 0 && fade(24) > 0){
-    // torso: shoulders -> narrow waist -> hips, with soft curves
-    const sL = lerp(S[12], S[11], 1.06), sR = lerp(S[11], S[12], 1.06);
-    const hL = lerp(S[24], S[23], 1.2), hR = lerp(S[23], S[24], 1.2);
-    const wC = lerp(lerp(S[11], S[12], 0.5), lerp(S[23], S[24], 0.5), 0.68), across = sub(sL, sR), aw = Math.hypot(across[0], across[1]) || 1;
-    const wL = add(wC, across, 0.3), wR = add(wC, across, -0.3);
-    const ctl = (p, q, k) => lerp(p, q, 0.5).map((v, i) => v + (i === 0 ? across[0] : across[1]) * k);
-    g.beginPath(); g.moveTo(sL[0], sL[1]);
-    let c = ctl(sL, wL, 0.02); g.quadraticCurveTo(c[0], c[1], wL[0], wL[1]);
-    c = ctl(wL, hL, 0.06); g.quadraticCurveTo(c[0], c[1], hL[0], hL[1]);
-    g.lineTo(hR[0], hR[1]);
-    c = ctl(hR, wR, -0.06); g.quadraticCurveTo(c[0], c[1], wR[0], wR[1]);
-    c = ctl(wR, sR, -0.02); g.quadraticCurveTo(c[0], c[1], sR[0], sR[1]);
-    g.closePath(); g.fill();
-    g.beginPath(); g.arc(sL[0], sL[1], u*0.09, 0, Math.PI*2); g.arc(sR[0], sR[1], u*0.09, 0, Math.PI*2); g.fill();
-    // slim neck, small oval head
-    if (fade(0) > 0){
-      const neckBot = lerp(S[11], S[12], 0.5);
-      const ears = fade(7) > 0 && fade(8) > 0 ? lerp(S[7], S[8], 0.5) : S[0];
-      const hd = [ears[0], Math.min(S[0][1], ears[1]) - u*0.04], up = sub(hd, neckBot), ul = Math.hypot(up[0], up[1]) || 1;
-      const tilt = Math.atan2(up[0], -up[1]);
-      g.save(); g.translate(neckBot[0], neckBot[1]); g.rotate(tilt);
-      g.fillRect(-u*0.055, -ul*0.75, u*0.11, ul*0.75);
-      g.beginPath(); g.ellipse(0, -ul, u*0.19, u*0.24, 0, 0, Math.PI*2); g.fill();
-      g.restore();
+  g.fillStyle = "#d8e4ff"; g.lineJoin = "round"; g.lineCap = "round";
+  const ok = (...ids) => ids.every(i => fade(i) > 0);
+  const sC = lerp(S[11], S[12], 0.5), hC = lerp(S[23], S[24], 0.5), across = sub(S[11], S[12]);
+  const down = sub(hC, sC), dl = len(down), dn = [down[0]/dl, down[1]/dl];
+  // --- hair (behind everything) ---
+  const ears = ok(7, 8) ? lerp(S[7], S[8], 0.5) : S[0];
+  const headC = [ears[0], Math.min(S[0][1], ears[1]) - u*0.04], headR = u*0.3;
+  if (fem && ok(0, 11, 12)){
+    const side = across[0] >= 0 ? -1 : 1;                              // hair flows out to the side away from the raised arm side... kept fixed for a stable look
+    const anchor = add(headC, [side*headR*0.5, -headR*0.35]);
+    const n = 5, seg = u*0.2;
+    if (!hair.pts){ hair.pts = []; hair.vel = []; for (let k = 1; k <= n; k++){ hair.pts.push(add(anchor, [side*k*seg*0.8, k*seg*0.45])); hair.vel.push([0, 0]); } }
+    for (let k = 0; k < n; k++){
+      const rest = add(anchor, [side*(k+1)*seg*0.82, (k+1)*seg*(0.35 + k*0.08)]);
+      const q = hair.pts[k], v = hair.vel[k];
+      v[0] = (v[0] + (rest[0] - q[0]) * 0.08) * 0.86; v[1] = (v[1] + (rest[1] - q[1]) * 0.08) * 0.86;
+      q[0] += v[0]; q[1] += v[1];
     }
+    for (const off of [-0.12, 0, 0.14]){                                // three locks fanning out
+      ribbon(g, [[anchor, headR*1.5], ...hair.pts.map((q, k) => [add(q, [0, off*u*(k+1)*0.6]), Math.max(u*0.03, headR*(1.0 - k*0.2))])]);
+    }
+  } else hair.pts = null;
+  if (false){
+  }
+  // --- legs: trousers ---
+  for (const [h, k, a] of [[23, 25, 27], [24, 26, 28]]){
+    if (!ok(h, k, a)) continue;
+    const H0 = S[h], K = S[k], A = S[a], out = sub(H0, hC);
+    const top = add(H0, out, 0.15);
+    const pts = fem
+      ? [[top, u*0.5], [lerp(H0, K, 0.6), u*0.5], [K, u*0.54], [lerp(K, A, 0.55), u*0.62], [lerp(K, A, 0.86), u*0.5], [A, u*0.2]]
+      : [[top, u*0.52], [K, u*0.44], [lerp(K, A, 0.55), u*0.42], [lerp(K, A, 0.9), u*0.34], [A, u*0.24]];
+    ribbon(g, pts);
+  }
+  // shoes: chunky sneakers
+  for (const [a, t] of [[27, 31], [28, 32]]){
+    if (!ok(a, t)) continue;
+    const A = S[a], T = S[t], d = sub(T, A), l = len(d), f = [d[0]/l, d[1]/l];
+    const back = add(A, f, -u*0.06), toe = add(A, f, Math.max(l, u*0.18) + u*0.05);
+    ribbon(g, [[back, u*0.24], [lerp(back, toe, 0.5), u*0.26], [add(toe, f, u*0.04), u*0.18]]);
+  }
+  // --- torso ---
+  if (ok(11, 12, 23, 24)){
+    const sL = lerp(S[12], S[11], fem ? 1.02 : 1.12), sR = lerp(S[11], S[12], fem ? 1.02 : 1.12);
+    const hL = lerp(S[24], S[23], fem ? 1.35 : 1.25), hR = lerp(S[23], S[24], fem ? 1.35 : 1.25);
+    g.beginPath();
+    if (fem){
+      // crop top with a narrow waist, then the trouser waistband
+      const wC = lerp(sC, hC, 0.66), wL = add(wC, across, 0.27), wR = add(wC, across, -0.27);
+      const bL = add(lerp(sC, hC, 0.32), across, 0.46), bR = add(lerp(sC, hC, 0.32), across, -0.46);
+      g.moveTo(sL[0], sL[1]); g.quadraticCurveTo(bL[0], bL[1], wL[0], wL[1]);
+      g.quadraticCurveTo(wL[0] + across[0]*0.06, hL[1] - dl*0.08, hL[0], hL[1]);
+      g.lineTo(hR[0], hR[1]);
+      g.quadraticCurveTo(wR[0] - across[0]*0.06, hR[1] - dl*0.08, wR[0], wR[1]);
+      g.quadraticCurveTo(bR[0], bR[1], sR[0], sR[1]);
+    } else {
+      // loose jacket: dropped shoulders, straight boxy body, hem just below the hips
+      const hemL = add(hL, dn, u*0.14), hemR = add(hR, dn, u*0.14);
+      const midL = add(lerp(sL, hemL, 0.5), across, 0.04), midR = add(lerp(sR, hemR, 0.5), across, -0.04);
+      g.moveTo(sL[0], sL[1]); g.quadraticCurveTo(midL[0], midL[1], hemL[0], hemL[1]);
+      g.lineTo(hemR[0], hemR[1]); g.quadraticCurveTo(midR[0], midR[1], sR[0], sR[1]);
+    }
+    g.closePath(); g.fill();
+    // collar / neck
+    const neckTop = add(headC, [0, headR*0.7]);
+    ribbon(g, [[add(sC, dn, -u*0.02), u*(fem ? 0.13 : 0.2)], [neckTop, u*(fem ? 0.11 : 0.15)]]);
+  }
+  // --- arms: sleeves and hands ---
+  for (const [s0, e, w, idx] of [[11, 13, 15, 19], [12, 14, 16, 20]]){
+    if (!ok(s0, e, w)) continue;
+    const Sh = S[s0], E = S[e], Wr = S[w];
+    const pts = fem
+      ? [[Sh, u*0.22], [E, u*0.17], [Wr, u*0.12]]
+      : [[Sh, u*0.34], [E, u*0.32], [lerp(E, Wr, 0.6), u*0.3], [lerp(E, Wr, 0.92), u*0.22]];
+    ribbon(g, pts);
+    // hand: palm with fingers pointing on from the forearm
+    const d = sub(Wr, E), l = len(d), f = [d[0]/l, d[1]/l];
+    ribbon(g, [[Wr, u*0.13], [add(Wr, f, u*0.12), u*0.17], [add(Wr, f, u*0.26), u*0.1]]);
+  }
+  // --- head, cap ---
+  if (ok(0, 11, 12)){
+    g.beginPath(); g.ellipse(headC[0], headC[1], headR*0.86, headR, 0, 0, Math.PI*2); g.fill();
+    const turn = Math.max(-1, Math.min(1, (S[0][0] - ears[0]) / (headR*0.6)));   // which way the face points
+    const capTop = add(headC, [0, -headR*0.25]);
+    g.beginPath(); g.ellipse(capTop[0], capTop[1], headR*1.0, headR*0.85, 0, Math.PI, 0); g.fill();     // crown
+    const bs = Math.abs(turn) > 0.15 ? Math.sign(turn) : (across[0] >= 0 ? 1 : -1);
+    g.beginPath(); g.ellipse(capTop[0] + bs*headR*1.15, capTop[1] + headR*0.12, headR*0.62, headR*0.17, bs*0.12, 0, Math.PI*2); g.fill();   // brim
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 0.13; ctx.drawImage(ghostCv, 0, 0);
+  ctx.globalAlpha = 0.16; ctx.drawImage(ghostCv, 0, 0);
   ctx.restore();
   // 2) neon hands
   const hands = {}, boost = 1 + Math.min(game.combo, 20)/20*0.6, now = performance.now();
@@ -1214,6 +1274,11 @@ $("btnVoice").addEventListener("click", () => {
   audioInit(); loadVoices(); game.voice = !game.voice;
   $("btnVoice").textContent = game.voice ? "음성 켜짐" : "음성 꺼짐"; $("btnVoice").classList.toggle("on", game.voice);
   if (game.voice) say("letsgo");
+});
+$("btnStyle").textContent = silStyle === "f" ? "윤곽: 여자" : "윤곽: 남자";
+$("btnStyle").addEventListener("click", () => {
+  silStyle = silStyle === "f" ? "m" : "f"; try { localStorage.setItem("motion-style", silStyle); } catch(e){}
+  $("btnStyle").textContent = silStyle === "f" ? "윤곽: 여자" : "윤곽: 남자"; hair.pts = null;
 });
 $("btnLat").addEventListener("click", () => { clockStop(); resetGame(); startLatency(); });
 $("btnBeat").addEventListener("click", () => {
