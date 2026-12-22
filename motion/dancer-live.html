@@ -1,0 +1,95 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>3D 댄서 · 내 동작 따라 하기</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#05030d;color:#fff;font-family:-apple-system,system-ui,"Noto Sans KR",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(5,3,13,.87)}
+h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}p{margin:0;max-width:320px;line-height:1.55;color:#cfc6ee;font-size:15px;word-break:keep-all}
+button{font:600 15px/1 inherit;font-family:inherit;color:#fff;background:rgba(24,16,52,.82);border:1px solid #57438f;border-radius:12px;padding:13px 15px;min-height:44px}
+button.on{border-color:#00f0ff}#go{background:#00d8ea;color:#04121a;border:0;font-size:18px;font-weight:800;padding:17px 34px;border-radius:14px}#go:disabled{opacity:.5}
+#msg{min-height:22px;color:#9ff4ff}
+#top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.pill{background:rgba(12,8,30,.78);border-radius:11px;padding:9px 13px;font-size:15px;font-weight:600;word-break:keep-all}.warn{color:#ffd66b}.ok{color:#7dffb0}#perf{font:600 13px/1.5 ui-monospace,Menlo,monospace;text-align:right;white-space:pre;color:#d5ccf3}
+#bar{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 10px}
+#stick{position:fixed;right:12px;top:calc(98px + env(safe-area-inset-top));width:104px;height:138px;background:rgba(12,8,30,.7);border-radius:12px;pointer-events:none}
+@media (orientation:landscape) and (max-height:560px){#bar{right:auto;left:calc(10px + env(safe-area-inset-left));bottom:10px;flex-direction:column;flex-wrap:nowrap;gap:6px;padding:0}#top{left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right))}#stick{right:calc(12px + env(safe-area-inset-right))}}
+#err{position:fixed;left:8px;right:8px;top:30%;background:#6d0a20;padding:12px;border-radius:10px;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script></head><body>
+<canvas id="c"></canvas>
+<div id="top" hidden><div id="status" class="pill warn">준비 중</div><div id="perf" class="pill"></div></div>
+<canvas id="stick" width="208" height="276" hidden></canvas>
+<div id="bar" hidden><button id="bWho">캐릭터: 여자</button><button id="bCal">정면 맞추기</button><button id="bCam">카메라: 앞</button><button id="bGlow" class="on">빛 번짐</button><button id="bStick">관절 보기</button></div>
+<div id="start"><h1>3D 댄서 시험</h1><p>카메라 앞에 전신이 보이게 서면 댄서가 내 동작을 따라 해요. 영상은 보여 주지도, 저장하지도, 보내지도 않아요.</p><button id="go">카메라 시작</button><div id="msg"></div></div>
+<div id="err" hidden></div>
+<script type="module">
+import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=1"; import { Tracker } from "./tracker.js?v=1";
+const $=(i)=>document.getElementById(i),V=(x,y,z)=>new THREE.Vector3(x,y,z),PR=new URLSearchParams(location.search),DEMO=PR.get("demo");
+const fail=(e)=>{console.error(e);$("err").hidden=false;$("err").textContent="오류가 났어요. 이 화면을 캡처해서 보내 주세요.\n\n"+(e&&(e.stack||e.message)||e)};
+addEventListener("error",e=>fail(e.error||e.message));addEventListener("unhandledrejection",e=>fail(e.reason));$("err").onclick=()=>$("err").hidden=true;
+const r=new THREE.WebGLRenderer({canvas:$("c"),antialias:false,powerPreference:"high-performance"});r.autoClear=false;
+const cam=new THREE.PerspectiveCamera(30,1,.1,60);
+const CY=0x00f0ff,PK=0xff2bd6;
+// ---- stage
+const bg=new THREE.Scene();bg.background=new THREE.Color(0x07041a);
+const VS=`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`;
+const sky=new THREE.Mesh(new THREE.PlaneGeometry(60,34),new THREE.ShaderMaterial({depthWrite:false,vertexShader:VS,fragmentShader:`varying vec3 w;void main(){float g=exp(-pow(abs(w.y-1.)/3.4,1.2))*exp(-w.x*w.x/160.);gl_FragColor=vec4(vec3(.012,.007,.045)+vec3(.2,.06,.42)*g*.85,1.);}`}));sky.position.set(0,1,-16);bg.add(sky);
+const flo=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShaderMaterial({uniforms:{sx:{value:0},li:{value:0}},vertexShader:VS,fragmentShader:`varying vec3 w;uniform float sx,li;float ln(float v){float f=abs(fract(v)-.5),d=fwidth(v);return smoothstep(d*1.4,0.,.5-f);}void main(){float g=max(ln(w.x/.6),ln(w.z/.6));float x=w.x-sx;float s=exp(-(x*x*3.2+w.z*w.z*9.))*(1.-li);float f=exp(-length(w.xz)*.11);vec3 c=mix(vec3(.02,.012,.05),vec3(.62,.32,1.),g*.42)*f+vec3(.2,.06,.42)*.8*(1.-smoothstep(-26.,-3.,w.z))*exp(-w.x*w.x/160.);gl_FragColor=vec4(c*(1.-.75*s),1.);}`}));flo.rotation.x=-Math.PI/2;bg.add(flo);
+// ---- silhouette mask -> blurred glow (quarter size) -> outline
+const RT=(o)=>new THREE.WebGLRenderTarget(4,4,Object.assign({type:THREE.HalfFloatType},o)),rm=RT({samples:4}),ra=RT({depthBuffer:false}),rb=RT({depthBuffer:false});
+const FV=`varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,quad=(f,un,o={})=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial(Object.assign({depthTest:false,depthWrite:false,uniforms:un,vertexShader:FV,fragmentShader:f},o)));m.frustumCulled=false;const s=new THREE.Scene();s.add(m);s.u=m.material.uniforms;return s};
+const blur=quad(`varying vec2 u;uniform sampler2D m;uniform vec2 d;void main(){float a=texture2D(m,u).r*.2;for(int i=1;i<5;i++){float f=float(i)*1.7,w=i==1?.18:i==2?.12:i==3?.07:.03;a+=(texture2D(m,u+d*f).r+texture2D(m,u-d*f).r)*w;}gl_FragColor=vec4(a);}`,{m:{value:null},d:{value:new THREE.Vector2()}});
+const comp=quad(`varying vec2 u;uniform sampler2D m,g;uniform vec2 px;uniform float cx,sc,go;void main(){vec4 c=texture2D(m,u);float o=0.,n_=0.,dc=c.g/max(c.r,.001);for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a),sin(a))*px;o=max(o,texture2D(m,u+d*1.5).r);vec4 n=texture2D(m,u+d*1.2);if(n.r>.98&&c.r>.98)n_=max(n_,smoothstep(.05,.11,n.g-dc));}
+float x=(u.x-cx)*sc;vec3 cy=vec3(0.,.94,1.),vi=vec3(.62,.52,1.),pk=vec3(1.,.17,.84),col=x<0.?mix(vi,cy,clamp(-x,0.,1.)):mix(vi,pk,clamp(x,0.,1.));float line=o*(1.-c.r),rim=c.r*pow(1.-c.b/max(c.r,.001),2.5)*.22,gl=go*texture2D(g,u).r*(1.-c.r)*.95;
+vec3 body=vec3(.018,.012,.035)+col*rim+col*n_*.75;gl_FragColor=vec4(body*c.r+mix(col,vec3(1.),.12)*line+col*gl*(1.-line),max(c.r,max(line,gl)));}`,{m:{value:rm.texture},g:{value:ra.texture},px:{value:new THREE.Vector2()},cx:{value:.5},sc:{value:8},go:{value:1}},{transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
+// ---- neon hands
+const fx=new THREE.Scene(),gt=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d"),a=g.createRadialGradient(64,64,0,64,64,64);a.addColorStop(0,"rgba(255,255,255,1)");a.addColorStop(.22,"rgba(255,255,255,.4)");a.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=a;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+const sp=(c,s,o)=>{const m=new THREE.Sprite(new THREE.SpriteMaterial({map:gt,color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthTest:false,depthWrite:false}));m.scale.setScalar(s);fx.add(m);return m};
+const TN=12,hands={Right:{c:CY},Left:{c:PK}};for(const k in hands){const h=hands[k],g=new THREE.BufferGeometry();h.P=new Float32Array(TN*6);h.C=new Float32Array(TN*6);g.setAttribute("position",new THREE.BufferAttribute(h.P,3));g.setAttribute("color",new THREE.BufferAttribute(h.C,3));const I=[];for(let i=0;i<TN-1;i++)I.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);g.setIndex(I);
+ h.m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthTest:false,depthWrite:false,side:THREE.DoubleSide}));h.m.frustumCulled=false;fx.add(h.m);h.g=sp(h.c,.42,.8);h.w=sp(0xffffff,.13,1);h.t=[]}
+function drawHand(h,p,dt){h.g.position.copy(p);h.w.position.copy(p);h.t.push({p:p.clone(),a:0});h.t.forEach(q=>q.a+=dt);while(h.t.length>2&&h.t[0].a>.22)h.t.shift();const T=h.t,c=new THREE.Color(h.c);for(let i=0;i<TN;i++){const f=i/(TN-1),u=f*(T.length-1),j=Math.min(T.length-2,Math.floor(u));if(j<0)continue;const a=T[j].p,b=T[j+1].p,k=u-j,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k,z=a.z+(b.z-a.z)*k;let dx=b.x-a.x,dy=b.y-a.y;const l=Math.hypot(dx,dy)||1,v=Math.min(1,l/dt/1.6),w=.045*f*v;h.P.set([x-dy/l*w,y+dx/l*w,z,x+dy/l*w,y-dx/l*w,z],i*6);h.C.set([c.r*f,c.g*f,c.b*f,c.r*f,c.g*f,c.b*f],i*6)}h.m.geometry.attributes.position.needsUpdate=h.m.geometry.attributes.color.needsUpdate=true}
+// ---- characters
+const cs=new THREE.Scene(),cast={};let who="f",D=null;try{who=localStorage.getItem("dancer-who")||"f"}catch(e){}
+async function use(k){if(!cast[k]){cast[k]=await createDancer("./models/Xbot.glb",k==="f");cs.add(cast[k].root)}who=k;D=cast[k];for(const q in cast)cast[q].root.visible=q===k;D.resetFollow();$("bWho").textContent="캐릭터: "+(k==="f"?"여자":"남자");try{localStorage.setItem("dancer-who",k)}catch(e){}}
+const IDLE={hip:[0,-.03,0],yaw:0,roll:0,cyaw:0,croll:0,lean:.03,head:0,hroll:0,nod:.03,hl:[.33,1.08,.12],hr:[-.33,1.08,.12],fl:[.19,0],fr:[-.19,0]};
+// ---- size
+let q=Math.min(devicePixelRatio||1,1.5),glow=true;
+function size(){const w=innerWidth,h=innerHeight;r.setPixelRatio(q);r.setSize(w,h,false);const W=Math.round(w*q),H=Math.round(h*q);rm.setSize(W,H);ra.setSize(W>>2,H>>2);rb.setSize(W>>2,H>>2);comp.u.px.value.set(q/W*1.1,q/H*1.1);
+ cam.aspect=w/h;const t=Math.tan(Math.PI/12),need=Math.max(2.72/(2*t),1.75/(2*t*cam.aspect));cam.position.set(0,1.35,need);
+ const tall=2*t*need,mid=-.12*0+tall*(cam.aspect<1?.5-.27:.5-.075);cam.lookAt(0,cam.aspect<1?.95:mid-.02,0);cam.updateProjectionMatrix();comp.u.sc.value=5.2*cam.aspect*tall/2.72*1.2}
+addEventListener("resize",size);size();
+// ---- tracking
+const T=new Tracker();T.onerror=fail;let live=false,sm=null,demo=null;
+if(DEMO){const {at}=await import("./choreo.js"),G=await createDancer("./models/Xbot.glb",true),rot=new THREE.Quaternion().setFromEuler(new THREE.Euler(+(PR.get("tx")||.25),+(PR.get("ty")||.35),+(PR.get("tz")||.2)));
+ const M={11:"LeftArm",12:"RightArm",13:"LeftForeArm",14:"RightForeArm",15:"LeftHand",16:"RightHand",19:"LeftHandMiddle1",20:"RightHandMiddle1",23:"LeftUpLeg",24:"RightUpLeg",25:"LeftLeg",26:"RightLeg",27:"LeftFoot",28:"RightFoot",31:"LeftToeBase",32:"RightToeBase"},S=[[7,8],[11,12],[13,14],[15,16],[19,20],[23,24],[25,26],[27,28],[31,32]];
+ demo={G,at,feed(t,first){G.pose(first?IDLE:at(t*2));const P=Array.from({length:33},()=>V(0,1,0));for(const i in M)P[i]=G.bones[G.idx[M[i]]].getWorldPosition(V());const hd=G.bones[G.idx.Head];P[0]=hd.localToWorld(V(0,.05,.11));P[7]=hd.localToWorld(V(.07,.065,.01));P[8]=hd.localToWorld(V(-.07,.065,.01));
+  const hc=P[23].clone().add(P[24]).multiplyScalar(.5);for(const[a,b]of S){const q=P[a];P[a]=P[b];P[b]=q} // model is a mirror view: turn it back into a real person
+  const n=+(PR.get("noise")||0),R=()=>(Math.random()-.5)*2*n;
+  // MediaPipe axes: x right in the picture, y down, z away from the camera
+  const world=P.map(p=>{const v=V(-(p.x-hc.x),p.y-hc.y,p.z-hc.z).applyQuaternion(rot);return{x:v.x+R(),y:-v.y+R(),z:-v.z+R()*2}});
+  const c2=V(-hc.x,hc.y-1.1,hc.z).applyQuaternion(rot);const lm=world.map(w=>({x:.5+(c2.x+w.x)*.3,y:.55+(-c2.y+w.y)*.3*.75,v:.95}));return{landmarks:lm,world,ms:10}}}}
+const status=(t,c)=>{const e=$("status");if(e.textContent!==t)e.textContent=t;e.className="pill "+c};
+function tell(now){if(!T.P)return status("사람을 찾는 중… 전신이 보이게 서 주세요","warn");if(!T.calib){if(!T.torso)return status("어깨와 엉덩이가 보이게 서 주세요","warn");return T.still?status(`그대로 서 계세요… ${Math.max(0,1.5-(now-T.still)/1000).toFixed(1)}초`,"warn"):status("정면을 보고 똑바로 서 주세요","warn")}
+ if(now-T.calibAt<1600)return status("정면 맞춤 완료","ok");const f=T.P[27].v>.5&&T.P[28].v>.5;status(f?"전신 따라 하는 중":"상체만 따라 하는 중 · 발이 안 보여요",f?"ok":"warn")}
+function stick(){const c=$("stick").getContext("2d");c.clearRect(0,0,208,276);if(!T.out)return;const J=T.out.J,X=(i)=>104+J[i][0]*108,Y=(i)=>118-J[i][1]*118;c.lineWidth=5;c.lineCap="round";for(const[a,b,k]of[[11,12,0],[11,23,0],[12,24,0],[23,24,0],[11,13,2],[13,15,2],[12,14,1],[14,16,1],[23,25,2],[25,27,2],[24,26,1],[26,28,1],[0,0,0]]){c.globalAlpha=Math.max(.15,Math.min(J[a][3],J[b][3]));c.strokeStyle=["#b9a7ff","#00f0ff","#ff2bd6"][k];c.beginPath();c.moveTo(X(a),Y(a));c.lineTo(X(b)+.1,Y(b));c.stroke()}c.globalAlpha=1}
+let last=performance.now(),fr=0,ft=last,slow=0;
+function draw(now,dt){
+ const o=T.out; if(o){ if(!sm||sm.J.length!==33)sm={J:o.J.map(j=>j.slice()),side:o.side,up:o.up,nod:o.nod}; else {const k=1-Math.exp(-dt*26);for(let i=0;i<33;i++)for(let c=0;c<4;c++)sm.J[i][c]+=(o.J[i][c]-sm.J[i][c])*k;sm.side+=(o.side-sm.side)*k;sm.up+=(o.up-sm.up)*k;sm.nod=o.nod}
+   D.follow(sm,dt)} else {sm=null;D.resetFollow();const b=Math.sin(now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b,hl:[.33,1.08+.01*b,.12],hr:[-.33,1.08-.01*b,.12]}))}
+ D.hair(dt,now/1000);for(const k in hands)drawHand(hands[k],D.hand(k),dt);
+ const hx=D.hipX();flo.material.uniforms.sx.value=hx;comp.u.cx.value=V(hx,1.2,0).project(cam).x*.5+.5;comp.u.go.value=glow?1:0;
+ r.setRenderTarget(rm);r.setClearColor(0,0);r.clear();r.render(cs,cam);
+ if(glow){const s=[rm,ra,rb,ra,rb];const w=ra.width,h=ra.height;const pass=(a,b,x,y)=>{blur.u.m.value=a.texture;blur.u.d.value.set(x/w,y/h);r.setRenderTarget(b);r.render(blur,cam)};pass(rm,rb,1,0);pass(rb,ra,0,1);pass(ra,rb,1.6,0);pass(rb,ra,0,1.6)}
+ r.setRenderTarget(null);r.clear();r.render(bg,cam);r.render(comp,cam);r.render(fx,cam)}
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(.004,(now-last)/1000));last=now;if(live&&!DEMO)T.tick(now);
+ if(DEMO&&live){const t=(now-demo.t0)/1000;if(now-(demo.l||0)>42){demo.l=now;T.apply(demo.feed(t-2.2,t<2.2),now)}}
+ draw(now,dt);fr++;if(live)tell(now);if(!$("stick").hidden)stick();
+ if(now-ft>1000){const f=fr*1000/(now-ft),p=T.count*1000/(now-ft);$("perf").textContent=`화면 ${f.toFixed(0)}fps\n인식 ${p.toFixed(0)}회 ${T.inferMs.toFixed(0)}ms`;fr=0;T.count=0;ft=now;slow=live&&f<26?slow+1:0;if(slow>=4&&q>1){q=1;size();slow=0}}}
+await use(who);
+$("go").onclick=async()=>{$("go").disabled=true;try{if(DEMO)demo.t0=performance.now();else await T.start(t=>$("msg").textContent=t);live=true;$("start").hidden=true;$("top").hidden=$("bar").hidden=false;try{await navigator.wakeLock?.request("screen")}catch(e){}}catch(e){$("go").disabled=false;$("msg").textContent=e.name==="NotAllowedError"?"카메라 권한이 꺼져 있어요. 설정에서 카메라를 허용한 뒤 다시 눌러 주세요.":"시작하지 못했어요. 다시 눌러 주세요. ("+(e.message||e)+")"}};
+$("bWho").onclick=()=>use(who==="f"?"m":"f");$("bCal").onclick=()=>{T.recalibrate();T.out=null};
+$("bCam").onclick=async()=>{T.facing=T.facing==="user"?"environment":"user";$("bCam").textContent="카메라: "+(T.facing==="user"?"앞":"뒤");T.recalibrate();T.out=null;await T.camera()};
+$("bGlow").onclick=()=>{glow=!glow;$("bGlow").classList.toggle("on",glow)};$("bStick").onclick=()=>{$("stick").hidden=!$("stick").hidden;$("bStick").classList.toggle("on",!$("stick").hidden)};
+window.T=T;window.step=(t,ms)=>{};window.TEST={draw,demo,T,use,get D(){return D},THREE,r};
+requestAnimationFrame(loop);
+</script></body></html>

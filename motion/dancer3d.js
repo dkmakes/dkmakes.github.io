@@ -1,0 +1,147 @@
+// Dancer silhouette in 3D: rigged body re-proportioned to ~9 heads, with cap, hair and baggy clothes built on the same skeleton.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+export async function createDancer(url, fem){
+  const gltf=await new GLTFLoader().loadAsync(url); gltf.scene.updateMatrixWorld(true);
+  const src=[]; gltf.scene.traverse(o=>{if(o.isSkinnedMesh)src.push(o)});
+  const HS=fem?.86:.88, LEG=fem?1.14:1.13, LEN=(y)=>y<.09?y:(y<1.0?.09+(y-.09)*LEG:.09+.91*LEG+(y-1.0));
+  const warp=(p)=>{ if(p.y>1.5&&Math.abs(p.x)<.2){const c=V(0,1.5,-.015);p.sub(c).multiplyScalar(HS).add(c)}
+    if(fem&&p.y>1.05){p.x*=.93} p.y=LEN(p.y); return p; };
+  // own skeleton in metres
+  const sk0=src[0].skeleton, idx={}, bones=sk0.bones.map((b,i)=>{const n=b.name.replace(/^mixamorig:?/,"");idx[n]=i;const q=new THREE.Bone();q.name=n;q.userData.w=warp(b.getWorldPosition(V()));return q});
+  sk0.bones.forEach((b,i)=>{const pi=sk0.bones.indexOf(b.parent);const p=bones[i].userData.w.clone();if(pi>=0){p.sub(bones[pi].userData.w);bones[pi].add(bones[i])}bones[i].position.copy(p)});
+  const root=new THREE.Group(); root.add(bones[idx.Hips]); root.updateMatrixWorld(true);
+  const skel=new THREE.Skeleton(bones), mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,
+    vertexShader:`varying float d;varying vec3 vn;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nvec4 mv=modelViewMatrix*vec4(transformed,1.);d=-mv.z;vn=normalize(normalMatrix*objectNormal);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying float d;varying vec3 vn;void main(){gl_FragColor=vec4(1.,d,abs(normalize(vn).z),1.);}`});
+  const R={}; for(const n in idx) R[n]=bones[idx[n]].userData.w.clone();
+  const add=(geo)=>{const m=new THREE.SkinnedMesh(geo,mat);m.frustumCulled=false;root.add(m);m.bind(skel,new THREE.Matrix4());return m};
+  for(const m of src){const g=m.geometry.clone(),a=g.attributes.position,v=V();const pos=new Float32Array(a.count*3);
+    for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);warp(v);pos.set([v.x,v.y,v.z],i*3)}
+    g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.computeVertexNormals();add(g)}
+  // ---- clothes: rings lofted along the body; w(p) -> [[bone,weight],...]
+  function loft(rings,wfn,axis="y",seg=40,fold=0,seed=0){
+    const P=[],SI=[],SW=[],I=[];
+    rings.forEach((r,k)=>{for(let s=0;s<=seg;s++){const a=s/seg*Math.PI*2,c=Math.cos(a),q=Math.sin(a),e=r.e||2.2;
+      const sx=Math.sign(c)*Math.pow(Math.abs(c),2/e),sz=Math.sign(q)*Math.pow(Math.abs(q),2/e);
+      const f=1+fold*(r.f??1)*(Math.sin(a*3+k*1.7+seed)*.5+Math.sin(a*2-k*2.6+seed*2)*.5);
+      const p=axis==="y"?V(r.x+sx*r.a*f,r.t,r.z+sz*r.b*f):axis==="x"?V(r.t,r.y+sx*r.a*f,r.z+sz*r.b*f):V(r.x+sx*r.a*f,r.y+sz*r.b*f,r.t);
+      const w=wfn(p); warp(p); P.push(p.x,p.y,p.z);
+      const W=[0,0,0,0],N=[0,0,0,0];w.forEach(([b,v],i)=>{N[i]=idx[b];W[i]=v});SI.push(...N);SW.push(...W)}});
+    const n=seg+1;for(let k=0;k<rings.length-1;k++)for(let s=0;s<seg;s++){const a=k*n+s;I.push(a,a+n,a+1,a+1,a+n,a+n+1)}
+    for(const k of [0,rings.length-1]) for(let s=1;s<seg-1;s++) I.push(k*n,k*n+s,k*n+s+1);
+    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(SI,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(SW,4));g.setIndex(I);g.computeVertexNormals();add(g)}
+  const dens=(k,n)=>{const o=[];for(let i=0;i<=n;i++){const u=i/n*(k.length-1),j=Math.min(k.length-2,Math.floor(u)),f=ss(0,1,u-j),r={};for(const q in k[j])r[q]=k[j][q]+(k[j+1][q]-k[j][q])*(q==="t"?u-j:f);o.push(r)}return o};
+  const chain=[["Hips",1.02],["Spine",1.13],["Spine1",1.24],["Spine2",1.33]];
+  const wT=(p)=>{if(p.y<=1.02)return[["Hips",1]];for(let i=0;i<3;i++)if(p.y<chain[i+1][1]){const f=ss(chain[i][1],chain[i+1][1],p.y);return[[chain[i][0],1-f],[chain[i+1][0],f]]}return[["Spine2",1]]};
+  for(const [S,g] of [["Left",1],["Right",-1]]){
+    const wL=(p)=>{const h=ss(.86,1.0,p.y),k=ss(.45,.6,p.y);return[["Hips",h],[S+"UpLeg",(1-h)*k],[S+"Leg",(1-h)*(1-k)]]};
+    const x=g*.082;
+    loft(dens(fem?[{t:1.04,x:g*.07,z:0,a:.098,b:.118,f:.2},{t:.9,x:g*.09,z:0,a:.102,b:.115,f:.4},{t:.72,x:g*.1,z:.005,a:.098,b:.106,f:1},{t:.5,x:g*.1,z:.005,a:.1,b:.104,f:1.2},{t:.3,x:g*.1,z:-.01,a:.116,b:.116,f:1.2},{t:.17,x:g*.096,z:-.015,a:.108,b:.11,f:1.4},{t:.105,x:g*.086,z:-.015,a:.07,b:.078,f:.6},{t:.075,x:g*.084,z:-.015,a:.074,b:.082,f:.6}]
+      :[{t:1.04,x:g*.075,z:0,a:.1,b:.12,f:.2},{t:.9,x:g*.09,z:0,a:.11,b:.122,f:.4},{t:.7,x:g*.094,z:.005,a:.102,b:.108,f:1},{t:.5,x:g*.09,z:.008,a:.09,b:.096,f:1},{t:.32,x:g*.088,z:-.01,a:.088,b:.094,f:1.2},{t:.2,x:g*.086,z:-.015,a:.085,b:.09,f:1.8},{t:.13,x:g*.084,z:-.015,a:.078,b:.082,f:1.8},{t:.09,x:g*.083,z:-.015,a:.06,b:.068,f:.4}],34),wL,"y",40,.05,g*2);
+    if(fem) loft(dens([{t:.68,x:g*.187,z:0,a:.02,b:.05},{t:.665,x:g*.194,z:0,a:.036,b:.072},{t:.5,x:g*.194,z:0,a:.036,b:.072},{t:.48,x:g*.182,z:0,a:.02,b:.05}],8),wL,"y",20);
+    // sneakers
+    loft(dens([{t:-.105,x,y:.05,a:.03,b:.045},{t:-.085,x,y:.056,a:.05,b:.06},{t:-.02,x,y:.075,a:.056,b:.082},{t:.05,x,y:.062,a:.06,b:.067},{t:.13,x:x+g*.005,y:.046,a:.062,b:.05},{t:.19,x:x+g*.004,y:.038,a:.052,b:.04},{t:.215,x,y:.034,a:.028,b:.026}],16),()=>[[S+"Foot",1]],"z",28);
+    const wA=(p)=>{const X=Math.abs(p.x),s=ss(.08,.2,X),e=ss(.38,.48,X);return[["Spine2",1-s],[S+"Arm",s*(1-e)],[S+"ForeArm",s*e]]};
+    if(fem) loft(dens([{t:g*.1,y:1.415,z:-.045,a:.05,b:.055},{t:g*.17,y:1.43,z:-.05,a:.053,b:.055},{t:g*.3,y:1.436,z:-.05,a:.042,b:.044},{t:g*.43,y:1.438,z:-.05,a:.036,b:.038},{t:g*.52,y:1.438,z:-.05,a:.036,b:.038},{t:g*.7,y:1.438,z:-.05,a:.024,b:.03},{t:g*.73,y:1.438,z:-.05,a:.022,b:.03}],24),wA,"x",24);
+    if(!fem) loft(dens([{t:g*.06,y:1.4,z:-.03,a:.075,b:.085,f:0},{t:g*.17,y:1.425,z:-.045,a:.08,b:.082,f:.3},{t:g*.3,y:1.43,z:-.05,a:.074,b:.076,f:1},{t:g*.42,y:1.436,z:-.05,a:.07,b:.07,f:1.4},{t:g*.53,y:1.436,z:-.05,a:.066,b:.066,f:1.4},{t:g*.6,y:1.438,z:-.05,a:.062,b:.062,f:1},{t:g*.63,y:1.438,z:-.05,a:.045,b:.045,f:0}],26),wA,"x",32,.07,g*3);
+  }
+  loft(dens(fem?[{t:.93,x:0,z:0,a:.13,b:.11},{t:1.0,x:0,z:0,a:.165,b:.122},{t:1.07,x:0,z:.005,a:.15,b:.112},{t:1.115,x:0,z:.01,a:.128,b:.098},{t:1.118,x:0,z:.01,a:.116,b:.088},{t:1.17,x:0,z:.01,a:.106,b:.082},{t:1.25,x:0,z:.012,a:.124,b:.095},{t:1.34,x:0,z:.022,a:.14,b:.118},{t:1.41,x:0,z:0,a:.142,b:.095},{t:1.46,x:0,z:-.03,a:.1,b:.05}]
+    :[{t:.9,x:0,z:0,a:.18,b:.13},{t:.915,x:0,z:0,a:.196,b:.145},{t:1.05,x:0,z:0,a:.19,b:.142},{t:1.2,x:0,z:0,a:.186,b:.138},{t:1.33,x:0,z:0,a:.19,b:.14},{t:1.42,x:0,z:-.02,a:.165,b:.115},{t:1.475,x:0,z:-.03,a:.1,b:.07}],34),wT,"y",44,fem?0:.025);
+  loft(dens([{t:1.4,x:0,z:-.03,a:fem?.1:.13,b:.06},{t:1.465,x:0,z:-.03,a:fem?.062:.08,b:.055},{t:1.5,x:0,z:-.022,a:fem?.047:.058,b:.052},{t:1.56,x:0,z:-.012,a:fem?.045:.056,b:.052}],12),(p)=>{const f=ss(1.46,1.56,p.y);return[["Spine2",1-f],["Neck",f]]},"y",28);
+  if(!fem) loft(dens([{t:1.44,x:0,z:-.05,a:.1,b:.075},{t:1.49,x:0,z:-.065,a:.118,b:.085},{t:1.54,x:0,z:-.075,a:.1,b:.07},{t:1.565,x:0,z:-.08,a:.06,b:.04}],12),()=>[["Spine2",1]],"y",32);   // hood
+  // cap (worn a little sideways so the brim reads from the front)
+  const head=bones[idx.Head], hb=R.Head, cap=new THREE.Group(); head.add(cap);
+  const top=1.5+.306*HS+LEN(1.5)-1.5; cap.position.set(0,top-hb.y-.098,.005);
+  const crown=new THREE.Mesh(new THREE.SphereGeometry(.1,32,16,0,Math.PI*2,0,Math.PI*.54),mat); crown.scale.set(.93,1.1,1.14); cap.add(crown);
+  const bs=new THREE.Shape(); bs.moveTo(-.082,0); bs.bezierCurveTo(-.088,.085,-.05,.125,0,.125); bs.bezierCurveTo(.05,.125,.088,.085,.082,0); bs.quadraticCurveTo(0,.04,-.082,0);
+  const bg=new THREE.ExtrudeGeometry(bs,{depth:.012,bevelEnabled:false,curveSegments:16}); bg.rotateX(Math.PI/2); {const a=bg.attributes.position;for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)-a.getX(i)**2*3.2-Math.max(0,a.getZ(i))*.14)} bg.computeVertexNormals();
+  const brim=new THREE.Mesh(bg,mat); brim.position.set(0,.008,.075); const br=new THREE.Group(); br.add(brim); br.rotation.y=fem?-.95:.95; cap.add(br);
+  // hair: verlet strands
+  const strands=[]; if(fem){const vol=new THREE.Mesh(new THREE.SphereGeometry(.1,24,16),mat);vol.scale.set(.98,1.1,.95);vol.position.set(0,-.045,-.028);cap.add(vol);
+    for(let i=0;i<13;i++){const a=(i/12-.5)*2.7,N=9,seg=8,g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(N*seg*3),3));g.setAttribute("normal",new THREE.BufferAttribute(new Float32Array(N*seg*3).fill(.577),3));const I=[];for(let k=0;k<N-1;k++)for(let s=0;s<seg;s++){const p=k*seg+s,q=k*seg+(s+1)%seg;I.push(p,p+seg,q,q,p+seg,q+seg)}g.setIndex(I);
+      const m=new THREE.Mesh(g,mat);m.frustumCulled=false;root.add(m);strands.push({a:V(Math.sin(a)*.082,-.05,-Math.cos(a)*.085),p:null,L:.05+.014*((i*7)%5)/4,m,N,seg,w:.034,ph:i*1.3})}}
+  // light version: plain numbers, a few passes, no per-frame garbage
+  const hA=V(),hC=V(),hB=V(),hS=V(),hQ=new THREE.Quaternion();
+  function hair(dt,t){ if(!strands.length)return; const S=dt>.022?4:3,h2=(dt/S)*(dt/S); cap.getWorldPosition(hC);hC.y-=.05; bones[idx.Spine2].getWorldPosition(hS);hB.set(0,0,-1).applyQuaternion(bones[idx.Spine2].getWorldQuaternion(hQ));
+    const damp=Math.pow(.972,dt/S*180);
+    for(const s of strands){const N=s.N,L=s.L;hA.copy(s.a);cap.localToWorld(hA);
+      if(!s.x||Math.hypot(hA.x-s.x[0],hA.y-s.x[1],hA.z-s.x[2])>.6){s.x=new Float32Array(N*3);for(let k=0;k<N;k++){s.x[k*3]=hA.x;s.x[k*3+1]=hA.y-k*L;s.x[k*3+2]=hA.z-.01*k}s.o=s.x.slice()}
+      const x=s.x,o=s.o,wx=5.2+2.2*Math.sin(t*1.3)+.9*Math.sin(t*1.7+s.ph*.3)+1.1*Math.sin(t*3.1+s.ph),wy=1.2+.9*Math.sin(t*2.3+s.ph)-7,wz=-.8;
+      const ax=(hA.x-x[0])/S,ay=(hA.y-x[1])/S,az=(hA.z-x[2])/S;
+      for(let q=0;q<S;q++){x[0]+=ax;x[1]+=ay;x[2]+=az;
+        for(let k=1;k<N;k++)for(let c=0;c<3;c++){const i=k*3+c,v=(x[i]-o[i])*damp;o[i]=x[i];x[i]+=Math.max(-.12,Math.min(.12,v))+(c===0?wx:c===1?wy:wz)*h2}
+        for(let r=0;r<3;r++)for(let k=1;k<N;k++){const a=k*3-3,b=k*3;let dx=x[b]-x[a],dy=x[b+1]-x[a+1],dz=x[b+2]-x[a+2];const l=Math.hypot(dx,dy,dz)||1e-6,e=(l-L)/l,f=k===1?1:.5;
+          x[b]-=dx*e*f;x[b+1]-=dy*e*f;x[b+2]-=dz*e*f;if(k>1){x[a]+=dx*e*.5;x[a+1]+=dy*e*.5;x[a+2]+=dz*e*.5}
+          dx=x[b]-hC.x;dy=x[b+1]-hC.y;dz=x[b+2]-hC.z;let m=Math.hypot(dx,dy,dz)||1e-6;if(m<.1){const g=(.1-m)/m;x[b]+=dx*g;x[b+1]+=dy*g;x[b+2]+=dz*g}
+          m=Math.hypot((x[b]-hS.x)*.75,(x[b+1]-hS.y)*.35,x[b+2]-hS.z);if(m<.125){const g=.125-m;x[b]+=hB.x*g;x[b+1]+=hB.y*g;x[b+2]+=hB.z*g}}}
+      const at=s.m.geometry.attributes.position,A=at.array;let ux=1,uy=0,uz=0;
+      for(let k=0;k<N;k++){const a=Math.max(0,k-1)*3,b=Math.min(N-1,k+1)*3;let tx=x[b]-x[a],ty=x[b+1]-x[a+1],tz=x[b+2]-x[a+2],l=Math.hypot(tx,ty,tz)||1;tx/=l;ty/=l;tz/=l;
+        let vx=ty*uz-tz*uy,vy=tz*ux-tx*uz,vz=tx*uy-ty*ux;l=Math.hypot(vx,vy,vz)||1;vx/=l;vy/=l;vz/=l;ux=vy*tz-vz*ty;uy=vz*tx-vx*tz;uz=vx*ty-vy*tx;
+        const w=s.w*Math.pow(1-k/(N-1),.55)+.001;for(let g=0;g<s.seg;g++){const c=Math.cos(g/s.seg*6.2832)*w,n=Math.sin(g/s.seg*6.2832)*w,i=(k*s.seg+g)*3;A[i]=x[k*3]+ux*c+vx*n;A[i+1]=x[k*3+1]+uy*c+vy*n;A[i+2]=x[k*3+2]+uz*c+vz*n}}
+      at.needsUpdate=true}}
+  // ---- posing: pelvis + spine turns, hands and feet by two-bone IK
+  const Q=(x,y,z)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,"YXZ")), W={};
+  const parent=(n)=>bones[idx[n]].parent.name;
+  const setW=(n,q)=>{bones[idx[n]].quaternion.copy(W[parent(n)]?W[parent(n)].clone().invert().multiply(q):q);W[n]=q.clone()};
+  const pos=(n)=>{bones[idx[n]].updateWorldMatrix(true,false);return bones[idx[n]].getWorldPosition(V())};
+  function ik(a,b,c,target,pole,endQ){const A=pos(a),l1=R[a].distanceTo(R[b]),l2=R[b].distanceTo(R[c]);const D=target.clone().sub(A);let d=Math.min(D.length(),(l1+l2)*.998);d=Math.max(d,.12);D.normalize();
+    const x=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-x*x));const pl=pole.clone().addScaledVector(D,-pole.dot(D)).normalize();
+    const E=A.clone().addScaledVector(D,x).addScaledVector(pl,h),T=A.clone().addScaledVector(D,d);
+    const aim=(n,m,dir)=>{const pq=W[parent(n)],r=R[m].clone().sub(R[n]).normalize().applyQuaternion(pq);setW(n,new THREE.Quaternion().setFromUnitVectors(r,dir.normalize()).multiply(pq))};
+    aim(a,b,E.clone().sub(A));aim(b,c,T.clone().sub(E))}
+  function pose(k,yaw=0){root.rotation.y=0;root.updateMatrixWorld(true);
+    bones[idx.Hips].position.set(k.hip[0],R.Hips.y+k.hip[1],R.Hips.z+k.hip[2]);
+    const hq=Q(k.lean*.3,k.yaw,k.roll);setW("Hips",hq);
+    const cq=Q(k.lean,k.cyaw,k.croll),mix=(f)=>hq.clone().slerp(cq,f);setW("Spine",mix(.33));setW("Spine1",mix(.7));setW("Spine2",cq);
+    setW("Neck",cq.clone().slerp(Q(k.lean*.3,k.head,k.hroll),.5));setW("Head",Q(k.nod||0,k.head,k.hroll));
+    for(const[S,g,h,f]of[["Left",1,k.hl,k.fl],["Right",-1,k.hr,k.fr]]){
+      const raise=Math.max(0,h[1]-1.6)*.9;setW(S+"Shoulder",cq.clone().multiply(Q(0,0,g*raise*.8)));
+      ik(S+"Arm",S+"ForeArm",S+"Hand",V(...h),V(g*.5,-1+ss(1.55,1.95,h[1])*.9,-.45));
+      const fq=W[S+"ForeArm"];setW(S+"Hand",fq.clone().multiply(Q(0,0,g*.12)));
+      ik(S+"UpLeg",S+"Leg",S+"Foot",V(f[0],R.LeftFoot.y+(f[2]||0),R.LeftFoot.z+f[1]),V(g*.42,0,1));
+      setW(S+"Foot",Q((f[2]||0)*1.6,g*.5+k.yaw*.3,0));
+      for(const F of["Index","Middle","Ring","Pinky"])for(let j=1;j<=3;j++){const n=S+"Hand"+F+j;if(idx[n]!==undefined)bones[idx[n]].quaternion.copy(Q(0,0,-g*(j===1?.12:.2)*(F==="Ring"||F==="Pinky"?1.6:.8)))}}
+    root.rotation.y=yaw;root.updateMatrixWorld(true)}
+  // ---- follow the player: J = 33 joints [x,y,z,visibility] in metres (screen right, up, toward viewer)
+  const st={x:0,lift:0,plant:{Left:null,Right:null},dir:{},footYaw:{Left:.45,Right:-.45},bad:0};
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), UP=V(0,1,0);
+  const frameQ=(x,y)=>{const Y=y.clone().normalize(),X=x.clone().addScaledVector(Y,-x.dot(Y)).normalize(),Z=V().crossVectors(X,Y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z))};
+  function follow(o,dt){ const J=(i)=>V(o.J[i][0],o.J[i][1],o.J[i][2]),vis=(i)=>o.J[i][3]; root.rotation.y=0;
+    const sL=J(11),sR=J(12),hL=J(23),hR=J(24),sp=sL.clone().add(sR).sub(hL).sub(hR).normalize();
+    const hx=hL.clone().sub(hR),cx=sL.clone().sub(sR); hx.z*=.8;cx.z*=.9;
+    const hq=frameQ(hx,UP.clone().lerp(sp,.35)),cq=frameQ(cx,sp);
+    bones[idx.Hips].position.copy(R.Hips); setW("Hips",hq); setW("Spine",hq.clone().slerp(cq,.33));setW("Spine1",hq.clone().slerp(cq,.7));setW("Spine2",cq);
+    // head: ears give turn and tilt, nose gives the nod (relative to how the player stood at calibration)
+    let Hq=cq.clone(); if(vis(0)>.5){const e=J(7).sub(J(8)),n=J(0).sub(J(7).add(J(8)).multiplyScalar(.5)); const yaw=clamp(Math.atan2(n.x,Math.max(.01,n.z)),-1.2,1.2),roll=clamp(Math.atan2(e.y,Math.hypot(e.x,e.z)),-.6,.6),nod=clamp(o.nod-Math.atan2(n.y,Math.hypot(n.x,n.z)),-.6,.6);Hq=Q(nod*.8,yaw,roll)}
+    setW("Neck",cq.clone().slerp(Hq,.45));setW("Head",Hq);
+    const aim=(n,m,dir,keep)=>{ // ease back to a resting direction when the joint is out of sight
+      const k=st.dir[n]||(st.dir[n]=dir.clone()); if(keep)k.lerp(dir,1-Math.exp(-dt*4)).normalize(); else k.copy(dir);
+      const pq=W[parent(n)],r=R[m].clone().sub(R[n]).normalize().applyQuaternion(pq); setW(n,new THREE.Quaternion().setFromUnitVectors(r,k).multiply(pq)); };
+    for(const[S,g,a,e,w,ix]of[["Left",1,11,13,15,19],["Right",-1,12,14,16,20]]){
+      const A=J(a),E=J(e),X=J(w),ua=E.clone().sub(A).normalize(),fa=X.clone().sub(E).normalize(),ov=vis(e)<.35,wv=vis(w)<.35;
+      const el=clamp((ua.y+.1)*.55,0,.5); setW(S+"Shoulder",cq.clone().multiply(Q(0,0,g*el)));
+      aim(S+"Arm",S+"ForeArm",ov?V(g*.25,-1,.05).normalize():ua,ov); aim(S+"ForeArm",S+"Hand",wv?V(g*.12,-1,.2).normalize():fa,wv);
+      const hd=fa.clone(); if(!wv){const q=J(ix).sub(X);if(q.lengthSq()>1e-5)hd.lerp(q.normalize(),.35).normalize()} else hd.copy(st.dir[S+"ForeArm"]);
+      aim(S+"Hand",S+"HandMiddle1",hd,false);
+      for(const F of["Index","Middle","Ring","Pinky"])for(let j=1;j<=3;j++){const n=S+"Hand"+F+j;if(idx[n]!==undefined)bones[idx[n]].quaternion.copy(Q(0,0,-g*(j===1?.12:.2)))}}
+    // legs: first straight from the joints, then feet are planted so they do not slide or shake
+    const foot={}; for(const[S,g,h,k,a]of[["Left",1,23,25,27],["Right",-1,24,26,28]]){const no=vis(k)<.4,na=vis(a)<.4; const th=J(k).sub(J(h)).normalize(),sh=J(a).sub(J(k)).normalize();
+      aim(S+"UpLeg",S+"Leg",no?V(g*.12,-1,.03).normalize():th,no);aim(S+"Leg",S+"Foot",na||no?V(g*.05,-1,-.03).normalize():sh,na||no); foot[S]={p:pos(S+"Foot"),k:pos(S+"Leg"),h:pos(S+"UpLeg")}}
+    const low=Math.min(foot.Left.p.y,foot.Right.p.y),ks=1-Math.exp(-dt*14); st.x+=(clamp(o.side*1.05,-1.3,1.3)-st.x)*ks; const lift=Math.max(0,o.up-.06)*1.1; st.lift+=(lift-st.lift)*(1-Math.exp(-dt*22));
+    const rest=R.LeftFoot.y,shift=rest-low+st.lift; bones[idx.Hips].position.set(R.Hips.x+st.x,R.Hips.y+shift,R.Hips.z);
+    for(const[S,g,a,t]of[["Left",1,27,31],["Right",-1,28,32]]){const f=foot[S];f.p.x+=st.x;f.k.x+=st.x;f.h.x+=st.x;f.p.y+=shift;f.k.y+=shift;f.h.y+=shift;
+      const hi=f.p.y-rest,L=st.plant[S]; let T=f.p.clone(); if(hi<.05&&st.lift<.02)T.y=rest;
+      if(L&&T.y===rest&&Math.hypot(L.x-T.x,L.z-T.z)<.11){L.x+=(T.x-L.x)*Math.min(1,dt*1.2);L.z+=(T.z-L.z)*Math.min(1,dt*1.2);L.y+=(rest-L.y)*Math.min(1,dt*20);T.copy(L)}
+      else if(L){L.lerp(T,1-Math.exp(-dt*24));T.copy(L)} else st.plant[S]=T.clone();
+      const axis=T.clone().sub(f.h).normalize(),pole=f.k.clone().sub(f.h);pole.addScaledVector(axis,-pole.dot(axis));const pl=pole.length();pole.addScaledVector(V(g*.3,0,1).normalize(),Math.max(.02,.12-pl));
+      ik(S+"UpLeg",S+"Leg",S+"Foot",T,pole);
+      const td=J(t).sub(J(a)); let y=g*.45; if(vis(t)>.5&&Math.hypot(td.x,td.z)>.05)y=clamp(Math.atan2(td.x,Math.max(.02,td.z)),g>0?-.2:-1.2,g>0?1.2:.2); st.footYaw[S]+=(y-st.footYaw[S])*(1-Math.exp(-dt*3));
+      setW(S+"Foot",Q(clamp((T.y-rest)*1.8,0,.9),st.footYaw[S],0))}
+    root.updateMatrixWorld(true)}
+  const resetFollow=()=>{st.plant={Left:null,Right:null};st.dir={};st.x=st.lift=0};
+  const hand=(S)=>{const a=pos(S+"Hand"),b=pos(S+"HandMiddle1");return b.lerp(a,.25)};
+  const chin=1.5+.075*HS+LEN(1.5)-1.5;
+  return{root,pose,follow,resetFollow,hair,hand,hipX:()=>bones[idx.Hips].position.x,bones,idx,mat,height:top+.006,heads:(top+.006)/(top+.006-chin),R}
+}
