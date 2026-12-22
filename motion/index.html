@@ -60,7 +60,7 @@
   <button id="btnCalib">정면 맞추기</button>
   <button id="btnBeat">박자 정지</button>
   <button id="btnLat">지연 맞추기</button>
-  <button id="btnVoice" class="on">음성 켜짐</button>
+  <button id="btnVoice">음성 (준비 중)</button>
   <button id="btnOffMinus" hidden>◀ 소리</button>
   <button id="btnOffPlus" hidden>소리 ▶</button>
   <button id="btnDebug">정보 보기</button>
@@ -83,7 +83,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "20";
+const VERSION = "21";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -436,6 +436,16 @@ window.addEventListener("unhandledrejection", (ev) => showError(ev.reason));
 function loop(){
   requestAnimationFrame(loop);
   const now = performance.now();
+  if (video.currentTime !== state.camLastT){ state.camLastT = video.currentTime; state.camMovedAt = now; }
+  else if (state.ready && state.stream && state.camMovedAt && !state.camFixing){
+    const still = now - state.camMovedAt;
+    if (still > 800 && !state.camNudged){ state.camNudged = true; video.play().catch(() => {}); tlog("카메라 멈춤 → 다시 재생"); }
+    if (still > 2000){
+      state.camFixing = true; tlog("카메라 멈춤 → 다시 켜기");
+      startCamera().catch(showError).finally(() => { state.camFixing = false; state.camNudged = false; state.camMovedAt = performance.now(); });
+    }
+  }
+  if (video.currentTime !== state.lastVideoTime) state.camNudged = false;
   if (state.ready && !state.busy && video.readyState >= 2 && video.currentTime !== state.lastVideoTime){
     state.lastVideoTime = video.currentTime;
     state.busy = true;
@@ -631,7 +641,7 @@ function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
   if (!beat.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (AC) beat.ctx = new AC(); }
   if (beat.ctx && beat.ctx.state !== "running") beat.ctx.resume();
-  try { if (window.speechSynthesis && !audioInit.spoke){ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); audioInit.spoke = true; } } catch(e){}
+
 }
 /* Drum loop, all synthesised and scheduled ahead on the audio clock, so the beat is never late.
    kick on every beat, snare on 2 and 4, hi-hats on 8ths, and a clap on every beat where an object arrives. */
@@ -770,7 +780,7 @@ const WINDOW = 0.4, MIN_SPEED = 2.2;          // speed in shoulder-widths per se
 const LAT_KEY = "motion-lat";
 let LAT = (() => { const v = parseFloat(localStorage.getItem(LAT_KEY)); return isFinite(v) ? v : 0.15; })();
 const game = { mode:"play", notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0,
-               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, lat:null, voice:true };
+               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, lat:null, voice:false };
 function resetGame(){
   game.notes.clear();
   Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, dts:[] });
@@ -795,6 +805,7 @@ function segDist(ax, ay, bx, by, cx, cy){
 const VOICE = { P:["Perfect!", "Awesome!", "Amazing!", "Great!", "Wow!"], G:["Good!", "Nice!", "Okay!", "Not bad!"] };
 let lastSaid = "";
 function say(text){
+  return;   // iPhone: speech synthesis takes over the audio session and freezes the camera. Recorded voice clips will replace this.
   try {
     const ss = window.speechSynthesis; if (!ss || !game.voice) return;
     if (ss.speaking) ss.cancel();
@@ -1161,9 +1172,7 @@ $("btnCam").addEventListener("click", async () => {
 });
 $("btnMirror").addEventListener("click", () => { state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror); });
 $("btnVoice").addEventListener("click", () => {
-  audioInit(); game.voice = !game.voice;
-  $("btnVoice").textContent = game.voice ? "음성 켜짐" : "음성 꺼짐"; $("btnVoice").classList.toggle("on", game.voice);
-  if (game.voice) say("Let's go!");
+  setStatus("음성은 녹음된 목소리로 바꿔서 다음 버전에 넣을게요", "warn");
 });
 $("btnLat").addEventListener("click", () => { clockStop(); resetGame(); startLatency(); });
 $("btnBeat").addEventListener("click", () => {
