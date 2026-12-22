@@ -13,10 +13,13 @@ export async function createDancer(url, fem){
   sk0.bones.forEach((b,i)=>{const pi=sk0.bones.indexOf(b.parent);const p=bones[i].userData.w.clone();if(pi>=0){p.sub(bones[pi].userData.w);bones[pi].add(bones[i])}bones[i].position.copy(p)});
   const root=new THREE.Group(); root.add(bones[idx.Hips]); root.updateMatrixWorld(true);
   const skel=new THREE.Skeleton(bones), mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,
-    vertexShader:`varying float d;varying vec3 vn;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nvec4 mv=modelViewMatrix*vec4(transformed,1.);d=-mv.z;vn=normalize(normalMatrix*objectNormal);gl_Position=projectionMatrix*mv;}`,
-    fragmentShader:`varying float d;varying vec3 vn;void main(){gl_FragColor=vec4(1.,d,abs(normalize(vn).z),1.);}`});
+    vertexShader:`attribute float limb;varying float d,lb;varying vec3 vn;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\nlb=limb;\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nvec4 mv=modelViewMatrix*vec4(transformed,1.);d=-mv.z;vn=normalize(normalMatrix*objectNormal);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying float d,lb;varying vec3 vn;void main(){gl_FragColor=vec4(1.,d,abs(normalize(vn).z),lb);}`});
   const R={}; for(const n in idx) R[n]=bones[idx[n]].userData.w.clone();
-  const add=(geo)=>{const m=new THREE.SkinnedMesh(geo,mat);m.frustumCulled=false;root.add(m);m.bind(skel,new THREE.Matrix4());return m};
+  // which part of the body a point belongs to: arms and feet .6, hands 1 (dancer's left +, right -), all else 0
+  const part=bones.map(b=>{const n=b.name,s=n.startsWith("Left")?1:n.startsWith("Right")?-1:0;return /Hand/.test(n)?s:/(Left|Right)(Fore)?Arm$|Foot|Toe/.test(n)?s*.6:0});
+  const limb=(g)=>{const a=g.attributes.skinIndex,w=g.attributes.skinWeight;if(!a||!w)return;const o=new Float32Array(a.count);for(let i=0;i<a.count;i++)o[i]=part[a.getX(i)]*w.getX(i)+part[a.getY(i)]*w.getY(i)+part[a.getZ(i)]*w.getZ(i)+part[a.getW(i)]*w.getW(i);g.setAttribute("limb",new THREE.BufferAttribute(o,1))};
+  const add=(geo)=>{limb(geo);const m=new THREE.SkinnedMesh(geo,mat);m.frustumCulled=false;root.add(m);m.bind(skel,new THREE.Matrix4());return m};
   for(const m of src){const g=m.geometry.clone(),a=g.attributes.position,v=V();const pos=new Float32Array(a.count*3);
     for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);warp(v);pos.set([v.x,v.y,v.z],i*3)}
     g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.computeVertexNormals();add(g)}

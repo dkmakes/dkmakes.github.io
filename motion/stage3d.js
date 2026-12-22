@@ -1,5 +1,5 @@
 // 3D stage for the game: neon floor, tunnel rings and the dancer who mirrors the player.
-import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=3";
+import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=4";
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 // recorded motion: turns of 22 bones and the travel of the hips, played on the dancer's own proportions
 export const MBONES=["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand","RightShoulder","RightArm","RightForeArm","RightHand","LeftUpLeg","LeftLeg","LeftFoot","LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"];
@@ -21,9 +21,11 @@ const rg=new THREE.BufferGeometry().setFromPoints([V(-1.45,.02,0),V(1.45,.02,0),
 const RT=(o)=>new THREE.WebGLRenderTarget(4,4,Object.assign({type:THREE.HalfFloatType},o)),rm=RT({samples:4}),ra=RT({depthBuffer:false}),rb=RT({depthBuffer:false});
 const FV=`varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,quad=(f,un,o={})=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial(Object.assign({depthTest:false,depthWrite:false,uniforms:un,vertexShader:FV,fragmentShader:f},o)));m.frustumCulled=false;const s=new THREE.Scene();s.add(m);s.u=m.material.uniforms;return s};
 const blur=quad(`varying vec2 u;uniform sampler2D m;uniform vec2 d;void main(){float a=texture2D(m,u).r*.2;for(int i=1;i<5;i++){float f=float(i)*1.7,w=i==1?.18:i==2?.12:i==3?.07:.03;a+=(texture2D(m,u+d*f).r+texture2D(m,u-d*f).r)*w;}gl_FragColor=vec4(a);}`,{m:{value:null},d:{value:new THREE.Vector2()}});
-const comp=quad(`varying vec2 u;uniform sampler2D m,g;uniform vec2 px;uniform float cx,sc,go,fl;void main(){vec4 c=texture2D(m,u);float o=0.,n_=0.,dc=c.g/max(c.r,.001);for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a),sin(a))*px;o=max(o,texture2D(m,u+d*1.5).r);vec4 n=texture2D(m,u+d*1.2);if(n.r>.98&&c.r>.98)n_=max(n_,smoothstep(.05,.11,n.g-dc));}
+const comp=quad(`varying vec2 u;uniform sampler2D m,g;uniform vec2 px;uniform float cx,sc,go,fl,ar;void main(){vec4 c=texture2D(m,u);float o=0.,n_=0.,dc=c.g/max(c.r,.001);for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a),sin(a))*px;o=max(o,texture2D(m,u+d*1.5).r);vec4 n=texture2D(m,u+d*1.2);if(n.r>.98&&c.r>.98)n_=max(n_,smoothstep(.05,.11,n.g-dc));}
 float x=(u.x-cx)*sc;vec3 cy=vec3(0.,.94,1.),vi=vec3(.62,.52,1.),pk=vec3(1.,.17,.84),col=x<0.?mix(vi,cy,clamp(-x,0.,1.)):mix(vi,pk,clamp(x,0.,1.));float line=o*(1.-c.r),rim=c.r*pow(1.-c.b/max(c.r,.001),2.5)*.22,gl=go*texture2D(g,u).r*(1.-c.r)*(.78+fl*.8);
-vec3 body=vec3(.018,.012,.035)+col*rim+col*n_*.75;gl_FragColor=vec4(body*c.r+mix(col,vec3(1.),.12+fl*.5)*line+col*gl*(1.-line),max(c.r,max(line,gl)));}`,{m:{value:rm.texture},g:{value:ra.texture},px:{value:new THREE.Vector2()},cx:{value:.5},sc:{value:8},go:{value:1},fl:{value:0}},{transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
+vec3 body=vec3(.018,.012,.035)+col*rim+col*n_*.75;
+float lm=abs(c.a)/max(c.r,.001),aw=ar*smoothstep(.28,.4,lm),hw=smoothstep(.72,.9,lm),nz=clamp(c.b/max(c.r,.001),0.,1.);vec3 ac=c.a>0.?pk:cy;vec3 al=ac*(.34+.56*nz),hl=mix(ac,vec3(1.),.72)*(.66+.34*nz);body=mix(body,mix(al,hl,hw)*(1.-mix(.6,.22,hw)*n_),aw);
+gl_FragColor=vec4(body*c.r+mix(col,vec3(1.),.12+fl*.5)*line+col*gl*(1.-line),max(c.r,max(line,gl)));}`,{m:{value:rm.texture},g:{value:ra.texture},px:{value:new THREE.Vector2()},cx:{value:.5},sc:{value:8},go:{value:1},fl:{value:0},ar:{value:0}},{transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
 
 const cs=new THREE.Scene(),cast={};let D=null,sm=null,S=1,W=1,H=1,q=Math.min(devicePixelRatio||1,1.5),geo=[0,0,0,0],slow=0,acc=0,n=0;
 async function use(k){if(!cast[k]){cast[k]=await createDancer("./models/Xbot.glb",k==="f");cs.add(cast[k].root)}D=cast[k];for(const i in cast)cast[i].root.visible=i===k;D.resetFollow()}
@@ -37,7 +39,7 @@ const IDLE={hip:[0,-.03,0],yaw:0,roll:0,cyaw:0,croll:0,lean:.03,head:0,hroll:0,n
 function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
  if(o.motion){sm=null;D.resetFollow();applyMotion(D,o.motion)}else if(o.pose){sm=null;D.resetFollow();D.pose(o.pose)}else if(I){if(!sm)sm={J:I.J.map(j=>j.slice()),side:I.side,up:I.up,nod:I.nod};else{const k=1-Math.exp(-dt*34);for(let i=0;i<33;i++)for(let c=0;c<4;c++)sm.J[i][c]+=(I.J[i][c]-sm.J[i][c])*k;sm.side+=(I.side-sm.side)*k;sm.up+=(I.up-sm.up)*k;sm.nod=I.nod}D.follow(sm,dt)}
  else{sm=null;D.resetFollow();const b=Math.sin(o.now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b}))}
- D.hair(dt,o.now/1000);const hx=D.hipX();U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;
+ D.hair(dt,o.now/1000);const hx=D.hipX();U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;comp.u.ar.value=o.limbs?1:0;
  rings.forEach((m,i)=>{const g=o.rings[i];m.visible=!!g;if(g){m.position.z=-g.z*13;m.material.opacity=g.a;m.material.color.setHSL((o.hue-(g.bar?60:0))/360,1,.7)}});
  r.setRenderTarget(rm);r.setClearColor(0,0);r.clear();r.render(cs,cam);
  const w=ra.width,h=ra.height,pass=(a,b,x,y)=>{blur.u.m.value=a.texture;blur.u.d.value.set(x/w,y/h);r.setRenderTarget(b);r.render(blur,cam)};pass(rm,rb,1,0);pass(rb,ra,0,1);pass(ra,rb,1.6,0);pass(rb,ra,0,1.6);
