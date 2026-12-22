@@ -33,7 +33,7 @@ canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
 </div>
 <div id="load"><h1>Dance preview</h1><p>Six moves and the chorus of Light Up the Night. No camera needed.</p><button id="go" disabled>Loading…</button></div>
 <script type="module">
-import { createStage } from "./stage3d.js?v=2"; import { MOVES, DANCE, poseAt, moveAt, nextMove } from "./moves.js?v=1";
+import { createStage } from "./stage3d.js?v=3"; import { MOVES, DANCE, poseAt, moveAt, nextMove } from "./moves.js?v=1";
 const $=(i)=>document.getElementById(i),top2=$("top"),g=top2.getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},BEAT=.5;
 let who="f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
 const BEATS=()=>what==="full"?[DANCE.from,DANCE.to]:[0,1e9];

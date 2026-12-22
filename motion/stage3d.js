@@ -1,5 +1,5 @@
 // 3D stage for the game: neon floor, tunnel rings and the dancer who mirrors the player.
-import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=2";
+import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=3";
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 export async function createStage(canvas,who){
 const r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:"high-performance"});r.autoClear=false;

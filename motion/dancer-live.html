@@ -23,7 +23,7 @@ button.on{border-color:#00f0ff}#go{background:#00d8ea;color:#04121a;border:0;fon
 <div id="start"><h1>3D 댄서 시험</h1><p>카메라 앞에 전신이 보이게 서면 댄서가 내 동작을 따라 해요. 영상은 보여 주지도, 저장하지도, 보내지도 않아요.</p><button id="go">카메라 시작</button><div id="msg"></div></div>
 <div id="err" hidden></div>
 <script type="module">
-import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=2"; import { Tracker } from "./tracker.js?v=1";
+import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=3"; import { Tracker } from "./tracker.js?v=1";
 const $=(i)=>document.getElementById(i),V=(x,y,z)=>new THREE.Vector3(x,y,z),PR=new URLSearchParams(location.search),DEMO=PR.get("demo");
 const fail=(e)=>{console.error(e);$("err").hidden=false;$("err").textContent="오류가 났어요. 이 화면을 캡처해서 보내 주세요.\n\n"+(e&&(e.stack||e.message)||e)};
 addEventListener("error",e=>fail(e.error||e.message));addEventListener("unhandledrejection",e=>fail(e.reason));$("err").onclick=()=>$("err").hidden=true;
