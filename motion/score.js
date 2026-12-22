@@ -48,3 +48,26 @@ function scoreOne(id, ref, S, start, legsSeen){
     if (!w || !r.arms) continue; const total = sum/w; if (!best.seen || total > best.total) Object.assign(best, { total, arms:r.arms.score, legs:r.legs ? r.legs.score : null, lag:l*step, seen:true, detail:r }); }
   return best;
 }
+/* ---------- a whole song ----------
+   The dance is laid out as one long row of moments (Q per beat); any stretch of it can be compared with the player. */
+export const Q = 8;
+const PAIRS = [11,13,15,23,25,27], flip = (J) => { const M = J.map(j => [-j[0], j[1], j[2], j[3]]); for (const a of PAIRS){ const t = M[a]; M[a] = M[a+1]; M[a+1] = t; } return M; };
+export function songReference(jointsAt, from, to){          // jointsAt(beat) -> 33 joints
+  const J = []; for (let i = 0; i <= (to - from)*Q; i++) J.push(jointsAt(from + i/Q)); const r = { from, to, flip:{} };
+  for (const p in PARTS){ r[p] = smooth(J.map(j => feat(j, p))); r.flip[p] = smooth(J.map(j => feat(flip(j), p))); } return r;
+}
+export class Player {                                       // the player's moments, ready to be looked up by song time
+  constructor(){ this.t = []; this.f = { arms:[], legs:[] }; this.seen = []; }
+  add(t, J){ const n = this.t.length; if (n && t <= this.t[n-1]) return; this.t.push(t); this.f.arms.push(feat(J, "arms")); this.f.legs.push(feat(J, "legs")); this.seen.push([25,26,27,28].every(i => J[i][3] > .5)); }
+  at(t, part){ const T = this.t; let a = 0, b = T.length - 1; if (b < 1 || t < T[0] || t > T[b]) return null; while (b - a > 1){ const m = (a + b) >> 1; if (T[m] <= t) a = m; else b = m; }
+    if (T[b] - T[a] > .35) return null; const f = (t - T[a])/(T[b] - T[a] || 1), A = this.f[part][a], B = this.f[part][b]; return A.map((v, k) => v + (B[k] - v)*f); }
+  legsSeen(t0, t1){ let n = 0, s = 0; for (let i = this.t.length - 1; i >= 0 && this.t[i] >= t0; i--) if (this.t[i] <= t1){ n++; if (this.seen[i]) s++; } return n > 5 && s > n*.6; }
+}
+/* compare beats b0..b1 of the dance with the player, `lag` seconds later. Returns the best delay inside [l0, l1]. */
+export function match(ref, P, b0, b1, l0, l1, part = "arms", step = .04, only){
+  const i0 = Math.round((b0 - ref.from)*Q), n = Math.round((b1 - b0)*Q), best = { score:0, lag:l0, flipped:false, seen:false }; if (i0 < 0) return best;
+  for (let l = l0; l <= l1 + 1e-6; l += step){ const L = []; for (let i = 0; i < n; i++) L.push(P.at((b0 + i/Q)*BEAT + l, part));
+    for (const m of only === undefined ? [false, true] : [only]){ const c = compare((m ? ref.flip : ref)[part].slice(i0, i0 + n), L); if (!c) continue; const s = c.sync*Math.min(1, c.size/.75)*(.55 + .45*c.shape)*(m ? .92 : 1);
+      if (!best.seen || s > best.score) Object.assign(best, { score:s, lag:l, flipped:m, seen:true, detail:c }); } }
+  return best;
+}

@@ -3,74 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Neon Beat: dance preview</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Neon Beat: Dance</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
-html,body{height:100%;overflow:hidden;background:#05040c;color:#e8e6ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+:root{--t:max(12px,env(safe-area-inset-top));--b:max(14px,env(safe-area-inset-bottom));--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right))}
+html,body{height:100%;overflow:hidden;background:#05040c;color:#e8e6ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
-#head{position:fixed;left:0;right:0;top:max(12px,env(safe-area-inset-top));text-align:center;pointer-events:none}
-#name{font-size:clamp(26px,8vmin,54px);font-weight:900;color:#fff;text-shadow:0 0 12px #00f0ff,0 0 26px #ff2bd6;line-height:1.1;min-height:1.1em}
-#next{font-size:15px;font-weight:600;color:#b9b4e2;min-height:20px;margin-top:4px}
-#count{display:flex;justify-content:center;gap:7px;margin-top:8px}#count i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-style:normal;font-size:14px;font-weight:800;background:rgba(255,255,255,.09);color:#8f8ab8}#count i.on{background:#00f0ff;color:#04121a}
-#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:9px;background:linear-gradient(transparent,rgba(5,4,12,.92) 30%)}
-#moves{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}#moves::-webkit-scrollbar{display:none}
-.card{flex:0 0 auto;width:82px;border-radius:13px;border:1.5px solid rgba(255,255,255,.18);background:#120c2a;color:#cfcaf2;font:inherit;font-size:12px;font-weight:700;padding:0 0 7px;overflow:hidden;cursor:pointer}
-.card canvas{display:block;width:100%;height:78px}.card.on{border-color:#00f0ff;background:#0d2c44;color:#fff;box-shadow:0 0 12px rgba(0,240,255,.4)}
-.row{display:flex;gap:8px;justify-content:center}.row button{font:inherit;font-size:15px;font-weight:600;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:#1a1433;color:#e8e6ff;cursor:pointer}
-#play{border-color:#00f0ff;min-width:92px}
-#load{position:fixed;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:rgba(5,4,12,.72);text-align:center;padding:24px}#load h1{font-size:34px;font-weight:900;text-shadow:0 0 12px #00f0ff,0 0 26px #ff2bd6}#load p{color:#c9c5ef;font-size:16px;line-height:1.5;max-width:330px}
-#load button{font:inherit;font-size:20px;font-weight:700;padding:16px 40px;border-radius:14px;border:1px solid #00f0ff;background:#1a1433;color:#fff;box-shadow:0 0 16px rgba(0,240,255,.4)}#load button:disabled{opacity:.5}
-@media (orientation:landscape) and (max-height:560px){#head{left:auto;right:18px;width:300px;text-align:right;top:14px}#count{justify-content:flex-end}#bar{right:auto;width:46vw;bottom:0;background:none;padding-left:max(12px,env(safe-area-inset-left))}.card{width:70px}.card canvas{height:62px}#moves{flex-wrap:wrap;overflow:visible}.row{justify-content:flex-start;flex-wrap:wrap}}
+.neon{color:#fff;text-shadow:0 0 12px #00f0ff,0 0 26px #ff2bd6;font-weight:900;line-height:1.05}
+#stars{position:fixed;left:0;right:0;top:var(--t);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none}#stars div{display:flex;gap:5px}#bar{width:min(58vw,340px);height:7px;border-radius:9px;background:rgba(255,255,255,.13);overflow:hidden}#bar i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#00f0ff,#ff2bd6);transition:width .5s}
+.star{width:clamp(20px,6vmin,38px);height:clamp(20px,6vmin,38px);background:rgba(255,255,255,.16);clip-path:polygon(50% 0,62% 35%,98% 36%,69% 58%,80% 94%,50% 73%,20% 94%,31% 58%,2% 36%,38% 35%);transition:background .3s,transform .4s}.star.on{background:#ffe14a;transform:scale(1.08)}
+#name{position:fixed;left:0;right:0;top:calc(var(--t) + clamp(38px,10vmin,62px));text-align:center;font-size:clamp(27px,8.4vmin,62px);pointer-events:none}
+#next{position:fixed;right:var(--r);top:calc(var(--t) + clamp(84px,23vmin,140px));width:clamp(84px,24vmin,170px);border-radius:16px;overflow:hidden;border:2px solid rgba(255,255,255,.28);background:#120c2a;text-align:center;pointer-events:none;transition:border-color .2s,box-shadow .2s}#next.soon{border-color:#ffe14a;box-shadow:0 0 18px rgba(255,225,74,.55)}#next canvas{display:block;width:100%;aspect-ratio:1/1}#next b{display:block;font-size:clamp(12px,3.4vmin,22px);line-height:1.1;padding:0 4px 7px;color:#fff}#next span{display:block;padding-top:5px;font-size:clamp(11px,3vmin,19px);font-weight:800;color:#ffe14a}
+#say{position:fixed;left:var(--l);right:calc(var(--r) + clamp(84px,24vmin,170px) + 8px);top:calc(var(--t) + clamp(82px,22vmin,136px));text-align:center;font-size:clamp(38px,11.6vmin,100px);pointer-events:none;opacity:0}#say.go{animation:pop 1.5s ease-out}#say small{display:block;font-size:.44em;font-weight:800;margin-top:.15em;color:#ffe14a;text-shadow:0 0 10px #000}
+@keyframes pop{0%{opacity:0;transform:scale(.5)}12%{opacity:1;transform:scale(1.12)}22%{transform:scale(1)}72%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+#ask{position:fixed;left:0;right:0;top:calc(var(--t) + 12px);text-align:center;padding:0 16px;pointer-events:none}#ask b{display:block;font-size:clamp(38px,12vmin,96px)}#ask span{display:block;margin-top:8px;font-size:clamp(18px,5.2vmin,38px);font-weight:600;color:#d5d1f5}
+#big{position:fixed;left:0;right:0;top:32%;text-align:center;font-size:clamp(100px,38vmin,280px);pointer-events:none}
+#you{position:fixed;left:var(--l);bottom:var(--b);width:clamp(84px,23vmin,150px);aspect-ratio:3/4;pointer-events:none}
+#pauseB{position:fixed;left:var(--l);top:var(--t);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(26,20,51,.7);color:#fff;font-size:15px;font-weight:900}
+.page{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}.page:before,.page:after{content:"";flex:1}
+#start{background:linear-gradient(rgba(5,4,12,.1) 35%,rgba(5,4,12,.88) 72%)}#start:before{flex:6}#pause,#end{background:rgba(5,4,12,.72)}
+.page h1{font-size:clamp(44px,14vmin,104px)}.page p{color:#d5d1f5;font-size:16px;line-height:1.45;max-width:340px}
+.page button{font:inherit;color:#e8e6ff;cursor:pointer}.main{font-size:24px!important;font-weight:800!important;padding:16px 62px;border-radius:18px;border:2px solid #00f0ff;background:#1a1433;color:#fff!important;box-shadow:0 0 20px rgba(0,240,255,.45)}.main:disabled{opacity:.55;font-size:18px!important}
+.row{display:flex;gap:9px;flex-wrap:wrap;justify-content:center}.row button,.row a{font-size:15px;font-weight:600;padding:11px 15px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(26,20,51,.85);color:#e8e6ff;text-decoration:none}
+#end .star{width:clamp(40px,13vmin,84px);height:clamp(40px,13vmin,84px)}#endStars{display:flex;gap:8px}#pts{font-size:clamp(46px,15vmin,110px)}#cnt{display:flex;gap:18px;justify-content:center;font-size:clamp(13px,3.6vmin,22px);color:#c9c5ef;font-weight:600}#cnt b{display:block;font-size:1.9em;color:#fff}#hint{font-size:clamp(18px,5vmin,34px)!important;font-weight:800;color:#6ff3ff!important}
+@media (orientation:landscape) and (max-height:560px){#name{left:auto;right:calc(var(--r) + clamp(84px,24vmin,170px) + 18px);top:var(--t);text-align:right;width:34vw}#next{top:var(--t)}#stars{align-items:flex-start;left:calc(var(--l) + 56px);right:auto}#bar{width:24vw}#say{left:var(--l);right:auto;width:33vw;top:24%;font-size:clamp(34px,11.5vmin,80px)}#start{background:linear-gradient(rgba(5,4,12,.1),rgba(5,4,12,.85) 70%)}#start:before{flex:3}.page{gap:9px}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script>
 </head>
 <body>
 <canvas id="gl"></canvas><canvas id="top"></canvas>
-<div id="head" hidden><div id="name"></div><div id="next"></div><div id="count"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i></div></div>
-<div id="bar" hidden>
-  <div id="moves"></div>
-  <div class="row"><button id="play">Pause</button><button id="speed">Speed 100%</button><button id="who">Boy</button></div>
+<div id="play" hidden>
+  <div id="stars"><div></div><div id="bar"><i></i></div></div><div id="name" class="neon"></div>
+  <div id="next"><span>NEXT</span><canvas width="260" height="260"></canvas><b></b></div>
+  <div id="say" class="neon"></div>
 </div>
-<div id="load"><h1>Dance preview</h1><p>Moves recorded from real dancers, to the chorus of Light Up the Night. No camera needed.</p><button id="go" disabled>Loading…</button></div>
+<div id="ask" hidden><b class="neon"></b><span></span></div><div id="big" class="neon" hidden></div>
+<canvas id="you" width="240" height="320" hidden></canvas><button id="pauseB" hidden aria-label="Pause">II</button>
+<div class="page" id="start"><h1 class="neon">DANCE</h1><p>Follow the dancer. No jumping, no controller.<br>No video. Never recorded, never sent.</p><button class="main" id="go" disabled>Loading…</button><p id="msg"></p><div class="row"><button id="who">Dancer: Girl</button><a href="./dance-practice.html?v=1">Practise the moves</a></div></div>
+<div class="page" id="pause" hidden><h1 class="neon">Paused</h1><button class="main" id="cont">Continue</button><div class="row"><button id="restart">Start again</button><button id="quit">Finish</button></div></div>
+<div class="page" id="end" hidden><div id="endStars"></div><div id="pts" class="neon"></div><p id="best"></p><div id="cnt"></div><p id="hint">Raise both hands to dance again</p><div class="row"><button id="again">Dance again</button><button id="home">Home</button><button id="save">Save test data</button></div></div>
 <script type="module">
-import { createStage } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=1";
-const $=(i)=>document.getElementById(i),top2=$("top"),g=top2.getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},BEAT=.5;
-let who="f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
-const BEATS=()=>what==="full"?[DANCE.from,DANCE.to]:[0,1e9];
-function size(){const d=Math.min(devicePixelRatio||1,2);top2.width=innerWidth*d;top2.height=innerHeight*d;for(const c of[top2,$("gl")]){c.style.width=innerWidth+"px";c.style.height=innerHeight+"px"}g.setTransform(d,0,0,d,0,0)}addEventListener("resize",size);size();
-// position in beats of the song (full dance) or of the move
-const pos=()=>playing?(ac.currentTime-(ac.outputLatency||0)-t0)*speed/BEAT+held:held;
-function stop(){if(src){try{src.stop()}catch(e){}src=null}}
-function start(){ stop();if(ac.state!=="running")ac.resume();const t=ac.currentTime+.06;t0=t;playing=true;$("play").textContent="Pause";nextClick=Math.ceil(held-1e-6);
-  if(what==="full"&&speed===1&&buf){src=ac.createBufferSource();gain=ac.createGain();gain.gain.value=.85;src.buffer=buf;src.connect(gain);gain.connect(ac.destination);src.start(t,base+held*BEAT)}
-  else if(speed===1&&buf){ // one move: the first 16 beats of the chorus, round and round
-    src=ac.createBufferSource();gain=ac.createGain();gain.gain.value=.85;src.buffer=buf;src.loop=true;src.loopStart=base+84*BEAT;src.loopEnd=base+100*BEAT;src.connect(gain);gain.connect(ac.destination);src.start(t,base+(84+(held%16))*BEAT)} }
-function pause(){held=pos();playing=false;stop();$("play").textContent="Play"}
-function click(t,n){const o=ac.createOscillator(),e=ac.createGain();o.frequency.setValueAtTime(n%2?900:180,t);if(n%2===0)o.frequency.exponentialRampToValueAtTime(50,t+.14);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(n%2?.18:.7,t+.004);e.gain.exponentialRampToValueAtTime(.0001,t+(n%2?.06:.22));o.connect(e);e.connect(ac.destination);o.start(t);o.stop(t+.25)}
-setInterval(()=>{if(!playing||(speed===1&&buf))return;for(;;){const t=t0+(nextClick-held)*BEAT/speed;if(t>ac.currentTime+.15)break;if(t>ac.currentTime-.02)click(Math.max(t,ac.currentTime),nextClick);nextClick++}},25);      // slow: a plain beat, the song would sound wrong
-function choose(w){what=w;held=w==="full"?DANCE.from:0;for(const c of $("moves").children)c.classList.toggle("on",c.dataset.k===w);start()}
-function arms(S){ // left hand of the player is on the left of the screen; the arms are drawn on top so they show in front of the body too
-  const a=S.arms,u=stage.scale;for(const s of["L","R"]){const p=a[s],h=S.hands[s];g.lineCap=g.lineJoin="round";for(const[w,al,c]of[[u*.05,.16,COL[s]],[u*.016,.95,COL[s]]]){g.globalAlpha=al;g.strokeStyle=c;g.lineWidth=Math.max(2,w);g.beginPath();g.moveTo(...p[0]);g.lineTo(...p[1]);g.lineTo(...p[2]);g.lineTo(...h);g.stroke()}
-    const r=Math.max(8,u*.052),q=g.createRadialGradient(...h,0,...h,r*3.4);q.addColorStop(0,COL[s]+"cc");q.addColorStop(.35,COL[s]+"44");q.addColorStop(1,COL[s]+"00");g.globalAlpha=1;g.fillStyle=q;g.beginPath();g.arc(...h,r*3.4,0,7);g.fill();g.fillStyle="#fff";g.beginPath();g.arc(...h,r*.62,0,7);g.fill();g.strokeStyle=COL[s];g.lineWidth=r*.4;g.beginPath();g.arc(...h,r,0,7);g.stroke()}g.globalAlpha=1}
-function layout(){const W=innerWidth,H=innerHeight,land=W>H&&H<560,bar=$("bar").hidden?0:$("bar").offsetHeight,head=$("head").hidden?40:$("head").offsetHeight+24;if(land)stage.layout(W,H,H*.95,H*.05);else stage.layout(W,H,H-bar-6,head)}
-function draw(now,b,dt){layout();const fr=b-Math.floor(b),chorus=what==="full"&&(b>=84&&b<112||b>=116&&b<146);
-  const S=stage.frame({motion:motionAt(what,b),dt,now,pulse:playing?Math.exp(-fr*5)*(chorus?1.6:1):0,scroll:fr,hue:chorus?300+45*Math.sin(b*Math.PI/8):265,flash:0,rings:[]});g.clearRect(0,0,innerWidth,innerHeight);arms(S)}
-function hud(b){let n="",x="",c=0;if(what==="full"){const m=moveAt(b),q=nextMove(b);n=m?m.name:b<84?"Get ready":b>=142?"Final pose":"";x=q&&q.in<=4?"Next: "+q.name:"";c=m?m.count:Math.floor(b)%8+1}else{n=MOVES.find(m=>m.id===what).name;c=Math.floor(b)%8+1}
-  if($("name").textContent!==n)$("name").textContent=n;if($("next").textContent!==x)$("next").textContent=x;[...$("count").children].forEach((e,i)=>e.classList.toggle("on",i===c-1))}
-function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;const dt=last?Math.min(.1,(now-last)/1000):.016;last=now;let b=ac?pos():DANCE.from;if(what==="full"&&playing&&b>=DANCE.to){held=DANCE.from;start();b=held}draw(now,Math.max(0,b),dt);if(!$("head").hidden)hud(Math.max(0,b))}
-async function thumbs(){ // cards show the real dancer in the key pose of each move
-  const W=innerWidth,H=innerHeight;for(const m of MOVES){const c=document.createElement("button");c.className="card";c.dataset.k=m.id;const v=document.createElement("canvas");v.width=164;v.height=156;c.append(v,m.name);c.onclick=()=>choose(m.id);$("moves").append(c);
-    stage.layout(W,H,H*.8,H*.2);const S=stage.frame({motion:motionAt(m.id,m.show),dt:.016,now:0,pulse:0,scroll:0,hue:265,flash:0,rings:[]});const k=$("gl").width/W,u=stage.scale,cx=W/2,y0=H*.8-u*2.3,s=u*2.42;v.getContext("2d").drawImage($("gl"),(cx-s*.525)*k,y0*k,s*1.05*k,s*k,0,0,164,156)}
-  const f=document.createElement("button");f.className="card on";f.dataset.k="full";const v=document.createElement("canvas");v.width=164;v.height=156;const q=v.getContext("2d");q.fillStyle="#00f0ff";q.font="900 74px -apple-system,sans-serif";q.textAlign="center";q.textBaseline="middle";q.fillText("♪",82,82);f.append(v,"Full dance");f.onclick=()=>choose("full");$("moves").prepend(f)}
-(async()=>{ try{await loadMoves("./moves.bin?v=1");stage=await createStage($("gl"),who);await thumbs();$("go").disabled=false;$("go").textContent="Start";requestAnimationFrame(loop)}catch(e){$("go").textContent="Could not load: "+e.message} })();
-$("go").onclick=async()=>{ $("go").disabled=true;$("go").textContent="Loading the song…";try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
-  try{info=await(await fetch("./songs/light-up-the-night.json?v=31")).json();const ab=await(await fetch("./songs/"+info.audio+"?v=31")).arrayBuffer(),b=await new Promise((o,n)=>ac.decodeAudioData(ab,o,n)),d=b.getChannelData(0);let at=0;for(let i=1;i<b.sampleRate*.3;i++)if(Math.abs(d[i])>Math.abs(d[at]))at=i;base=at/b.sampleRate+info.beat0;buf=b}catch(e){console.warn(e)}
-  $("load").hidden=true;$("head").hidden=$("bar").hidden=false;choose("full")};
-$("play").onclick=()=>playing?pause():start();
-$("speed").onclick=()=>{const b=pos(),was=playing;speed=speed===1?.75:speed===.75?.5:1;$("speed").textContent="Speed "+speed*100+"%";held=b;if(was)start()};
-$("who").onclick=async()=>{who=who==="f"?"m":"f";$("who").textContent=who==="f"?"Boy":"Girl";await stage.use(who)};
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing)pause()});
-window.PV={draw,get stage(){return stage},set:(w)=>{what=w},pos,get playing(){return playing}};
+import { createStage, MBONES } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, loadMoves } from "./mocap.js?v=2"; import { Tracker } from "./tracker.js?v=2"; import { jointsOf, songReference, Player, match, BEAT } from "./score.js?v=2";
+const $=(i)=>document.getElementById(i),g=$("top").getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},DEMO=new URLSearchParams(location.search).get("demo"),store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+/* load → start → ready (step back, stand still, hands up) → count → dance ⇄ pause → end */
+let mode="load",stage=null,who=store.get("motion-style")||"f",ac=null,buf=null,base=0,src=null,t0=0,ref=null,rest=null,P=null,raw=[],res=[],queue=[],lag=.5,lagSure=false,pts=0,combo=0,last=0,frames=0,readyAt=0,upAt=0,stuck=0,cd=0,doneSaid=0,downSeen=false,glow=0,voices={},busy=0,lastSaid="",thumb={};
+const T=new Tracker();T.onerror=e=>console.warn(e);const show=(ids,on)=>{for(const i of ids)$(i).hidden=!on},set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+function size(){const d=Math.min(devicePixelRatio||1,2);$("top").width=innerWidth*d;$("top").height=innerHeight*d;for(const c of[$("top"),$("gl")]){c.style.width=innerWidth+"px";c.style.height=innerHeight+"px"}g.setTransform(d,0,0,d,0,0)}addEventListener("resize",size);size();
+const songT=()=>ac.currentTime-(ac.outputLatency||0)-t0,beat=()=>songT()/BEAT;
+const SECT=DANCE.parts.filter(p=>p[0]<DANCE.hold-4).map(([b,id],i,A)=>({b,id,i,fresh:A.findIndex(q=>q[1]===id)===i})),NAME=Object.fromEntries(MOVES.map(m=>[m.id,m.name])),MAX=SECT.length*1000+1000;
+// ---- sound
+function audio(){if(ac)return;try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)()}
+const decode=async(u)=>{const ab=await(await fetch(u)).arrayBuffer();return new Promise((o,n)=>ac.decodeAudioData(ab,o,n))};
+async function loadSong(){if(buf)return;const i=await(await fetch("./songs/light-up-the-night.json?v=31")).json(),b=await decode("./songs/"+i.audio+"?v=31"),d=b.getChannelData(0);let k=0;for(let j=1;j<b.sampleRate*.3;j++)if(Math.abs(d[j])>Math.abs(d[k]))k=j;base=k/b.sampleRate+i.beat0;buf=b}
+async function loadVoices(){for(const k of["perfect","awesome","amazing","great","wow","good","nice","letsgo","welldone"])if(!voices[k])try{voices[k]=await decode("./voice/f_"+k+".mp3?v=31")}catch(e){}}
+function speak(list){const L=list.filter(k=>voices[k]&&k!==lastSaid);if(!L.length||ac.currentTime<busy)return;const k=L[Math.floor(Math.random()*L.length)],s=ac.createBufferSource(),v=ac.createGain();v.gain.value=1;s.buffer=voices[k];s.connect(v);v.connect(ac.destination);s.start();busy=ac.currentTime+voices[k].duration;lastSaid=k}
+function chime(n){const t=ac.currentTime;for(let i=0;i<n;i++){const o=ac.createOscillator(),v=ac.createGain();o.type="triangle";o.frequency.value=[784,988,1319][i];v.gain.setValueAtTime(.0001,t+i*.07);v.gain.exponentialRampToValueAtTime(.16,t+i*.07+.01);v.gain.exponentialRampToValueAtTime(.0001,t+i*.07+.35);o.connect(v);v.connect(ac.destination);o.start(t+i*.07);o.stop(t+i*.07+.4)}}
+// ---- flow
+function halt(){if(src){try{src.onended=null;src.stop()}catch(e){}src=null}}
+function ready(){halt();mode="ready";readyAt=upAt=stuck=0;T.recalibrate();T.out=null;if(ac.state!=="running")ac.resume();show(["start","pause","end","play","big"],false);show(["ask","you","pauseB"],true)}
+function count(now){mode="count";cd=now;show(["ask"],false);show(["big"],true);speak(["letsgo"])}
+function begin(){P=new Player();raw=[];res=[];pts=combo=0;queue=SECT.map(s=>({...s}));lag=.5;lagSure=false;looked=0;doneSaid=0;glow=0;mode="dance";show(["big","ask"],false);show(["play","you","pauseB"],true);const t=ac.currentTime+.08;t0=t;src=ac.createBufferSource();const v=ac.createGain();v.gain.value=.85;src.buffer=buf;src.connect(v);v.connect(ac.destination);src.start(t,base);stars()}
+let pausedFrom="";function pause(){if(mode!=="dance"&&mode!=="ready"&&mode!=="count")return;pausedFrom=mode;mode="pause";if(pausedFrom==="dance")ac.suspend();show(["big"],false);$("pause").hidden=false}
+function resume(){$("pause").hidden=true;if(pausedFrom!=="dance"){ready();return}mode="back";cd=performance.now();show(["big"],true)}
+function finish(){halt();mode="end";downSeen=false;upAt=0;if(ac.state!=="running")ac.resume();show(["play","you","pauseB","ask","big","pause"],false);$("end").hidden=false;result()}
+const starsOf=(p)=>{const r=p/MAX;return[.08,.25,.42,.58,.74].filter(x=>r>=x).length};
+function row(e,n){if(e.children.length!==5)e.innerHTML='<i class="star"></i>'.repeat(5);[...e.children].forEach((c,i)=>c.classList.toggle("on",i<n))}
+function stars(){row($("stars").firstElementChild,starsOf(pts));$("bar").firstElementChild.style.width=Math.min(100,pts/MAX/.74*100)+"%"}
+function result(){const n=starsOf(pts);row($("endStars"),0);for(let i=1;i<=n;i++)setTimeout(()=>{row($("endStars"),i);chime(1)},350*i);set($("pts"),pts.toLocaleString("en-GB"));const old=+store.get("dance-best")||0;if(pts>old){store.set("dance-best",pts);set($("best"),old?"New best!":"Your first score")}else set($("best"),!pts?"Move your arms with the dancer":"Best: "+old.toLocaleString("en-GB"));
+  const c=(k)=>res.filter(r=>r.word===k).length;$("cnt").innerHTML=["PERFECT","GREAT","GOOD"].map(k=>`<span><b>${c(k)}</b>${k}</span>`).join("");if(n>=2)setTimeout(()=>speak(["welldone"]),400)}
+// ---- judging: a move is judged when it is over, as late as this player (or this TV) runs behind
+function findDelay(b){ // the picture may reach the player late: look for one delay that explains the last two moves
+  const a=Math.max(DANCE.from,b-16);if(b-a<8)return;const m=match(ref,P,a,b,0,3.4,"arms",.06),h=match(ref,P,a,b,Math.max(0,lag-.35),lag+.35,"arms",.06);if(m.score>.24&&m.score>h.score+.07||!lagSure&&m.score>.24){lag=m.lag;lagSure=true}else if(h.score>.24)lag+=(h.lag-lag)*.5}
+let looked=0;function judge(b){while(queue.length&&b>=queue[0].b+8+lag/BEAT+.5){const s=queue[0],e=s.b+8;if(looked!==e){looked=e;findDelay(e);if(b<e+lag/BEAT+.5)return}queue.shift();
+    const l0=Math.max(0,lag-.45),a=match(ref,P,s.b,e,l0,lag+.45),f=P.legsSeen(s.b*BEAT,e*BEAT+lag)?match(ref,P,s.b,e,Math.max(0,a.lag-.25),a.lag+.25,"legs",.05,a.flipped).score:0,q=a.score,word=!a.seen?"":q>=.40?"PERFECT":q>=.31?"GREAT":q>=.21?"GOOD":"KEEP GOING",foot=q>=.21&&f>=.2&&(s.id==="groove"||s.id==="open");
+    const p=word==="PERFECT"?1000:word==="GREAT"?750:word==="GOOD"?450:0;pts+=p+(foot?150:0);combo=p?combo+1:0;res.push({move:s.id,beat:s.b,arms:+q.toFixed(3),legs:+f.toFixed(3),lag:+a.lag.toFixed(2),used:+lag.toFixed(2),flipped:a.flipped,word});
+    if(!a.seen)tell("","Step into view");else if(p){tell(word+"!",foot?"Great footwork!":combo>=3?combo+" in a row":"");glow=p/1000;chime(p===1000?3:p===750?2:1);speak(word==="PERFECT"?["perfect","awesome","amazing","wow"]:word==="GREAT"?["great","nice"]:["good","nice"])}else tell("Keep going!",s.fresh?"You will get it next time":"Follow the arms");stars()}}
+function tell(a,b){const e=$("say");e.textContent=a;if(b){const s=document.createElement("small");s.textContent=b;e.append(s)}e.classList.remove("go");void e.offsetWidth;e.classList.add("go")}
+const handsUp=()=>{if(!T.out||performance.now()-T.lastSeen>500)return 0;const J=T.out.J,L=T.P;if(J[15][1]<J[0][1]+.02||J[16][1]<J[0][1]+.02)return 0;return[15,16,19,20].some(i=>L[i].y<.02)?-1:1};
+function finale(b){if(doneSaid||b<DANCE.hold+1.5)return;const u=handsUp();if(u||b>DANCE.to+lag/BEAT){doneSaid=1;if(u){pts+=1000;res.push({move:"finish",word:"PERFECT"});tell("HEY!","What a finish!");glow=1;chime(3);speak(["amazing","awesome"])}stars()}}
+function readyStep(now){const A=$("ask").firstElementChild,B=$("ask").lastElementChild,say=(a,b)=>{set(A,a);set(B,b)};const L=T.P,feet=L&&[27,28].every(i=>L[i].v>.5&&L[i].y<.985);if(!stuck)stuck=now;
+  if(!L){readyAt=upAt=0;return say("Step back","until I can see all of you")}
+  if(!T.calib)return feet||now-stuck>15000?say("Stand still","arms down, facing the screen"):say("Step back","until your feet show");
+  if(!readyAt)readyAt=now;const u=handsUp();if(u===1){if(!upAt)upAt=now;say("Great!","");if(now-upAt>450)count(now)}else{upAt=0;if(u===-1)say("Step back","your hands are outside the picture");else say("Hands up!","both hands, to start")}
+  if(u===-1&&now-readyAt>14000)count(now)}
+// ---- drawing
+function you(){const c=$("you").getContext("2d");c.clearRect(0,0,240,320);if(!T.out||performance.now()-T.lastSeen>600)return;const J=T.out.J,X=(i)=>120+J[i][0]*122,Y=(i)=>150-J[i][1]*146,ok=(i)=>J[i][3]>.4||i<25;c.lineCap=c.lineJoin="round";
+  const limb=(L,w,col,gl)=>{if(!L.every(ok))return;c.beginPath();L.forEach((i,k)=>k?c.lineTo(X(i),Y(i)):c.moveTo(X(i),Y(i)));c.shadowColor=col;c.shadowBlur=gl?14:0;c.strokeStyle=col;c.lineWidth=w;c.stroke()},body=(o,col,gl)=>{c.beginPath();[11,12,24,23].forEach((i,k)=>k?c.lineTo(X(i),Y(i)):c.moveTo(X(i),Y(i)));c.closePath();c.shadowColor=col;c.shadowBlur=gl?14:0;c.strokeStyle=c.fillStyle=col;c.lineWidth=16+o;c.stroke();c.fill();c.beginPath();c.arc((X(7)+X(8))/2,(Y(7)+Y(8))/2,17+o/2,0,7);c.fill()};
+  const A=[[[11,13,15],15,"#ff2bd6"],[[12,14,16],15,"#00f0ff"],[[23,25,27],20,"#ff2bd6"],[[24,26,28],20,"#00f0ff"]];for(const[L,w,k]of A)limb(L,w+7,k,1);body(7,"#a58bff",1);for(const[L,w]of A)limb(L,w,"#0d0820",0);body(0,"#0d0820",0)}
+function arms(F){const a=F.arms,u=stage.scale;for(const s of["L","R"]){const p=a[s],h=F.hands[s];g.lineCap=g.lineJoin="round";for(const[w,al]of[[u*(.05+.05*glow),.16+.2*glow],[u*.016,.95]]){g.globalAlpha=al;g.strokeStyle=COL[s];g.lineWidth=Math.max(2,w);g.beginPath();g.moveTo(...p[0]);g.lineTo(...p[1]);g.lineTo(...p[2]);g.lineTo(...h);g.stroke()}
+  const r=Math.max(8,u*.052),q=g.createRadialGradient(...h,0,...h,r*3.4);q.addColorStop(0,COL[s]+"cc");q.addColorStop(.35,COL[s]+"44");q.addColorStop(1,COL[s]+"00");g.globalAlpha=1;g.fillStyle=q;g.beginPath();g.arc(...h,r*3.4,0,7);g.fill();g.fillStyle="#fff";g.beginPath();g.arc(...h,r*.62,0,7);g.fill()}}
+function counts(b){ // eight counts under the dancer's feet
+  const n=Math.floor(((b-4)%8+8)%8),W=innerWidth,y=innerHeight-22-parseFloat(getComputedStyle($("you")).bottom)*.4,s=Math.min(26,W*.045);for(let i=0;i<8;i++){g.globalAlpha=i===n?1:.28;g.fillStyle=i===n?"#ffe14a":"#fff";g.beginPath();g.arc(W/2+(i-3.5)*s,y,i===n?s*.3:s*.18,0,7);g.fill()}g.globalAlpha=1}
+function hud(b){const i=SECT.findLastIndex(s=>s.b<=b),s=SECT[i],n=SECT[i+1];set($("name"),b<4?"Get ready":b>=140?"Hands up!":NAME[s.id]);
+  const N=$("next"),q=b<4?SECT[0]:n||{id:"roof",b:140},x=n||b<4?NAME[q.id]:"Hands up!";N.hidden=b>=140;if(N.dataset.k!==q.id+x){N.dataset.k=q.id+x;N.lastElementChild.textContent=x;const c=N.children[1].getContext("2d");c.clearRect(0,0,260,260);if(thumb[q.id])c.drawImage(thumb[q.id],0,0,260,260)}N.classList.toggle("soon",q.b-b<=3)}
+let seq=0;
+function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;const dt=last?Math.min(.1,(now-last)/1000):.016;last=now;const cam=mode==="ready"||mode==="count"||mode==="dance"||mode==="back"||mode==="end";
+  if(cam){if(DEMO)demo(now);else T.tick(now);if(T.out&&T.seq!==seq){seq=T.seq;if(mode==="dance"){const t=songT()-(performance.now()-T.lastSeen)/1000,J=T.out.J;P.add(t,J);raw.push([+t.toFixed(3),...K.flatMap(i=>J[i].map(v=>+v.toFixed(3)))])}}if(mode!=="end")you()}
+  let b=0,m=null;if(mode==="ready")readyStep(now);
+  else if(mode==="count"||mode==="back"){const k=3-Math.floor((now-cd)/(mode==="back"?1200:700));if(k<=0){if(mode==="count")begin();else{mode="dance";show(["big"],false);ac.resume()}}else set($("big"),String(k))}
+  if(mode==="dance"||mode==="pause"&&pausedFrom==="dance"||mode==="back"){b=Math.max(0,beat());m=motionAt("full",b);if(mode==="dance"){if(ac.state==="interrupted"||document.hidden)pause();judge(b);finale(b);hud(b);if(b>DANCE.to+lag/BEAT+2)finish()}}
+  else if(mode==="start"||mode==="load"||mode==="end")m=motionAt(mode==="end"?"groove":"wave",now/500);
+  if(mode==="end"){const u=handsUp();if(!u)downSeen=true,upAt=0;else if(downSeen){if(!upAt)upAt=now;if(now-upAt>1000){speak(["letsgo"]);const c=T.calib;ready();T.calib=c;T.want=false}}}
+  glow=Math.max(0,glow-dt*.8);const W=innerWidth,H=innerHeight,land=W>H&&H<560,on=mode==="dance"||mode==="back"||mode==="pause",cho=on&&(b>=84&&b<112||b>=116&&b<146);stage.layout(W,H,H*(mode==="start"||mode==="load"?(land?.96:.7):land?.88:.9),land?H*.03:H*(mode==="start"||mode==="load"?.08:.2));
+  const F=stage.frame({motion:m,dt,now,pulse:on?Math.exp(-(b%1)*5)*(cho?1.7:1.1):0,scroll:b%1,hue:cho?300+45*Math.sin(b*Math.PI/8):265+glow*60,flash:glow,rings:[]});g.clearRect(0,0,W,H);arms(F);if(mode==="dance"&&b>=4)counts(b)}
+const K=[0,11,12,13,14,15,16,23,24,25,26,27,28];
+$("save").onclick=async()=>{const f=new File([JSON.stringify({game:"dance",v:1,parts:DANCE.parts,pts,res,joints:K,frames:raw})],"dance-game.json",{type:"application/json"});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==="AbortError")return}const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
+$("pauseB").onclick=pause;$("cont").onclick=resume;$("restart").onclick=()=>{ac.resume();ready()};$("quit").onclick=()=>{if(res.length)finish();else home()};$("again").onclick=ready;
+function home(){halt();ac.resume();mode="start";show(["pause","end","play","ask","big","you","pauseB"],false);$("start").hidden=false}$("home").onclick=home;
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();else navigator.wakeLock?.request("screen").catch(()=>{})});
+const label=()=>{$("who").textContent="Dancer: "+(who==="f"?"Girl":"Boy")};label();$("who").onclick=async()=>{who=who==="f"?"m":"f";store.set("motion-style",who);label();await stage.use(who);thumbs()};
+$("go").onclick=async()=>{const m=$("msg");$("go").disabled=true;try{audio();ac.resume();if(!DEMO&&!T.engine){if(!navigator.mediaDevices?.getUserMedia)throw new Error("NO_MEDIA");await T.start(t=>m.textContent=t)}m.textContent="Loading the song…";await loadSong();loadVoices();m.textContent="";navigator.wakeLock?.request("screen").catch(()=>{});ready()}
+  catch(e){m.textContent=e.name==="NotAllowedError"?"The camera is blocked. Allow it in your browser settings, then tap Play again.":e.name==="NotFoundError"?"No camera found on this device.":e.message==="NO_MEDIA"?"This browser cannot use the camera. Please open the page in Safari or Chrome.":"Could not start. Please reload the page. ("+(e.message||e)+")"}$("go").disabled=false};
+function thumbs(){const W=innerWidth,H=innerHeight;for(const m of MOVES){stage.layout(W,H,H*.8,H*.2);const F=stage.frame({motion:motionAt(m.id,m.show),dt:.016,now:0,pulse:0,scroll:0,hue:265,flash:0,rings:[]});const k=$("gl").width/W,u=stage.scale,s=u*2.35,x0=W/2-s/2,y0=H*.8-u*2.25,c=document.createElement("canvas");c.width=c.height=260;const q=c.getContext("2d"),z=260/s;q.drawImage($("gl"),x0*k,y0*k,s*k,s*k,0,0,260,260);q.lineCap=q.lineJoin="round";for(const d of["L","R"]){const p=[...F.arms[d],F.hands[d]].map(v=>[(v[0]-x0)*z,(v[1]-y0)*z]);q.strokeStyle=COL[d];q.lineWidth=7;q.beginPath();p.forEach((v,i)=>i?q.lineTo(...v):q.moveTo(...v));q.stroke();q.fillStyle="#fff";q.beginPath();q.arc(...p[3],8,0,7);q.fill()}thumb[m.id]=c}$("next").dataset.k=""}
+// ---- a make-believe player for testing without a camera: ?demo=good | still | late | lazy
+let dm=null;function demo(now){if(now-(demo.l||0)<34)return;demo.l=now;let J=dm.still;if(mode==="ready"&&T.calib||mode==="end"&&now%6000>3000)J=dm.up;if(mode==="dance"&&DEMO!=="still"){const d=DEMO==="late"?2.2:.45,b=beat()-d/BEAT;if(b>4){const k=DEMO==="lazy"?.4:.8,x=b>142?dm.up:jointsOf(motionAt("full",b).q,rest);J=x.map((j,i)=>j.map((v,c)=>c<3?dm.still[i][c]*(1-k)+v*k:1));for(const i of[0,7,8])J[i]=dm.still[i]}}
+  J=J.map(j=>j.slice());for(const i of[7,11,13,15,19,23,25,27]){const t=J[i];J[i]=J[i+1];J[i+1]=t}const n=()=>(Math.random()-.5)*.05,w=J.map(j=>({x:-j[0]+n(),y:-j[1]+n(),z:-j[2]+n()*2}));T.apply({landmarks:w.map(p=>({x:.5+p.x*.3,y:.52+p.y*.36,v:.95})),world:w,ms:10},now)}
+(async()=>{try{await loadMoves("./moves.bin?v=1");stage=await createStage($("gl"),who);const R=stage.d.R;rest=MBONES.map(n=>[R[n].x,R[n].y,R[n].z]);ref=songReference(b=>jointsOf(motionAt("full",b).q,rest),DANCE.from,DANCE.to);
+  const q=new Float32Array(88);for(let i=0;i<22;i++)q[i*4+3]=1;const st=jointsOf(q,rest);for(const[i,x,y]of[[13,.24,.22],[14,-.24,.22],[15,.26,-.02],[16,-.26,-.02],[19,.26,-.1],[20,-.26,-.1],[0,0,.68],[7,.07,.7],[8,-.07,.7]])st[i]=[x,y,i?0:.12,1];const up=st.map(j=>j.slice());for(const[i,x,y]of[[13,.3,.72],[14,-.3,.72],[15,.28,.96],[16,-.28,.96],[19,.28,1.04],[20,-.28,1.04]])up[i]=[x,y,0,1];dm={still:st,up};
+  thumbs();mode="start";$("go").disabled=false;$("go").textContent="Play";requestAnimationFrame(loop)}catch(e){$("go").textContent="Could not load";$("msg").textContent=e.message}})();
+window.G={get mode(){return mode},get res(){return res},get pts(){return pts},get lag(){return lag},beat:()=>beat(),get stars(){return starsOf(pts)},pause,resume,T};
 </script>
 </body>
 </html>
