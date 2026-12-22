@@ -59,6 +59,7 @@
   <button id="btnMirror" class="on">거울 모드</button>
   <button id="btnCalib">정면 맞추기</button>
   <button id="btnBeat">박자 정지</button>
+  <button id="btnLat">지연 맞추기</button>
   <button id="btnOffMinus" hidden>◀ 소리</button>
   <button id="btnOffPlus" hidden>소리 ▶</button>
   <button id="btnDebug">정보 보기</button>
@@ -81,7 +82,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "16";
+const VERSION = "17";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -324,7 +325,7 @@ function applyResult(r, t0){
     state.pose = lead(pose, prevRaw, dt, ["x","y"]);
     state.world = world ? lead(world, prevRawW, dt, ["x","y","z"]) : null;
     prevRaw = pose; prevRawW = world;
-    state.lastSeen = t0;
+    state.lastSeen = t0; state.poseSeq = (state.poseSeq || 0) + 1;
     trackStillness(t0);
   } else if (t0 - state.lastSeen > 400){ state.pose = null; state.world = null; resetFilters(); state.stillSince = 0; }
 }
@@ -560,10 +561,10 @@ const PATTERN = [
   ["L","M"],_,_,_,  ["R","M"],_,_,_,  ["L","M"],_,_,_,  ["R","M"],_,_,_,
   // one every 1 s
   ["L","M"],_,["R","M"],_,  ["L","M"],_,["R","M"],_,
-  // arms up joins in
-  ["L","U"],_,_,_,  ["R","U"],_,_,_,  ["L","U"],_,["R","U"],_,  ["L","M"],_,["R","U"],_,
-  // feet join in (skipped if feet are not in view)
-  ["L","F"],_,_,_,  ["R","F"],_,_,_,  ["L","F"],_,["R","F"],_,  ["L","M"],_,["R","F"],_];
+  // up joins in
+  ["L","U"],_,_,_,  ["R","U"],_,_,_,  ["L","U"],_,["R","U"],_,
+  // mixed
+  ["L","M"],_,["R","U"],_,  ["R","M"],_,["L","U"],_,  ["L","M"],_,["R","M"],_,  ["L","U"],_,["R","U"],_];
 
 function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
@@ -610,21 +611,18 @@ function updateAnchors(S, W, H){
     feet: P[27].v > 0.5 && P[28].v > 0.5,
   });
 }
-// U = hand high (diagonal above the head), M = hand middle (arm out to the side), F = foot pad on the floor
-function blockTarget(side, level){
-  const W = innerWidth, H = innerHeight, sz = noteSize(level);
-  const outDir = (x) => Math.sign(x - anch.cx) || (side === "L" ? -1 : 1);
-  let x, y;
-  if (level === "U"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*0.55; y = anch.headY - anch.shW*1.0; }   // arms up overhead
-  else if (level === "M"){ const b = anch.sh[side]; x = b[0] + outDir(b[0])*anch.shW*1.45; y = anch.shY; }              // arm straight out sideways
-  else {                                                                                                                  // lift the foot to shin height
-    const b = anch.hip[side], ank = Math.max(anch.ank.L[1], anch.ank.R[1]);
-    x = b[0] + outDir(b[0])*anch.shW*0.25; y = ank - (ank - anch.hipY)*0.4;
-  }
-  x = Math.max(sz*0.6, Math.min(W - sz*0.6, x)); y = Math.max(H*0.16, Math.min(H - sz*0.5, y));
-  return [x, y];
+// Four fixed guides, set at calibration. M = arm out to the side (wide box), U = arm up (tall box).
+function guideBase(){ return Math.max(70, anch.shW * 1.1); }
+function guide(side, level){
+  const W = innerWidth, H = innerHeight, base = guideBase(), b = anch.sh[side];
+  const out = Math.sign(b[0] - anch.cx) || (side === "L" ? -1 : 1);
+  let x, y, w, h;
+  if (level === "M"){ w = base*1.5; h = base*0.85; x = b[0] + out*anch.shW*1.5; y = anch.shY; }
+  else { w = base*0.85; h = base*1.5; x = b[0] + out*anch.shW*0.45; y = anch.headY - anch.shW*0.9 - h*0.2; }
+  x = Math.max(w/2 + 4, Math.min(W - w/2 - 4, x));
+  y = Math.max(H*0.15 + h/2, Math.min(H - h/2, y));
+  return { x, y, w, h };
 }
-function noteSize(level){ return 1.3 * Math.max(level === "F" ? 90 : 76, anch.shW * (level === "F" ? 1.2 : 1.0)); }
 function vanish(W, H){ return [W/2, H*0.12]; }
 function laneStart(side, W, H){ const m = state.mirror ? -1 : 1; const [vx, vy] = vanish(W, H); const d = side === "L" ? m : -m; return [vx + d*W*0.07, vy]; }
 function persp(z){ return 1 / (1 + 4*Math.max(0, z)); }
@@ -647,17 +645,25 @@ function drawTunnel(W, H){
 
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
-/* Hit judgement.
-   Timing only decides whether a hit counts (a wide window, because TV mirroring lags and wobbles).
-   Accuracy comes from position: how close the hand (or foot) got to the centre of the target.
-   The limb has to come in from outside; resting inside the target does not count. */
-const CAM_LAG = 0.06, WINDOW = 0.45;
-const game = { notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0, prev:{}, pops:[] };
-function resetGame(){ game.notes.clear(); Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, prev:{}, pops:[] }); }
+/* Slicing.
+   A note can be cut while it hangs at its guide: WINDOW seconds either side of its beat.
+   Cut = the hand's path between two camera frames passes through the object, moving fast enough.
+   Accuracy from position: through the middle = PERFECT, clipping it = GOOD.
+   LAT is the whole delay between the beat on this phone and the swing the camera reports
+   (TV mirroring + camera + reaction). It is measured on the "지연 맞추기" screen and saved. */
+const WINDOW = 0.4, MIN_SPEED = 2.2;          // speed in shoulder-widths per second
+const LAT_KEY = "motion-lat";
+let LAT = (() => { const v = parseFloat(localStorage.getItem(LAT_KEY)); return isFinite(v) ? v : 0.15; })();
+const game = { mode:"play", notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0,
+               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1, lat:null };
+function resetGame(){
+  game.notes.clear();
+  Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1 });
+}
 function hitSound(perfect){
   const c = beat.ctx; if (!c) return;
   const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-  o.type = "triangle"; o.frequency.setValueAtTime(perfect ? 2200 : 1500, t); o.frequency.exponentialRampToValueAtTime(400, t + 0.12);
+  o.type = "triangle"; o.frequency.setValueAtTime(perfect ? 2200 : 1500, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.12);
   g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
   o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
 }
@@ -666,7 +672,7 @@ function segDist(ax, ay, bx, by, cx, cy){
   const t = L2 ? Math.max(0, Math.min(1, ((cx-ax)*dx + (cy-ay)*dy) / L2)) : 0;
   return Math.hypot(ax + t*dx - cx, ay + t*dy - cy);
 }
-function judge(kind, x, y, side){
+function judge(kind, x, y, col){
   if (kind === "M"){ game.nM++; game.combo = 0; }
   else {
     const p = kind === "P"; p ? game.nP++ : game.nG++;
@@ -674,137 +680,245 @@ function judge(kind, x, y, side){
     game.score += (p ? 100 : 50) * Math.min(4, 1 + Math.floor(game.combo / 8));
     hitSound(p);
   }
-  game.pops.push({ kind, x, y, col:side, t:performance.now() });
+  game.pops.push({ kind, x, y, col, t:performance.now() });
 }
-function finish(n){
-  const sz = noteSize(n.level), perfR = sz * (n.level === "F" ? 0.35 : 0.3);
-  n.st.done = n.st.minD <= perfR ? "P" : "G";
-  judge(n.st.done, n.tx, n.ty, n.level === "F" ? COLOR.F : COLOR[n.side]);
+// cut a square (centre cx,cy, size sz) along the line through (px,py) with direction (dx,dy): two halves fly apart
+function splitSquare(cx, cy, sz, px, py, dx, dy, col){
+  const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+  const nx = -dy, ny = dx, h = sz/2;
+  const poly = [[cx-h,cy-h],[cx+h,cy-h],[cx+h,cy+h],[cx-h,cy+h]];
+  const side = (q) => (q[0]-px)*nx + (q[1]-py)*ny;
+  for (const sgn of [1, -1]){
+    const out = [];
+    for (let i = 0; i < 4; i++){
+      const a = poly[i], b = poly[(i+1)%4], sa = side(a)*sgn, sb = side(b)*sgn;
+      if (sa >= 0) out.push(a);
+      if ((sa >= 0) !== (sb >= 0)){ const t = sa / (sa - sb); out.push([a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t]); }
+    }
+    if (out.length < 3) continue;
+    const mx = out.reduce((s, q) => s + q[0], 0) / out.length, my = out.reduce((s, q) => s + q[1], 0) / out.length;
+    game.shards.push({ pts:out.map(q => [q[0]-mx, q[1]-my]), x:mx, y:my, vx:nx*sgn*260 + dx*120, vy:ny*sgn*260 + dy*120,
+                       rot:0, vr:sgn*(3 + Math.random()*3), col, t:performance.now() });
+  }
+  if (game.shards.length > 40) game.shards.splice(0, game.shards.length - 40);
+}
+
+/* ---- delay measurement: a flash every 2 beats, swing down on each flash ---- */
+const LAT_FLASHES = 8;
+function startLatency(){
+  audioInit();
+  if (!anch.locked){ setStatus("먼저 정면 맞추기를 끝내 주세요", "warn"); return; }
+  beat.userStopped = false; clockStart(); game.mode = "lat"; game.lat = { flashes:[], onsets:[], lastOnset:0, done:false };
+}
+function finishLatency(){
+  const L = game.lat, diffs = [];
+  for (const f of L.flashes){
+    const near = L.onsets.filter(o => o > f - 0.45 && o < f + 0.7).sort((a, c) => Math.abs(a - f) - Math.abs(c - f))[0];
+    if (near !== undefined) diffs.push(near - f);
+  }
+  diffs.sort((a, c) => a - c);
+  if (diffs.length >= 4){
+    LAT = Math.max(0, Math.min(0.6, diffs[Math.floor(diffs.length/2)]));
+    try { localStorage.setItem(LAT_KEY, String(LAT)); } catch(e){}
+    L.msg = `지연 ${Math.round(LAT*1000)}ms 저장됨 ✓  (${diffs.length}/${LAT_FLASHES}번 인식)`;
+  } else L.msg = `인식된 동작이 ${diffs.length}번뿐이에요. 다시 해 주세요`;
+  L.done = true; L.doneAt = performance.now(); clockStop();
 }
 
 function drawGame(S, W, H){
   updateAnchors(S, W, H);
-  if ((!state.calib || state.wantCalib) && beat.running){ clockStop(); resetGame(); }
+  if ((!state.calib || state.wantCalib) && beat.running){ clockStop(); resetGame(); game.mode = "play"; }
   if (!beat.ctx) return;
-  if (beat.running && anch.locked){
-    const b = heardBeats(), bLimb = b - CAM_LAG / BEAT;
-    const notes = [];
-    for (let k = Math.max(COUNT_IN, Math.floor(b) - 2); k < b + TRAVEL_BEATS + 1; k++){
-      const p = PATTERN[(k - COUNT_IN) % PATTERN.length]; if (!p) continue;
-      if (p[1] === "F" && !anch.feet) continue;                       // feet not in view: no foot notes
-      for (const side of (p[0] === "B" ? ["L","R"] : [p[0]])){
-        const id = k + side + p[1];
-        let st = game.notes.get(id); if (!st){ st = { armed:false, inside:false, minD:Infinity, done:null }; game.notes.set(id, st); }
-        const [tx, ty] = blockTarget(side, p[1]);
-        notes.push({ k, side, level:p[1], tx, ty, st, z:(k - b) / TRAVEL_BEATS });
-      }
-    }
-    const limbs = { hand:(S && S.hands) || {}, foot:(S && S.feet) || {} };
-    for (const n of notes){
-      const st = n.st; if (st.done) continue;
-      const kind = n.level === "F" ? "foot" : "hand", cur = limbs[kind][n.side], prev = game.prev[kind + n.side];
-      const sz = noteSize(n.level), goodR = sz * (n.level === "F" ? 0.7 : 0.55);
-      const dt = (bLimb - n.k) * BEAT;
-      if (cur){
-        const d = Math.hypot(cur[0] - n.tx, cur[1] - n.ty);
-        if (d > goodR){
-          if (st.inside){ finish(n); continue; }                      // went in and came out again
-          if (prev && st.armed && Math.abs(dt) <= WINDOW){             // swept straight through between two frames
-            const sd = segDist(prev[0], prev[1], cur[0], cur[1], n.tx, n.ty);
-            if (sd <= goodR){ st.minD = sd; finish(n); continue; }
-          }
-          st.armed = true;                                             // seen outside: an entry will count
-        } else if (st.armed && Math.abs(dt) <= WINDOW){
-          st.inside = true; st.minD = Math.min(st.minD, d);
-          if (prev) st.minD = Math.min(st.minD, segDist(prev[0], prev[1], cur[0], cur[1], n.tx, n.ty));
-        }
-      }
-      if (dt > WINDOW){
-        if (st.inside) finish(n);
-        else { st.done = "M"; judge("M", n.tx, n.ty, n.level === "F" ? COLOR.F : COLOR[n.side]); }
-      }
-    }
-    for (const side of ["L","R"]){ game.prev["hand" + side] = limbs.hand[side]; game.prev["foot" + side] = limbs.foot[side]; }
-    for (const key of game.notes.keys()) if (parseInt(key) < b - 6) game.notes.delete(key);
+  const now = performance.now(), nowS = now / 1000;
+  const newSample = state.poseSeq !== game.seq; game.seq = state.poseSeq;
+  const hands = (S && S.hands) || {};
+  const unit = Math.max(40, anch.shW || 60);
 
-    // where: target outline from 2 beats ahead; when: ring shrinking onto it, touching on the click
-    const ks = [...new Set(notes.filter(n => !n.st.done && n.z > -0.4).map(n => n.k))].sort((a, c) => a - c);
-    notes.sort((a, c) => c.z - a.z);
-    for (const n of notes){
-      if (n.st.done) continue;
-      if (n.k === ks[1]){                                              // next one: small and faint, no ring, no block
-        const sz = noteSize(n.level) * 0.7, col = n.level === "F" ? COLOR.F : COLOR[n.side];
-        ctx.globalAlpha = 0.3; ctx.strokeStyle = col; ctx.lineWidth = 2;
-        roundRect(n.tx - sz/2, n.ty - sz/2, sz, sz, sz*0.18); ctx.stroke(); ctx.globalAlpha = 1;
-        continue;
-      }
-      if (n.k !== ks[0]) continue;
-      const col = n.level === "F" ? COLOR.F : COLOR[n.side], sz = noteSize(n.level), foot = false;
-      if (n.z <= 1 && n.z > -0.4){
-        const a = n.z < 0 ? 1 + n.z/0.4 : Math.min(1, (1 - n.z) / 0.25);
-        ctx.globalAlpha = 0.8 * a; ctx.strokeStyle = col; ctx.lineWidth = n.st.inside ? 6 : 3;
-        if (foot){ ctx.beginPath(); ctx.ellipse(n.tx, n.ty, sz*0.6, sz*0.22, 0, 0, Math.PI*2); ctx.stroke(); }
-        else { roundRect(n.tx - sz/2, n.ty - sz/2, sz, sz, sz*0.18); ctx.stroke(); }
-        ctx.globalAlpha = 0.9 * a; ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.font = `800 ${Math.round(sz*0.42)}px -apple-system, sans-serif`;
-        const outRight = n.tx > anch.cx;
-        ctx.fillText(n.level === "U" ? "↑" : n.level === "M" ? (outRight ? "→" : "←") : "🦶", n.tx, n.ty);
-        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-        if (n.z >= 0){
-          ctx.globalAlpha = a; ctx.lineWidth = 3;
-          const g = 1 + 0.6*n.z;
-          if (foot){ ctx.beginPath(); ctx.ellipse(n.tx, n.ty, sz*0.6*g, sz*0.22*g, 0, 0, Math.PI*2); ctx.stroke(); }
-          else { ctx.beginPath(); ctx.arc(n.tx, n.ty, sz*0.62*g, 0, Math.PI*2); ctx.stroke(); }
+  // hand tracks: speed and short glowing trail; a hand lost for under 0.2 s is joined up across the gap
+  const swings = {};
+  if (newSample){
+    for (const side of ["L","R"]){
+      const h = hands[side], tr = game.track[side];
+      if (h){
+        if (tr && nowS - tr.t < 0.2){
+          const dt = Math.max(0.016, nowS - tr.t), d = Math.hypot(h[0]-tr.p[0], h[1]-tr.p[1]);
+          swings[side] = { a:tr.p, b:h, speed:d / dt / unit, dx:h[0]-tr.p[0], dy:h[1]-tr.p[1] };
         }
+        game.track[side] = { p:h, t:nowS };
+        game.trail[side].push({ x:h[0], y:h[1], t:now });
       }
-      if (n.z >= 0 && n.z <= 1){                                       // the flying block
-        const vx0 = W/2, vy0 = H*0.12, sx = vx0 + Math.sign(n.tx - vx0 || 1)*W*0.07;
-        const s = persp(n.z), x = sx + (n.tx - sx)*s, y = vy0 + (n.ty - vy0)*s, bs = sz * Math.max(0.12, s) * 0.8;
-        ctx.globalAlpha = 0.55; ctx.fillStyle = col;
-        if (foot){ ctx.beginPath(); ctx.ellipse(x, y, bs*0.6, bs*0.22, 0, 0, Math.PI*2); }
-        else roundRect(x - bs/2, y - bs/2, bs, bs, bs*0.18);
-        ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    const cur = Math.floor(b), frac = b - cur, dy = H*0.1 + 40;
-    for (let i = 0; i < 4; i++){
-      const on = cur >= 0 && (cur % 4) === i, r = on ? 8 + 5*(1 - frac) : 6;
-      ctx.fillStyle = on ? (i === 0 ? "#00f0ff" : "#ffffff") : "rgba(255,255,255,.18)";
-      ctx.beginPath(); ctx.arc(W - 120 + i*26, dy, r, 0, Math.PI*2); ctx.fill();
-    }
-    if (b >= 0 && b < COUNT_IN){
-      ctx.font = `700 ${Math.round(Math.min(W, H)*0.22)}px -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.globalAlpha = 1 - frac*0.7; ctx.fillStyle = "#ffffff"; ctx.fillText(String(COUNT_IN - cur), W/2, H*0.4);
-      ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
-      if (!anch.feet){ ctx.font = "600 14px -apple-system, sans-serif"; ctx.fillText("발이 안 보여서 발 블록은 빼요", W/2, H*0.4 + Math.min(W,H)*0.16); }
     }
   }
-  const now = performance.now();
+  for (const side of ["L","R"]){
+    const tr = game.trail[side].filter(q => now - q.t < 260); game.trail[side] = tr;
+    if (tr.length > 1){
+      for (let i = 1; i < tr.length; i++){
+        const a = 1 - (now - tr[i].t) / 260;
+        ctx.globalAlpha = a * 0.8; ctx.strokeStyle = COLOR[side]; ctx.lineWidth = 3 + 9*a; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(tr[i-1].x, tr[i-1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  if (beat.running && anch.locked && game.mode === "lat") drawLatency(W, H, now, swings);
+  else if (beat.running && anch.locked) drawPlay(W, H, swings);
+  else if (anch.locked) drawGuides(W, H, null);
+
+  // shards
+  for (const sh of game.shards){
+    const u = (now - sh.t) / 600; if (u >= 1) continue;
+    const dt = 1/60; sh.vy += 900*dt; sh.x += sh.vx*dt; sh.y += sh.vy*dt; sh.rot += sh.vr*dt;
+    ctx.save(); ctx.translate(sh.x, sh.y); ctx.rotate(sh.rot); ctx.globalAlpha = 1 - u;
+    ctx.beginPath(); sh.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+    ctx.fillStyle = sh.col; ctx.globalAlpha = (1 - u)*0.6; ctx.fill();
+    ctx.globalAlpha = 1 - u; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+  }
+  game.shards = game.shards.filter(sh => now - sh.t < 600);
+
+  // judgement pops
   game.pops = game.pops.filter(p => now - p.t < 700);
   ctx.textAlign = "center";
   for (const p of game.pops){
     const u = (now - p.t) / 700;
-    ctx.globalAlpha = 1 - u;
-    if (p.kind !== "M"){
-      ctx.strokeStyle = p.col; ctx.lineWidth = 6*(1 - u) + 1;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 40*(1 + u*1.5), 0, Math.PI*2); ctx.stroke();
-    }
-    ctx.font = "800 22px -apple-system, sans-serif";
+    ctx.globalAlpha = 1 - u; ctx.font = "800 22px -apple-system, sans-serif";
     ctx.fillStyle = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#9dffb0" : "rgba(255,255,255,.6)";
     ctx.fillText(p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS", p.x, p.y - 50 - u*20);
   }
   ctx.globalAlpha = 1;
+  // score
   const judged = game.nP + game.nG + game.nM;
-  if (judged || beat.running){
+  if (game.mode === "play" && (judged || beat.running)){
     const acc = judged ? Math.round((game.nP + game.nG*0.5) / judged * 100) : 100;
     ctx.textAlign = "right"; ctx.fillStyle = "#ffffff"; ctx.font = "800 24px -apple-system, sans-serif";
     ctx.fillText(String(game.score), W - 16, H*0.1);
     ctx.font = "600 13px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)";
     ctx.fillText(`콤보 ${game.combo} · 정확도 ${acc}% · P${game.nP} G${game.nG} M${game.nM}`, W - 16, H*0.1 + 18);
+    ctx.fillText(`지연 ${Math.round(LAT*1000)}ms`, W - 16, H*0.1 + 34);
+  }
+  if (game.lat && game.lat.done && performance.now() - game.lat.doneAt < 4000){
+    ctx.textAlign = "center"; ctx.fillStyle = "#ffffff"; ctx.font = "700 18px -apple-system, sans-serif";
+    ctx.fillText(game.lat.msg, W/2, H*0.32);
   }
   ctx.textAlign = "left";
+}
+
+function guidePath(g, scale){
+  const w = g.w*scale, h = g.h*scale;
+  roundRect(g.x - w/2, g.y - h/2, w, h, Math.min(w, h)*0.22);
+}
+function drawGuides(W, H, active){
+  for (const side of ["L","R"]) for (const level of ["M","U"]){
+    const g = guide(side, level), on = active && active.has(side + level);
+    ctx.globalAlpha = on ? 0.95 : 0.22; ctx.strokeStyle = COLOR[side]; ctx.lineWidth = on ? 4 : 2;
+    guidePath(g, 1); ctx.stroke();
+    ctx.fillStyle = COLOR[side]; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const out = g.x > anch.cx;
+    ctx.font = `800 ${Math.round(Math.min(g.w, g.h)*0.5)}px -apple-system, sans-serif`;
+    ctx.fillText(level === "U" ? "↑" : (out ? "→" : "←"), g.x, g.y - (level === "U" ? g.h*0.08 : 0));
+    ctx.font = "700 12px -apple-system, sans-serif";
+    ctx.fillText(level === "U" ? "위" : "옆", g.x, g.y + g.h/2 - 12);
+  }
+  ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+}
+
+function drawPlay(W, H, swings){
+  const b = heardBeats(), bLimb = b - LAT / BEAT, objSz = guideBase()*0.72;
+  const notes = [];
+  for (let k = Math.max(COUNT_IN, Math.floor(b) - 2); k < b + TRAVEL_BEATS + 1; k++){
+    const p = PATTERN[(k - COUNT_IN) % PATTERN.length]; if (!p) continue;
+    const id = k + p[0] + p[1];
+    let st = game.notes.get(id); if (!st){ st = { done:null }; game.notes.set(id, st); }
+    const g = guide(p[0], p[1]);
+    notes.push({ k, side:p[0], level:p[1], g, st, z:(k - b) / TRAVEL_BEATS });
+  }
+  // cuts
+  for (const n of notes){
+    const st = n.st; if (st.done) continue;
+    const dt = (bLimb - n.k) * BEAT, col = COLOR[n.side];
+    const sw = swings[n.side];
+    if (sw && Math.abs(dt) <= WINDOW && sw.speed >= MIN_SPEED){
+      const d = segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y);
+      const kind = d <= objSz*0.28 ? "P" : d <= objSz*0.8 ? "G" : null;
+      if (kind){
+        st.done = kind; judge(kind, n.g.x, n.g.y, col);
+        // cut line: through the closest point of the swing, along the swing direction
+        const L2 = sw.dx*sw.dx + sw.dy*sw.dy, t = L2 ? Math.max(0, Math.min(1, ((n.g.x-sw.a[0])*sw.dx + (n.g.y-sw.a[1])*sw.dy) / L2)) : 0.5;
+        splitSquare(n.g.x, n.g.y, objSz, sw.a[0] + t*sw.dx, sw.a[1] + t*sw.dy, sw.dx, sw.dy, col);
+        continue;
+      }
+    }
+    if (dt > WINDOW){ st.done = "M"; judge("M", n.g.x, n.g.y, col); }
+  }
+  for (const key of game.notes.keys()) if (parseInt(key) < b - 6) game.notes.delete(key);
+
+  // guides: the ones with a note on its way light up
+  const active = new Set(notes.filter(n => !n.st.done && n.z <= 1).map(n => n.side + n.level));
+  drawGuides(W, H, active);
+  // objects: fly in, arrive on the beat, hang until the window closes
+  notes.sort((a, c) => c.z - a.z);
+  for (const n of notes){
+    if (n.st.done || n.z > 1) continue;
+    const col = COLOR[n.side];
+    let x, y, sz, a = 1;
+    if (n.z >= 0){
+      const vx0 = W/2, vy0 = H*0.1, sx = vx0 + Math.sign(n.g.x - vx0 || 1)*W*0.07, s = persp(n.z);
+      x = sx + (n.g.x - sx)*s; y = vy0 + (n.g.y - vy0)*s; sz = objSz * Math.max(0.12, s);
+      // approach outline shrinking onto the guide
+      ctx.globalAlpha = Math.min(1, (1 - n.z) / 0.3) * 0.7; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      guidePath(n.g, 1 + 0.5*n.z); ctx.stroke();
+    } else {
+      x = n.g.x; y = n.g.y; sz = objSz;
+      const over = -n.z * TRAVEL_BEATS * BEAT;                 // seconds since arrival
+      a = Math.max(0.25, 1 - over / (WINDOW + 0.2));
+    }
+    ctx.globalAlpha = 0.6 * a; ctx.fillStyle = col; roundRect(x - sz/2, y - sz/2, sz, sz, sz*0.18); ctx.fill();
+    ctx.globalAlpha = a; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  drawBeatDots(W, H, b);
+}
+
+function drawBeatDots(W, H, b){
+  const cur = Math.floor(b), frac = b - cur, dy = H*0.1 + 52;
+  for (let i = 0; i < 4; i++){
+    const on = cur >= 0 && (cur % 4) === i, r = on ? 8 + 5*(1 - frac) : 6;
+    ctx.fillStyle = on ? (i === 0 ? "#00f0ff" : "#ffffff") : "rgba(255,255,255,.18)";
+    ctx.beginPath(); ctx.arc(W - 120 + i*26, dy, r, 0, Math.PI*2); ctx.fill();
+  }
+  if (b >= 0 && b < COUNT_IN){
+    ctx.font = `700 ${Math.round(Math.min(W, H)*0.22)}px -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.globalAlpha = 1 - frac*0.7; ctx.fillStyle = "#ffffff"; ctx.fillText(String(COUNT_IN - cur), W/2, H*0.4);
+    ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  }
+}
+
+function drawLatency(W, H, now, swings){
+  const L = game.lat, b = heardBeats(), nowS = now / 1000;
+  // flashes on beats COUNT_IN, +2, +4 ... ; time stamped when drawn (when it is seen/heard on this phone)
+  const idx = Math.floor((b - COUNT_IN) / 2);
+  if (b >= COUNT_IN && idx < LAT_FLASHES && L.flashes.length === idx) L.flashes.push(nowS);
+  // swing onset: a hand moving fast after a quiet moment
+  for (const side of ["L","R"]){
+    const sw = swings[side];
+    if (sw && sw.speed >= MIN_SPEED * 1.2 && nowS - L.lastOnset > 0.45){ L.onsets.push(nowS); L.lastOnset = nowS; }
+  }
+  const since = b - COUNT_IN - idx*2, flash = b >= COUNT_IN && idx < LAT_FLASHES && since < 0.35;
+  ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
+  if (flash){
+    ctx.globalAlpha = 1 - since/0.35; ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(W/2, H*0.32, Math.min(W, H)*0.18, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
+  } else {
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(W/2, H*0.32, Math.min(W, H)*0.18, 0, Math.PI*2); ctx.stroke();
+  }
+  ctx.fillStyle = "#ffffff"; ctx.font = "700 17px -apple-system, sans-serif";
+  ctx.fillText("원이 번쩍일 때 손을 휙 내려 주세요", W/2, H*0.32 + Math.min(W, H)*0.18 + 30);
+  ctx.font = "600 14px -apple-system, sans-serif";
+  ctx.fillText(`${Math.min(LAT_FLASHES, Math.max(0, idx + (b >= COUNT_IN ? 1 : 0)))} / ${LAT_FLASHES}`, W/2, H*0.32 + Math.min(W, H)*0.18 + 52);
+  ctx.textAlign = "left";
+  drawBeatDots(W, H, b);
+  if (b >= COUNT_IN + LAT_FLASHES*2) { finishLatency(); game.mode = "play"; setTimeout(() => { if (!beat.running && !beat.userStopped && anch.locked) clockStart(); }, 2500); }
 }
 
 /* ---------- Screen wake lock ---------- */
@@ -843,6 +957,7 @@ $("btnCam").addEventListener("click", async () => {
   try { await startCamera(); } catch(e){ console.error(e); }
 });
 $("btnMirror").addEventListener("click", () => { state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror); });
+$("btnLat").addEventListener("click", () => { clockStop(); resetGame(); startLatency(); });
 $("btnBeat").addEventListener("click", () => {
   audioInit();
   if (beat.running){ beat.userStopped = true; clockStop(); } else { beat.userStopped = false; clockStart(); }
