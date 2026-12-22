@@ -1,5 +1,5 @@
 // Camera -> 3D body joints, turned to face front. No picture is shown, stored or sent: only joints leave this file.
-const VERSION = "26";
+const VERSION = "33";
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = IS_IOS ? "CPU" : "GPU";
 const tlog = (t) => console.log(t);
@@ -18,12 +18,12 @@ class MediaPipeWorkerEngine {
       this.worker.onerror = (e) => reject(new Error("WORKER:" + (e.message || "load failed")));
       this.worker.onmessage = (e) => {
         const m = e.data;
-        tlog("워커: " + (m.type === "stage" ? m.text : m.type + (m.message ? " " + m.message : "")));
+        tlog("worker: " + (m.type === "stage" ? m.text : m.type + (m.message ? " " + m.message : "")));
         if (m.type === "stage") say(m.text);
         else if (m.type === "ready") { this.worker.onmessage = (ev) => this.onResult(ev.data); resolve(); }
         else if (m.type === "error") reject(new Error(m.message));
       };
-      tlog("워커에 시작 요청 (" + DELEGATE + ")");
+      tlog("worker init (" + DELEGATE + ")");
       this.worker.postMessage({ type:"init", model, delegate:DELEGATE });
     });
   }
@@ -93,7 +93,7 @@ export class Tracker {
   async camera(){ if(this.stream)this.stream.getTracks().forEach(t=>t.stop());
     this.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:this.facing,width:{ideal:640},height:{ideal:480}}});
     this.video.srcObject=this.stream; await this.video.play(); this.lastT=-1; this.movedAt=performance.now(); resetFilters(); }
-  async start(say){ say("카메라 켜는 중…"); await this.camera(); await this.boot(say); }
+  async start(say){ say("Starting the camera…"); await this.camera(); await this.boot(say); }
   async boot(say){ this.gen=(this.gen||0)+1; if(this.engine)this.engine.stop(); const e=new MediaPipeWorkerEngine(); await withTimeout(e.init("lite",say),25000,"mediapipe"); this.engine=e; this.busy=false; }
   // call once per drawn frame
   tick(now){ const v=this.video; if(!this.engine||!this.stream)return;
@@ -118,7 +118,7 @@ export class Tracker {
     const n=sub(W[0],mid(W[7],W[8]));
     this.calib={a,u,f,roll:Math.atan2(x.s.x-x.h.x,x.h.y-x.s.y),hip:x.h,spine:Math.hypot(ms.x-mh.x,ms.y-mh.y,ms.z-mh.z),nod:Math.atan2(dot(n,u),dot(n,f))}; this.want=false; this.calibAt=performance.now(); }
   // joints as a mirror would show them: x right on screen, y up, z toward the viewer; left/right swapped
-  emit(){ const C=this.calib,J=this.W.map((p,i)=>[-dot(p,C.a),dot(p,C.u),dot(p,C.f),this.P[i].v]); for(const[a,b]of SWAP){const t=J[a];J[a]=J[b];J[b]=t}
+  emit(){ const C=this.calib,J=this.W.map((p,i)=>[-dot(p,C.a),dot(p,C.u),dot(p,C.f),i>=25&&this.P[i].y>.985?0:this.P[i].v]); for(const[a,b]of SWAP){const t=J[a];J[a]=J[b];J[b]=t}
     const x=this.px(),k=C.spine/Math.max(10,Math.hypot(x.s.x-x.h.x,x.s.y-x.h.y)); let dx=x.h.x-C.hip.x,dy=x.h.y-C.hip.y; const c=Math.cos(-C.roll),s=Math.sin(-C.roll);
     const mx=(dx*c-dy*s)*k,my=(dx*s+dy*c)*k;
     this.out={J,side:-mx,up:-my,nod:C.nod}; this.seq++; }
