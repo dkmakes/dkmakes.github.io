@@ -1,6 +1,14 @@
 // 3D stage for the game: neon floor, tunnel rings and the dancer who mirrors the player.
 import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=3";
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+// recorded motion: turns of 22 bones and the travel of the hips, played on the dancer's own proportions
+export const MBONES=["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand","RightShoulder","RightArm","RightForeArm","RightHand","LeftUpLeg","LeftLeg","LeftFoot","LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"];
+const FING=[];for(const S of["Left","Right"])for(const F of["Index","Middle","Ring","Pinky"])for(let j=1;j<=3;j++)FING.push([S+"Hand"+F+j,new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,(S==="Left"?-1:1)*(j===1?.16:.26)))]);
+function applyMotion(D,m){const B=D.bones,I=D.idx,R=D.R;D.root.rotation.y=0;MBONES.forEach((n,i)=>B[I[n]].quaternion.fromArray(m.q,i*4));for(const[n,q]of FING)if(I[n]!==undefined)B[I[n]].quaternion.copy(q);
+ const k=(R.LeftUpLeg.y-R.LeftFoot.y)/m.leg;B[I.Hips].position.set(R.Hips.x+m.h[0]*k,R.Hips.y+(m.h[1]-m.rest)*k,R.Hips.z+m.h[2]*k);D.root.updateMatrixWorld(true);
+ // the shoes stay on the floor: lift the body if a foot would sink, by ankle or toe
+ let low=9;for(const S of["Left","Right"]){low=Math.min(low,B[I[S+"Foot"]].getWorldPosition(V(0,0,0)).y-R.LeftFoot.y,B[I[S+"ToeBase"]].getWorldPosition(V(0,0,0)).y-R.LeftToeBase.y)}
+ if(low<0){B[I.Hips].position.y-=low;D.root.updateMatrixWorld(true)}}
 export async function createStage(canvas,who){
 const r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:"high-performance"});r.autoClear=false;
 const cam=new THREE.PerspectiveCamera(30,1,.1,60);
@@ -27,7 +35,7 @@ function layout(w,h,floor,top){if(geo[0]===w&&geo[1]===h&&Math.abs(geo[2]-floor)
 const px=(v)=>{const p=v.clone().project(cam);return[(p.x*.5+.5)*W,(.5-p.y*.5)*H]};
 const IDLE={hip:[0,-.03,0],yaw:0,roll:0,cyaw:0,croll:0,lean:.03,head:0,hroll:0,nod:.03,hl:[.33,1.08,.12],hr:[-.33,1.08,.12],fl:[.19,0],fr:[-.19,0]};
 function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
- if(o.pose){sm=null;D.resetFollow();D.pose(o.pose)}else if(I){if(!sm)sm={J:I.J.map(j=>j.slice()),side:I.side,up:I.up,nod:I.nod};else{const k=1-Math.exp(-dt*34);for(let i=0;i<33;i++)for(let c=0;c<4;c++)sm.J[i][c]+=(I.J[i][c]-sm.J[i][c])*k;sm.side+=(I.side-sm.side)*k;sm.up+=(I.up-sm.up)*k;sm.nod=I.nod}D.follow(sm,dt)}
+ if(o.motion){sm=null;D.resetFollow();applyMotion(D,o.motion)}else if(o.pose){sm=null;D.resetFollow();D.pose(o.pose)}else if(I){if(!sm)sm={J:I.J.map(j=>j.slice()),side:I.side,up:I.up,nod:I.nod};else{const k=1-Math.exp(-dt*34);for(let i=0;i<33;i++)for(let c=0;c<4;c++)sm.J[i][c]+=(I.J[i][c]-sm.J[i][c])*k;sm.side+=(I.side-sm.side)*k;sm.up+=(I.up-sm.up)*k;sm.nod=I.nod}D.follow(sm,dt)}
  else{sm=null;D.resetFollow();const b=Math.sin(o.now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b}))}
  D.hair(dt,o.now/1000);const hx=D.hipX();U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;
  rings.forEach((m,i)=>{const g=o.rings[i];m.visible=!!g;if(g){m.position.z=-g.z*13;m.material.opacity=g.a;m.material.color.setHSL((o.hue-(g.bar?60:0))/360,1,.7)}});

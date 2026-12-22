@@ -31,9 +31,9 @@ canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
   <div id="moves"></div>
   <div class="row"><button id="play">Pause</button><button id="speed">Speed 100%</button><button id="who">Boy</button></div>
 </div>
-<div id="load"><h1>Dance preview</h1><p>Six moves and the chorus of Light Up the Night. No camera needed.</p><button id="go" disabled>Loading…</button></div>
+<div id="load"><h1>Dance preview</h1><p>Moves recorded from real dancers, to the chorus of Light Up the Night. No camera needed.</p><button id="go" disabled>Loading…</button></div>
 <script type="module">
-import { createStage } from "./stage3d.js?v=3"; import { MOVES, DANCE, poseAt, moveAt, nextMove } from "./moves.js?v=1";
+import { createStage } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=1";
 const $=(i)=>document.getElementById(i),top2=$("top"),g=top2.getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},BEAT=.5;
 let who="f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
 const BEATS=()=>what==="full"?[DANCE.from,DANCE.to]:[0,1e9];
@@ -54,15 +54,15 @@ function arms(S){ // left hand of the player is on the left of the screen; the a
     const r=Math.max(8,u*.052),q=g.createRadialGradient(...h,0,...h,r*3.4);q.addColorStop(0,COL[s]+"cc");q.addColorStop(.35,COL[s]+"44");q.addColorStop(1,COL[s]+"00");g.globalAlpha=1;g.fillStyle=q;g.beginPath();g.arc(...h,r*3.4,0,7);g.fill();g.fillStyle="#fff";g.beginPath();g.arc(...h,r*.62,0,7);g.fill();g.strokeStyle=COL[s];g.lineWidth=r*.4;g.beginPath();g.arc(...h,r,0,7);g.stroke()}g.globalAlpha=1}
 function layout(){const W=innerWidth,H=innerHeight,land=W>H&&H<560,bar=$("bar").hidden?0:$("bar").offsetHeight,head=$("head").hidden?40:$("head").offsetHeight+24;if(land)stage.layout(W,H,H*.95,H*.05);else stage.layout(W,H,H-bar-6,head)}
 function draw(now,b,dt){layout();const fr=b-Math.floor(b),chorus=what==="full"&&(b>=84&&b<112||b>=116&&b<146);
-  const S=stage.frame({pose:poseAt(what,b),dt,now,pulse:playing?Math.exp(-fr*5)*(chorus?1.6:1):0,scroll:fr,hue:chorus?300+45*Math.sin(b*Math.PI/8):265,flash:0,rings:[]});g.clearRect(0,0,innerWidth,innerHeight);arms(S)}
+  const S=stage.frame({motion:motionAt(what,b),dt,now,pulse:playing?Math.exp(-fr*5)*(chorus?1.6:1):0,scroll:fr,hue:chorus?300+45*Math.sin(b*Math.PI/8):265,flash:0,rings:[]});g.clearRect(0,0,innerWidth,innerHeight);arms(S)}
 function hud(b){let n="",x="",c=0;if(what==="full"){const m=moveAt(b),q=nextMove(b);n=m?m.name:b<84?"Get ready":b>=142?"Final pose":"";x=q&&q.in<=4?"Next: "+q.name:"";c=m?m.count:Math.floor(b)%8+1}else{n=MOVES.find(m=>m.id===what).name;c=Math.floor(b)%8+1}
   if($("name").textContent!==n)$("name").textContent=n;if($("next").textContent!==x)$("next").textContent=x;[...$("count").children].forEach((e,i)=>e.classList.toggle("on",i===c-1))}
 function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;const dt=last?Math.min(.1,(now-last)/1000):.016;last=now;let b=ac?pos():DANCE.from;if(what==="full"&&playing&&b>=DANCE.to){held=DANCE.from;start();b=held}draw(now,Math.max(0,b),dt);if(!$("head").hidden)hud(Math.max(0,b))}
 async function thumbs(){ // cards show the real dancer in the key pose of each move
   const W=innerWidth,H=innerHeight;for(const m of MOVES){const c=document.createElement("button");c.className="card";c.dataset.k=m.id;const v=document.createElement("canvas");v.width=164;v.height=156;c.append(v,m.name);c.onclick=()=>choose(m.id);$("moves").append(c);
-    stage.layout(W,H,H*.8,H*.2);const S=stage.frame({pose:poseAt(m.id,m.show+.3),dt:.016,now:0,pulse:0,scroll:0,hue:265,flash:0,rings:[]});const k=$("gl").width/W,u=stage.scale,cx=W/2,y0=H*.8-u*2.3,s=u*2.42;v.getContext("2d").drawImage($("gl"),(cx-s*.525)*k,y0*k,s*1.05*k,s*k,0,0,164,156)}
+    stage.layout(W,H,H*.8,H*.2);const S=stage.frame({motion:motionAt(m.id,m.show),dt:.016,now:0,pulse:0,scroll:0,hue:265,flash:0,rings:[]});const k=$("gl").width/W,u=stage.scale,cx=W/2,y0=H*.8-u*2.3,s=u*2.42;v.getContext("2d").drawImage($("gl"),(cx-s*.525)*k,y0*k,s*1.05*k,s*k,0,0,164,156)}
   const f=document.createElement("button");f.className="card on";f.dataset.k="full";const v=document.createElement("canvas");v.width=164;v.height=156;const q=v.getContext("2d");q.fillStyle="#00f0ff";q.font="900 74px -apple-system,sans-serif";q.textAlign="center";q.textBaseline="middle";q.fillText("♪",82,82);f.append(v,"Full dance");f.onclick=()=>choose("full");$("moves").prepend(f)}
-(async()=>{ try{stage=await createStage($("gl"),who);await thumbs();$("go").disabled=false;$("go").textContent="Start";requestAnimationFrame(loop)}catch(e){$("go").textContent="Could not load: "+e.message} })();
+(async()=>{ try{await loadMoves("./moves.bin?v=1");stage=await createStage($("gl"),who);await thumbs();$("go").disabled=false;$("go").textContent="Start";requestAnimationFrame(loop)}catch(e){$("go").textContent="Could not load: "+e.message} })();
 $("go").onclick=async()=>{ $("go").disabled=true;$("go").textContent="Loading the song…";try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
   try{info=await(await fetch("./songs/light-up-the-night.json?v=31")).json();const ab=await(await fetch("./songs/"+info.audio+"?v=31")).arrayBuffer(),b=await new Promise((o,n)=>ac.decodeAudioData(ab,o,n)),d=b.getChannelData(0);let at=0;for(let i=1;i<b.sampleRate*.3;i++)if(Math.abs(d[i])>Math.abs(d[at]))at=i;base=at/b.sampleRate+info.beat0;buf=b}catch(e){console.warn(e)}
   $("load").hidden=true;$("head").hidden=$("bar").hidden=false;choose("full")};
