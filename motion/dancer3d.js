@@ -38,9 +38,9 @@ export async function createDancer(url, fem){
   for(const [S,g] of [["Left",1],["Right",-1]]){
     const wL=(p)=>{const h=ss(.86,1.0,p.y),k=ss(.45,.6,p.y);return[["Hips",h],[S+"UpLeg",(1-h)*k],[S+"Leg",(1-h)*(1-k)]]};
     const x=g*.082;
-    loft(dens(fem?[{t:1.04,x:g*.07,z:0,a:.098,b:.118,f:.2},{t:.9,x:g*.09,z:0,a:.102,b:.115,f:.4},{t:.72,x:g*.1,z:.005,a:.098,b:.106,f:1},{t:.5,x:g*.1,z:.005,a:.1,b:.104,f:1.2},{t:.3,x:g*.1,z:-.01,a:.116,b:.116,f:1.2},{t:.17,x:g*.096,z:-.015,a:.108,b:.11,f:1.4},{t:.105,x:g*.086,z:-.015,a:.07,b:.078,f:.6},{t:.075,x:g*.084,z:-.015,a:.074,b:.082,f:.6}]
+    loft(dens(fem?[{t:1.04,x:g*.07,z:0,a:.098,b:.118,f:.2},{t:.9,x:g*.09,z:0,a:.098,b:.112,f:.4},{t:.72,x:g*.1,z:.005,a:.088,b:.1,f:1},{t:.5,x:g*.1,z:.005,a:.09,b:.098,f:1.2},{t:.3,x:g*.1,z:-.01,a:.104,b:.11,f:1.2},{t:.17,x:g*.096,z:-.015,a:.1,b:.105,f:1.4},{t:.105,x:g*.086,z:-.015,a:.07,b:.078,f:.6},{t:.075,x:g*.084,z:-.015,a:.074,b:.082,f:.6}]
       :[{t:1.04,x:g*.075,z:0,a:.1,b:.12,f:.2},{t:.9,x:g*.09,z:0,a:.11,b:.122,f:.4},{t:.7,x:g*.094,z:.005,a:.102,b:.108,f:1},{t:.5,x:g*.09,z:.008,a:.09,b:.096,f:1},{t:.32,x:g*.088,z:-.01,a:.088,b:.094,f:1.2},{t:.2,x:g*.086,z:-.015,a:.085,b:.09,f:1.8},{t:.13,x:g*.084,z:-.015,a:.078,b:.082,f:1.8},{t:.09,x:g*.083,z:-.015,a:.06,b:.068,f:.4}],34),wL,"y",40,.05,g*2);
-    if(fem) loft(dens([{t:.68,x:g*.187,z:0,a:.02,b:.05},{t:.665,x:g*.194,z:0,a:.036,b:.072},{t:.5,x:g*.194,z:0,a:.036,b:.072},{t:.48,x:g*.182,z:0,a:.02,b:.05}],8),wL,"y",20);
+    if(fem) loft(dens([{t:.68,x:g*.178,z:0,a:.02,b:.05},{t:.665,x:g*.184,z:0,a:.036,b:.072},{t:.5,x:g*.184,z:0,a:.036,b:.072},{t:.48,x:g*.174,z:0,a:.02,b:.05}],8),wL,"y",20);
     // sneakers
     loft(dens([{t:-.105,x,y:.05,a:.03,b:.045},{t:-.085,x,y:.056,a:.05,b:.06},{t:-.02,x,y:.075,a:.056,b:.082},{t:.05,x,y:.062,a:.06,b:.067},{t:.13,x:x+g*.005,y:.046,a:.062,b:.05},{t:.19,x:x+g*.004,y:.038,a:.052,b:.04},{t:.215,x,y:.034,a:.028,b:.026}],16),()=>[[S+"Foot",1]],"z",28);
     const wA=(p)=>{const X=Math.abs(p.x),s=ss(.08,.2,X),e=ss(.38,.48,X);return[["Spine2",1-s],[S+"Arm",s*(1-e)],[S+"ForeArm",s*e]]};
@@ -71,10 +71,11 @@ export async function createDancer(url, fem){
       const x=s.x,o=s.o,wx=5.2+2.2*Math.sin(t*1.3)+.9*Math.sin(t*1.7+s.ph*.3)+1.1*Math.sin(t*3.1+s.ph),wy=1.2+.9*Math.sin(t*2.3+s.ph)-7,wz=-.8;
       const ax=(hA.x-x[0])/S,ay=(hA.y-x[1])/S,az=(hA.z-x[2])/S;
       for(let q=0;q<S;q++){x[0]+=ax;x[1]+=ay;x[2]+=az;
-        for(let k=1;k<N;k++)for(let c=0;c<3;c++){const i=k*3+c,v=(x[i]-o[i])*damp;o[i]=x[i];x[i]+=Math.max(-.12,Math.min(.12,v))+(c===0?wx:c===1?wy:wz)*h2}
+        for(let k=1;k<N;k++)for(let c=0;c<3;c++){const i=k*3+c,v=(x[i]-o[i])*damp;o[i]=x[i];x[i]+=Math.max(-.035,Math.min(.035,v))+(c===0?wx:c===1?wy:wz)*h2}
         for(let r=0;r<3;r++)for(let k=1;k<N;k++){const a=k*3-3,b=k*3;let dx=x[b]-x[a],dy=x[b+1]-x[a+1],dz=x[b+2]-x[a+2];const l=Math.hypot(dx,dy,dz)||1e-6,e=(l-L)/l,f=k===1?1:.5;
           x[b]-=dx*e*f;x[b+1]-=dy*e*f;x[b+2]-=dz*e*f;if(k>1){x[a]+=dx*e*.5;x[a+1]+=dy*e*.5;x[a+2]+=dz*e*.5}
           dx=x[b]-hC.x;dy=x[b+1]-hC.y;dz=x[b+2]-hC.z;let m=Math.hypot(dx,dy,dz)||1e-6;if(m<.1){const g=(.1-m)/m;x[b]+=dx*g;x[b+1]+=dy*g;x[b+2]+=dz*g}
+          if(x[b+1]>hC.y+.05)x[b+1]=hC.y+.05;
           m=Math.hypot((x[b]-hS.x)*.75,(x[b+1]-hS.y)*.35,x[b+2]-hS.z);if(m<.125){const g=.125-m;x[b]+=hB.x*g;x[b+1]+=hB.y*g;x[b+2]+=hB.z*g}}}
       const at=s.m.geometry.attributes.position,A=at.array;let ux=1,uy=0,uz=0;
       for(let k=0;k<N;k++){const a=Math.max(0,k-1)*3,b=Math.min(N-1,k+1)*3;let tx=x[b]-x[a],ty=x[b+1]-x[a+1],tz=x[b+2]-x[a+2],l=Math.hypot(tx,ty,tz)||1;tx/=l;ty/=l;tz/=l;
@@ -105,7 +106,7 @@ export async function createDancer(url, fem){
       for(const F of["Index","Middle","Ring","Pinky"])for(let j=1;j<=3;j++){const n=S+"Hand"+F+j;if(idx[n]!==undefined)bones[idx[n]].quaternion.copy(Q(0,0,-g*(j===1?.12:.2)*(F==="Ring"||F==="Pinky"?1.6:.8)))}}
     root.rotation.y=yaw;root.updateMatrixWorld(true)}
   // ---- follow the player: J = 33 joints [x,y,z,visibility] in metres (screen right, up, toward viewer)
-  const st={x:0,lift:0,plant:{Left:null,Right:null},dir:{},footYaw:{Left:.45,Right:-.45},bad:0};
+  const st={x:0,lift:0,plant:{Left:null,Right:null},dir:{},footYaw:{Left:.45,Right:-.45},legK:1,legs:true};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), UP=V(0,1,0);
   const frameQ=(x,y)=>{const Y=y.clone().normalize(),X=x.clone().addScaledVector(Y,-x.dot(Y)).normalize(),Z=V().crossVectors(X,Y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z))};
   function follow(o,dt){ const J=(i)=>V(o.J[i][0],o.J[i][1],o.J[i][2]),vis=(i)=>o.J[i][3]; root.rotation.y=0;
@@ -127,12 +128,16 @@ export async function createDancer(url, fem){
       aim(S+"Hand",S+"HandMiddle1",hd,false);
       for(const F of["Index","Middle","Ring","Pinky"])for(let j=1;j<=3;j++){const n=S+"Hand"+F+j;if(idx[n]!==undefined)bones[idx[n]].quaternion.copy(Q(0,0,-g*(j===1?.12:.2)))}}
     // legs: first straight from the joints, then feet are planted so they do not slide or shake
-    const foot={}; for(const[S,g,h,k,a]of[["Left",1,23,25,27],["Right",-1,24,26,28]]){const no=vis(k)<.4,na=vis(a)<.4; const th=J(k).sub(J(h)).normalize(),sh=J(a).sub(J(k)).normalize();
-      aim(S+"UpLeg",S+"Leg",no?V(g*.12,-1,.03).normalize():th,no);aim(S+"Leg",S+"Foot",na||no?V(g*.05,-1,-.03).normalize():sh,na||no); foot[S]={p:pos(S+"Foot"),k:pos(S+"Leg"),h:pos(S+"UpLeg")}}
-    const low=Math.min(foot.Left.p.y,foot.Right.p.y),ks=1-Math.exp(-dt*14); st.x+=(clamp(o.side*1.05,-1.3,1.3)-st.x)*ks; const lift=Math.max(0,o.up-.06)*1.1; st.lift+=(lift-st.lift)*(1-Math.exp(-dt*22));
+    // if knees or ankles are out of the picture the guesses are wild: ease into a relaxed stand instead
+    const seen=Math.min(vis(25),vis(26),vis(27),vis(28)); if(st.legs&&seen<.45)st.legs=false; else if(!st.legs&&seen>.6)st.legs=true;
+    st.legK+=((st.legs?1:0)-st.legK)*(1-Math.exp(-dt*7)); const lk=st.legK;
+    const foot={}; for(const[S,g,h,k,a]of[["Left",1,23,25,27],["Right",-1,24,26,28]]){ const th=V(g*.11,-1,.05).normalize().lerp(J(k).sub(J(h)).normalize(),lk).normalize(),sh=V(g*.05,-1,-.05).normalize().lerp(J(a).sub(J(k)).normalize(),lk).normalize();
+      aim(S+"UpLeg",S+"Leg",th,false);aim(S+"Leg",S+"Foot",sh,false); foot[S]={p:pos(S+"Foot"),k:pos(S+"Leg"),h:pos(S+"UpLeg")}}
+    const low=Math.min(foot.Left.p.y,foot.Right.p.y),ks=1-Math.exp(-dt*14); st.x+=(clamp(o.side*1.05,-1.3,1.3)-st.x)*ks; const lift=Math.max(0,o.up-.06)*1.1*lk; st.lift+=(lift-st.lift)*(1-Math.exp(-dt*22));
     const rest=R.LeftFoot.y,shift=rest-low+st.lift; bones[idx.Hips].position.set(R.Hips.x+st.x,R.Hips.y+shift,R.Hips.z);
     for(const[S,g,a,t]of[["Left",1,27,31],["Right",-1,28,32]]){const f=foot[S];f.p.x+=st.x;f.k.x+=st.x;f.h.x+=st.x;f.p.y+=shift;f.k.y+=shift;f.h.y+=shift;
       const hi=f.p.y-rest,L=st.plant[S]; let T=f.p.clone(); if(hi<.05&&st.lift<.02)T.y=rest;
+      {const mid=R.Hips.x+st.x,o1=(T.x-mid)*g,min=.185; if(o1<min&&o1>-.12)T.x=mid+g*(min-(min-o1)*.25)}   // keep a little space between the feet so the legs read as two
       if(L&&T.y===rest&&Math.hypot(L.x-T.x,L.z-T.z)<.11){L.x+=(T.x-L.x)*Math.min(1,dt*1.2);L.z+=(T.z-L.z)*Math.min(1,dt*1.2);L.y+=(rest-L.y)*Math.min(1,dt*20);T.copy(L)}
       else if(L){L.lerp(T,1-Math.exp(-dt*24));T.copy(L)} else st.plant[S]=T.clone();
       const axis=T.clone().sub(f.h).normalize(),pole=f.k.clone().sub(f.h);pole.addScaledVector(axis,-pole.dot(axis));const pl=pole.length();pole.addScaledVector(V(g*.3,0,1).normalize(),Math.max(.02,.12-pl));

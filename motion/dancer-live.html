@@ -11,7 +11,7 @@ button.on{border-color:#00f0ff}#go{background:#00d8ea;color:#04121a;border:0;fon
 #top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 .pill{background:rgba(12,8,30,.78);border-radius:11px;padding:9px 13px;font-size:15px;font-weight:600;word-break:keep-all}.warn{color:#ffd66b}.ok{color:#7dffb0}#perf{font:600 13px/1.5 ui-monospace,Menlo,monospace;text-align:right;white-space:pre;color:#d5ccf3}
 #bar{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 10px}
-#stick{position:fixed;right:12px;top:calc(98px + env(safe-area-inset-top));width:104px;height:138px;background:rgba(12,8,30,.7);border-radius:12px;pointer-events:none}
+#stick{position:fixed;left:12px;top:calc(66px + env(safe-area-inset-top));width:104px;height:138px;background:rgba(12,8,30,.7);border-radius:12px;pointer-events:none}
 @media (orientation:landscape) and (max-height:560px){#bar{right:auto;left:calc(10px + env(safe-area-inset-left));bottom:10px;flex-direction:column;flex-wrap:nowrap;gap:6px;padding:0}#top{left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right))}#stick{right:calc(12px + env(safe-area-inset-right))}}
 #err{position:fixed;left:8px;right:8px;top:30%;background:#6d0a20;padding:12px;border-radius:10px;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto}
 </style>
@@ -23,7 +23,7 @@ button.on{border-color:#00f0ff}#go{background:#00d8ea;color:#04121a;border:0;fon
 <div id="start"><h1>3D 댄서 시험</h1><p>카메라 앞에 전신이 보이게 서면 댄서가 내 동작을 따라 해요. 영상은 보여 주지도, 저장하지도, 보내지도 않아요.</p><button id="go">카메라 시작</button><div id="msg"></div></div>
 <div id="err" hidden></div>
 <script type="module">
-import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=1"; import { Tracker } from "./tracker.js?v=1";
+import * as THREE from "three"; import { createDancer } from "./dancer3d.js?v=2"; import { Tracker } from "./tracker.js?v=1";
 const $=(i)=>document.getElementById(i),V=(x,y,z)=>new THREE.Vector3(x,y,z),PR=new URLSearchParams(location.search),DEMO=PR.get("demo");
 const fail=(e)=>{console.error(e);$("err").hidden=false;$("err").textContent="오류가 났어요. 이 화면을 캡처해서 보내 주세요.\n\n"+(e&&(e.stack||e.message)||e)};
 addEventListener("error",e=>fail(e.error||e.message));addEventListener("unhandledrejection",e=>fail(e.reason));$("err").onclick=()=>$("err").hidden=true;
