@@ -71,3 +71,16 @@ export function match(ref, P, b0, b1, l0, l1, part = "arms", step = .04, only){
       if (!best.seen || s > best.score) Object.assign(best, { score:s, lag:l, flipped:m, seen:true, detail:c }); } }
   return best;
 }
+/* ---------- judging while the song plays ----------
+   The player may run behind (reaction, or a TV that shows the picture late). The delay is found from the dance itself.
+   It is taken as it comes at the start; later a big change needs two moves in a row that agree, because moves repeat themselves. */
+export class Judge {
+  constructor(ref, P, from){ this.ref = ref; this.P = P; this.from = from; this.lag = .5; this.sure = false; this.hint = null; }
+  delay(e){ const a = Math.max(this.from, e - 16); if (e - a < 8) return; const { ref, P } = this, m = match(ref, P, a, e, 0, 3.4, "arms", .06), h = match(ref, P, a, e, Math.max(0, this.lag - .35), this.lag + .35, "arms", .06);
+    if (!this.sure){ if (m.score > .24){ this.lag = h.score > m.score - .1 ? h.lag : m.lag; this.sure = true; } return; }
+    if (m.score > .28 && m.score > h.score + .12 && Math.abs(m.lag - this.lag) > .6){ if (this.hint !== null && Math.abs(this.hint - m.lag) < .4){ this.lag = m.lag; this.hint = null; } else this.hint = m.lag; return; }
+    this.hint = null; if (h.score > .24) this.lag += (h.lag - this.lag)*.5; }
+  move(b, e, fresh){ const { ref, P } = this, L = this.lag; let a = match(ref, P, b, e, Math.max(0, L - .45), L + .45);
+    if (fresh){ const c = match(ref, P, b, e, L + 1.5, L + 2.4); c.score *= .85; if (c.score > a.score) a = c; }           // a new move picked up half a phrase late is still a good start
+    const legs = a.seen && P.legsSeen(b*BEAT, e*BEAT + a.lag) ? match(ref, P, b, e, Math.max(0, a.lag - .25), a.lag + .25, "legs", .05, a.flipped).score : 0; return { ...a, legs }; }
+}
