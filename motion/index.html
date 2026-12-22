@@ -83,7 +83,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "19";
+const VERSION = "20";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -420,6 +420,19 @@ function displayPoints(M){
   });
 }
 
+// any error is shown on screen (top of the page) so it can be photographed and reported
+let lastError = "";
+function showError(e){
+  const m = (e && (e.stack || e.message)) || String(e);
+  if (m === lastError) return; lastError = m; tlog("오류: " + m);
+  let el = document.getElementById("errbox");
+  if (!el){ el = document.createElement("pre"); el.id = "errbox";
+    el.style.cssText = "position:fixed;left:8px;right:8px;top:48px;z-index:99;max-height:40vh;overflow:auto;background:rgba(120,0,20,.92);color:#fff;font:11px/1.35 ui-monospace,monospace;padding:8px;border-radius:8px;white-space:pre-wrap;margin:0";
+    el.onclick = () => el.remove(); document.body.appendChild(el); }
+  el.textContent = "v" + VERSION + " 오류 (누르면 닫혀요)\n" + m.slice(0, 900);
+}
+window.addEventListener("error", (ev) => showError(ev.error || ev.message));
+window.addEventListener("unhandledrejection", (ev) => showError(ev.reason));
 function loop(){
   requestAnimationFrame(loop);
   const now = performance.now();
@@ -431,7 +444,7 @@ function loop(){
     const gen = state.engineGen;
     state.engine.process(video, t0)
       .then((r) => { if (gen === state.engineGen) applyResult(r, t0); })
-      .catch((e) => console.warn(e))
+      .catch((e) => { console.warn(e); showError(e); })
       .finally(() => { if (gen === state.engineGen) state.busy = false; });
   }
   if (state.ready && state.busy && now - state.busySince > 3000) restartEngine();
@@ -442,7 +455,7 @@ function loop(){
       ? `${state.fps.toFixed(0)} fps · 인식 ${state.inferMs.toFixed(0)} ms · ${eng}${eng === "MediaPipe" ? " " + DELEGATE : ""} · ${video.videoWidth}×${video.videoHeight}`
       : `${state.fps.toFixed(0)} fps · ${eng}`;
   }
-  draw(now); updateStatus();
+  try { draw(now); updateStatus(); } catch(e){ showError(e); }
 }
 
 /* ---------- Drawing ---------- */
@@ -1118,7 +1131,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 /* ---------- UI ---------- */
 $("go").addEventListener("click", async () => {
   const msg = $("msg"); $("go").disabled = true;
-  audioInit();
+  try { audioInit(); } catch(e){ showError(e); }
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("NO_MEDIA");
     beatStart(); tlog("시작 · 버전 " + VERSION);
