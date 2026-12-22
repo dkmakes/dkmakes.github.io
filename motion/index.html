@@ -60,6 +60,7 @@
   <button id="btnCalib">정면 맞추기</button>
   <button id="btnBeat">박자 정지</button>
   <button id="btnLat">지연 맞추기</button>
+  <button id="btnVoice" class="on">음성 켜짐</button>
   <button id="btnOffMinus" hidden>◀ 소리</button>
   <button id="btnOffPlus" hidden>소리 ▶</button>
   <button id="btnDebug">정보 보기</button>
@@ -82,7 +83,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "18";
+const VERSION = "19";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -448,7 +449,7 @@ function loop(){
 function draw(now){
   const W = innerWidth, H = innerHeight;
   ctx.clearRect(0,0,W,H);
-  if (beat.running) drawTunnel(W, H); else drawFloor(W, H, now);
+  drawStage(W, H, now);
   const M = makeMapper();
   if (state.debug){ ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1; ctx.strokeRect(M.ox, M.oy, M.dw, M.dh); }
   const S = state.pose ? drawAvatar(M) : null;
@@ -456,39 +457,86 @@ function draw(now){
   if (state.debug && state.pose) drawDebug(state.pose);
 }
 
+/* ---------- drawing helpers: colours and cached glow sprites (cheap to stamp every frame) ---------- */
+function rgb(hex){ const n = parseInt(hex.slice(1), 16); return [(n>>16)&255, (n>>8)&255, n&255]; }
+function hexA(hex, a){ const [r,g,b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; }
+function shade(hex, f){ const [r,g,b] = rgb(hex); return `rgb(${Math.round(r*f)},${Math.round(g*f)},${Math.round(b*f)})`; }
+const glowCache = new Map();
+function glow(hex){
+  let c = glowCache.get(hex); if (c) return c;
+  c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, hexA(hex, 0.9)); gr.addColorStop(0.35, hexA(hex, 0.35)); gr.addColorStop(1, hexA(hex, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); glowCache.set(hex, c); return c;
+}
+function stampGlow(hex, x, y, r, a){ ctx.globalAlpha = a; ctx.drawImage(glow(hex), x - r, y - r, r*2, r*2); }
+
 function drawAvatar(M){
-  // faint full-body ghost so the player knows where they stand; bright hand orbs are the stars
+  // neon mannequin: capsule limbs with a neon rim, helmet with a visor, glowing gloves (left blue, right pink)
   const P = state.pose, S = displayPoints(M);
-  const lw = Math.max(4, Math.min(M.dw, M.dh) * 0.018);
-  const fade = (i) => Math.max(0, Math.min(1, (P[i].v - 0.3) / 0.4));     // limbs leaving the picture fade out
+  const fade = (i) => Math.max(0, Math.min(1, (P[i].v - 0.3) / 0.4));
+  const u = Math.max(30, Math.hypot(S[11][0]-S[12][0], S[11][1]-S[12][1]));          // shoulder width on screen
+  const now = performance.now(), flash = game.flashT ? Math.max(0, 1 - (now - game.flashT)/250) : 0;
+  const BODY = "rgba(24,28,70,0.9)";
+  const lerp = (a, b, t) => [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t];
   ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.shadowBlur = 0;
-  ctx.lineWidth = lw * 2.4;
-  for (const [a,b,side] of BONES){
-    const v = Math.min(fade(a), fade(b)); if (v <= 0) continue;
-    ctx.globalAlpha = 0.22 * v; ctx.strokeStyle = COLOR[side];
-    ctx.beginPath(); ctx.moveTo(S[a][0], S[a][1]); ctx.lineTo(S[b][0], S[b][1]); ctx.stroke();
+  const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  function limb(a, b, w, col){
+    const v = Math.min(fade(a), fade(b)); if (v <= 0) return;
+    ctx.globalAlpha = v;
+    ctx.strokeStyle = hexA(col, Math.min(1, 0.55 + flash*0.45)); ctx.lineWidth = w + 5; seg(S[a], S[b]);
+    ctx.strokeStyle = BODY; ctx.lineWidth = w; seg(S[a], S[b]);
+    ctx.strokeStyle = hexA(col, 0.28); ctx.lineWidth = Math.max(1.5, w*0.16); seg(S[a], S[b]);
   }
+  // legs and shoes
+  for (const [h, k, a, t, side] of [[23,25,27,31,"L"],[24,26,28,32,"R"]]){
+    limb(h, k, u*0.3, COLOR[side]); limb(k, a, u*0.24, COLOR[side]);
+    if (fade(a) > 0 && fade(t) > 0){ ctx.globalAlpha = fade(a); ctx.strokeStyle = COLOR[side]; ctx.lineWidth = u*0.2; seg(S[a], S[t]); }
+  }
+  // torso: broad shoulders, narrow waist
+  if (fade(11) > 0 && fade(12) > 0 && fade(23) > 0 && fade(24) > 0){
+    const sL = lerp(S[12], S[11], 1.1), sR = lerp(S[11], S[12], 1.1);
+    const wL = lerp(lerp(S[11], S[23], 0.62), lerp(S[12], S[24], 0.62), 0.12), wR = lerp(lerp(S[12], S[24], 0.62), lerp(S[11], S[23], 0.62), 0.12);
+    const hL = lerp(S[24], S[23], 1.05), hR = lerp(S[23], S[24], 1.05);
+    ctx.globalAlpha = 1; ctx.beginPath();
+    [sL, wL, hL, hR, wR, sR].forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+    ctx.fillStyle = BODY; ctx.fill();
+    ctx.strokeStyle = hexA(COLOR.c, Math.min(1, 0.7 + flash*0.3)); ctx.lineWidth = 3; ctx.stroke();
+    const core = lerp(lerp(S[11], S[12], 0.5), lerp(S[23], S[24], 0.5), 0.3);           // chest core grows with the combo
+    stampGlow(COLOR.c, core[0], core[1], u*(0.35 + Math.min(game.combo, 20)*0.02), 0.6 + flash*0.4);
+    ctx.globalAlpha = 1; ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(core[0], core[1], u*0.05, 0, Math.PI*2); ctx.fill();
+  }
+  // arms
+  limb(11, 13, u*0.22, COLOR.L); limb(13, 15, u*0.18, COLOR.L);
+  limb(12, 14, u*0.22, COLOR.R); limb(14, 16, u*0.18, COLOR.R);
+  // head: helmet with a visor that turns with the face
   if (fade(0) > 0 && fade(11) > 0 && fade(12) > 0){
-    const [nx,ny] = S[0], r = Math.hypot(S[11][0]-S[12][0], S[11][1]-S[12][1]) * 0.32;
-    ctx.globalAlpha = 0.22; ctx.strokeStyle = COLOR.c;
-    ctx.beginPath(); ctx.arc(nx, ny - r*0.15, r, 0, Math.PI*2); ctx.stroke();
+    const ears = fade(7) > 0 && fade(8) > 0 ? lerp(S[7], S[8], 0.5) : S[0];
+    const r = u*0.34, hc = [ears[0], Math.min(S[0][1], ears[1]) - u*0.08];
+    const neckTop = [hc[0], hc[1] + r*0.9], neckBot = lerp(S[11], S[12], 0.5);
+    ctx.globalAlpha = 1; ctx.strokeStyle = BODY; ctx.lineWidth = u*0.16; seg(neckBot, neckTop);
+    ctx.beginPath(); ctx.arc(hc[0], hc[1], r, 0, Math.PI*2); ctx.fillStyle = BODY; ctx.fill();
+    ctx.strokeStyle = hexA(COLOR.c, Math.min(1, 0.8 + flash*0.2)); ctx.lineWidth = 3; ctx.stroke();
+    const turn = Math.max(-r*0.3, Math.min(r*0.3, (S[0][0] - ears[0]) * 0.8));
+    const vw = r*1.45, vh = r*0.42, vx = hc[0] + turn - vw/2, vy = hc[1] - r*0.12 - vh/2;
+    const vg = ctx.createLinearGradient(vx, 0, vx + vw, 0); vg.addColorStop(0, COLOR.L); vg.addColorStop(1, COLOR.R);
+    roundRect(vx, vy, vw, vh, vh/2); ctx.fillStyle = vg; ctx.fill();
+    ctx.globalAlpha = 0.7; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(vx + vw*0.2, vy + vh*0.3); ctx.lineTo(vx + vw*0.45, vy + vh*0.3); ctx.stroke();
   }
-  // hands: a bit past the wrist, along the forearm
-  const hands = {};
+  // gloves
+  const hands = {}, boost = 1 + Math.min(game.combo, 20)/20*0.8;
   for (const [w, e, side] of [[15,13,"L"],[16,14,"R"]]){
     const v = fade(w); if (v <= 0) continue;
     const x = S[w][0] + (S[w][0] - S[e][0]) * 0.3, y = S[w][1] + (S[w][1] - S[e][1]) * 0.3;
     hands[side] = [x, y];
-    const R = Math.max(18, lw * 5.5);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-    g.addColorStop(0, "#ffffff"); g.addColorStop(0.28, "#ffffff"); g.addColorStop(0.45, COLOR[side]); g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.globalAlpha = v; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI*2); ctx.fill();
+    const R = Math.max(14, u*0.26);
+    stampGlow(COLOR[side], x, y, R*2.4*boost, v*0.85);
+    ctx.globalAlpha = v; ctx.fillStyle = COLOR[side]; ctx.beginPath(); ctx.arc(x, y, R*0.6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x, y, R*0.32, 0, Math.PI*2); ctx.fill();
   }
   const feet = {};
-  for (const [an, toe, side] of [[27,31,"L"],[28,32,"R"]]){
-    if (fade(an) <= 0) continue;
-    feet[side] = fade(toe) > 0 ? [(S[an][0]+S[toe][0])/2, (S[an][1]+S[toe][1])/2] : S[an];
-  }
+  for (const [an, toe, side] of [[27,31,"L"],[28,32,"R"]]) if (fade(an) > 0) feet[side] = fade(toe) > 0 ? lerp(S[an], S[toe], 0.5) : S[an];
   ctx.globalAlpha = 1;
   S.hands = hands; S.feet = feet;
   return S;
@@ -570,6 +618,7 @@ function audioInit(){                       // must run inside a tap (iOS rule)
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e){}   // play even with the silent switch on
   if (!beat.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (AC) beat.ctx = new AC(); }
   if (beat.ctx && beat.ctx.state !== "running") beat.ctx.resume();
+  try { if (window.speechSynthesis && !audioInit.spoke){ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); audioInit.spoke = true; } } catch(e){}
 }
 /* Drum loop, all synthesised and scheduled ahead on the audio clock, so the beat is never late.
    kick on every beat, snare on 2 and 4, hi-hats on 8ths, and a clap on every beat where an object arrives. */
@@ -658,16 +707,38 @@ function vanish(W, H){ return [W/2, H*0.12]; }
 function laneStart(side, W, H){ const m = state.mirror ? -1 : 1; const [vx, vy] = vanish(W, H); const d = side === "L" ? m : -m; return [vx + d*W*0.07, vy]; }
 function persp(z){ return 1 / (1 + 4*Math.max(0, z)); }
 
-function drawTunnel(W, H){
+function drawStage(W, H, now){
+  const run = beat.running && beat.ctx, b = run ? heardBeats() : now/1000/BEAT*0.5;
+  const frac = b - Math.floor(b), pulse = run && b >= 0 ? Math.exp(-frac*5) : 0;
+  const hue = 275 - Math.min(game.combo || 0, 30)*2.7;                  // purple -> cyan as the combo grows
+  const horizon = H*0.5, vx = W/2;
+  ctx.save();
+  const band = ctx.createLinearGradient(0, horizon - H*0.12, 0, horizon + H*0.05);
+  band.addColorStop(0, `hsla(${hue},100%,60%,0)`); band.addColorStop(0.75, `hsla(${hue},100%,60%,${0.12 + pulse*0.18})`); band.addColorStop(1, `hsla(${hue},100%,60%,0)`);
+  ctx.fillStyle = band; ctx.fillRect(0, horizon - H*0.12, W, H*0.17);
+  ctx.lineWidth = 1;
+  for (let i = -14; i <= 14; i++){
+    ctx.strokeStyle = `hsla(${hue},100%,65%,${0.14 + pulse*0.2})`;
+    ctx.beginPath(); ctx.moveTo(vx + i*W*0.015, horizon); ctx.lineTo(vx + i*W*0.14, H); ctx.stroke();
+  }
+  for (let k = 0; k < 12; k++){
+    const t = (k + frac) / 12, y = horizon + (H - horizon)*t*t;
+    ctx.strokeStyle = `hsla(${hue},100%,65%,${(0.1 + pulse*0.35) * t})`; ctx.lineWidth = 1 + t*1.5;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.restore();
+  if (run) drawTunnel(W, H, hue, pulse);
+}
+function drawTunnel(W, H, hue, pulse){
   const [vx, vy] = vanish(W, H), b = heardBeats();
   const bw = W*0.96, bh = H*0.86, bx = (W-bw)/2, by = H*0.1;
   ctx.save(); ctx.lineWidth = 1;
-  ctx.strokeStyle = "rgba(140,80,255,.25)";
+  ctx.strokeStyle = `hsla(${hue},100%,65%,0.15)`;
   for (const [x,y] of [[bx,by],[bx+bw,by],[bx,by+bh],[bx+bw,by+bh]]){ ctx.beginPath(); ctx.moveTo(vx,vy); ctx.lineTo(x,y); ctx.stroke(); }
   for (let k = Math.floor(b); k < b + TRAVEL_BEATS*1.25; k++){
     const z = (k - b) / TRAVEL_BEATS; if (z < 0) continue;
-    const s = persp(z), a = Math.max(0, 1 - z) * (k % 4 === 0 ? 0.9 : 0.45);
-    ctx.strokeStyle = `rgba(${k % 4 === 0 ? "0,240,255" : "160,110,255"},${a.toFixed(3)})`;
+    const s = persp(z), a = Math.max(0, 1 - z) * (k % 4 === 0 ? 0.55 : 0.25);
+    ctx.strokeStyle = `hsla(${k % 4 === 0 ? hue - 60 : hue},100%,70%,${a.toFixed(3)})`;
     ctx.lineWidth = k % 4 === 0 ? 2 : 1;
     ctx.strokeRect(vx + (bx - vx)*s, vy + (by - vy)*s, bw*s, bh*s);
   }
@@ -686,10 +757,10 @@ const WINDOW = 0.4, MIN_SPEED = 2.2;          // speed in shoulder-widths per se
 const LAT_KEY = "motion-lat";
 let LAT = (() => { const v = parseFloat(localStorage.getItem(LAT_KEY)); return isFinite(v) ? v : 0.15; })();
 const game = { mode:"play", notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0,
-               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1, lat:null };
+               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, lat:null, voice:true };
 function resetGame(){
   game.notes.clear();
-  Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1, dts:[] });
+  Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, dts:[] });
 }
 function hitSound(perfect, k){
   const c = beat.ctx; if (!c) return;
@@ -708,6 +779,23 @@ function segDist(ax, ay, bx, by, cx, cy){
   const t = L2 ? Math.max(0, Math.min(1, ((cx-ax)*dx + (cy-ay)*dy) / L2)) : 0;
   return Math.hypot(ax + t*dx - cx, ay + t*dy - cy);
 }
+const VOICE = { P:["Perfect!", "Awesome!", "Amazing!", "Great!", "Wow!"], G:["Good!", "Nice!", "Okay!", "Not bad!"] };
+let lastSaid = "";
+function say(text){
+  try {
+    const ss = window.speechSynthesis; if (!ss || !game.voice) return;
+    if (ss.speaking) ss.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US"; u.rate = 1.1 + Math.random()*0.2; u.pitch = 1 + Math.random()*0.35; u.volume = 1;
+    ss.speak(u); lastSaid = text;
+  } catch(e){}
+}
+function maybeSay(kind){
+  if (game.combo > 0 && game.combo % 10 === 0){ say(`${game.combo} combo!`); return; }
+  if (Math.random() > (kind === "P" ? 0.35 : 0.2)) return;          // only now and then, so it stays fresh
+  const list = VOICE[kind].filter(t => t !== lastSaid);
+  say(list[Math.floor(Math.random()*list.length)]);
+}
 function judge(kind, x, y, col, k, dtMs){
   if (kind === "M"){ game.nM++; game.combo = 0; }
   else {
@@ -715,29 +803,59 @@ function judge(kind, x, y, col, k, dtMs){
     game.combo++; game.best = Math.max(game.best, game.combo);
     game.score += (p ? 100 : 50) * Math.min(4, 1 + Math.floor(game.combo / 8));
     hitSound(p, k);
+    if (p) game.flashT = performance.now();
+    maybeSay(kind);
   }
   game.pops.push({ kind, x, y, col, dtMs, t:performance.now() });
   if (dtMs !== undefined){ (game.dts = game.dts || []).push(dtMs); if (game.dts.length > 16) game.dts.shift(); }
 }
 // cut a square (centre cx,cy, size sz) along the line through (px,py) with direction (dx,dy): two halves fly apart
-function splitSquare(cx, cy, sz, px, py, dx, dy, col){
+function drawJelly(x, y, sz, col, tSec, arrow, alpha){
+  const r = sz/2, w = Math.sin(tSec*9 + x*0.01)*0.06;
+  stampGlow(col, x, y, r*1.9, 0.5*alpha);
+  ctx.globalAlpha = alpha*0.6; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5;            // balloon string
+  ctx.beginPath(); ctx.moveTo(x, y + r*(1 - w)); ctx.quadraticCurveTo(x + r*0.25, y + r*1.35, x - r*0.1, y + r*1.7); ctx.stroke();
+  ctx.globalAlpha = alpha; ctx.fillStyle = shade(col, 0.7);                                  // knot
+  ctx.beginPath(); ctx.moveTo(x - r*0.1, y + r*1.08); ctx.lineTo(x + r*0.1, y + r*1.08); ctx.lineTo(x, y + r*0.93); ctx.closePath(); ctx.fill();
+  const g = ctx.createRadialGradient(x - r*0.3, y - r*0.35, r*0.05, x, y, r*1.15);
+  g.addColorStop(0, "rgba(255,255,255,0.95)"); g.addColorStop(0.28, hexA(col, 0.95)); g.addColorStop(1, shade(col, 0.42));
+  ctx.beginPath(); ctx.ellipse(x, y, r*(1 + w), r*(1 - w)*1.06, 0, 0, Math.PI*2);
+  ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.85)";                                                   // shine
+  ctx.beginPath(); ctx.ellipse(x - r*0.38, y - r*0.45, r*0.22, r*0.11, -0.6, 0, Math.PI*2); ctx.fill();
+  if (arrow){
+    ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `900 ${Math.round(r*0.95)}px -apple-system, sans-serif`; ctx.fillText(arrow, x, y + r*0.06);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  }
+  ctx.globalAlpha = 1;
+}
+// cut a jelly (centre cx,cy, size sz) along the line through (px,py) in direction (dx,dy)
+function splitJelly(cx, cy, sz, px, py, dx, dy, col, perfect){
   const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
-  const nx = -dy, ny = dx, h = sz/2;
-  const poly = [[cx-h,cy-h],[cx+h,cy-h],[cx+h,cy+h],[cx-h,cy+h]];
+  const nx = -dy, ny = dx, r = sz/2, now = performance.now();
+  const poly = Array.from({ length:20 }, (_, i) => [cx + r*Math.cos(i/20*Math.PI*2), cy + r*1.03*Math.sin(i/20*Math.PI*2)]);
   const side = (q) => (q[0]-px)*nx + (q[1]-py)*ny;
   for (const sgn of [1, -1]){
     const out = [];
-    for (let i = 0; i < 4; i++){
-      const a = poly[i], b = poly[(i+1)%4], sa = side(a)*sgn, sb = side(b)*sgn;
+    for (let i = 0; i < poly.length; i++){
+      const a = poly[i], b = poly[(i+1) % poly.length], sa = side(a)*sgn, sb = side(b)*sgn;
       if (sa >= 0) out.push(a);
       if ((sa >= 0) !== (sb >= 0)){ const t = sa / (sa - sb); out.push([a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t]); }
     }
     if (out.length < 3) continue;
     const mx = out.reduce((s, q) => s + q[0], 0) / out.length, my = out.reduce((s, q) => s + q[1], 0) / out.length;
-    game.shards.push({ pts:out.map(q => [q[0]-mx, q[1]-my]), x:mx, y:my, vx:nx*sgn*260 + dx*120, vy:ny*sgn*260 + dy*120,
-                       rot:0, vr:sgn*(3 + Math.random()*3), col, t:performance.now() });
+    game.shards.push({ pts:out.map(q => [q[0]-mx, q[1]-my]), x:mx, y:my, vx:nx*sgn*280 + dx*140, vy:ny*sgn*280 + dy*140 - 120,
+                       rot:0, vr:sgn*(3 + Math.random()*3), col, t:now });
   }
+  const nDrops = perfect ? 18 : 11;
+  for (let i = 0; i < nDrops; i++){
+    const a = Math.random()*Math.PI*2, sp = 180 + Math.random()*(perfect ? 420 : 300);
+    game.drops.push({ x:cx, y:cy, vx:Math.cos(a)*sp + dx*150, vy:Math.sin(a)*sp + dy*150 - 150, r:2.5 + Math.random()*(perfect ? 6 : 4), col, t:now });
+  }
+  game.slashes.push({ x:px, y:py, dx, dy, len:sz*1.6, t:now });
   if (game.shards.length > 40) game.shards.splice(0, game.shards.length - 40);
+  if (game.drops.length > 80) game.drops.splice(0, game.drops.length - 80);
 }
 
 /* ---- delay measurement: a flash every 2 beats, swing down on each flash ---- */
@@ -808,24 +926,54 @@ function drawGame(S, W, H){
     const dt = 1/60; sh.vy += 900*dt; sh.x += sh.vx*dt; sh.y += sh.vy*dt; sh.rot += sh.vr*dt;
     ctx.save(); ctx.translate(sh.x, sh.y); ctx.rotate(sh.rot); ctx.globalAlpha = 1 - u;
     ctx.beginPath(); sh.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
-    ctx.fillStyle = sh.col; ctx.globalAlpha = (1 - u)*0.6; ctx.fill();
-    ctx.globalAlpha = 1 - u; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    ctx.fillStyle = sh.col; ctx.globalAlpha = (1 - u)*0.85; ctx.fill();
+    ctx.globalAlpha = 1 - u; ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
   }
   game.shards = game.shards.filter(sh => now - sh.t < 600);
+  for (const d of game.drops){
+    const u = (now - d.t) / 650; if (u >= 1) continue;
+    const dt = 1/60; d.vy += 1100*dt; d.x += d.vx*dt; d.y += d.vy*dt;
+    stampGlow(d.col, d.x, d.y, d.r*3, (1 - u)*0.6);
+    ctx.globalAlpha = 1 - u; ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(d.x, d.y, d.r*0.55, 0, Math.PI*2); ctx.fill();
+  }
+  game.drops = game.drops.filter(d => now - d.t < 650);
+  for (const sl of game.slashes){
+    const u = (now - sl.t) / 180; if (u >= 1) continue;
+    const ax = sl.x - sl.dx*sl.len/2, ay = sl.y - sl.dy*sl.len/2, bx = sl.x + sl.dx*sl.len/2, by = sl.y + sl.dy*sl.len/2;
+    ctx.lineCap = "round";
+    ctx.globalAlpha = (1 - u)*0.35; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.globalAlpha = 1 - u; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  }
+  game.slashes = game.slashes.filter(sl => now - sl.t < 180);
+  ctx.globalAlpha = 1;
 
-  // judgement pops
-  game.pops = game.pops.filter(p => now - p.t < 700);
-  ctx.textAlign = "center";
+  // judgement pops: neon words that pop in and float up
+  game.pops = game.pops.filter(p => now - p.t < 750);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   for (const p of game.pops){
-    const u = (now - p.t) / 700;
-    ctx.globalAlpha = 1 - u; ctx.font = "800 22px -apple-system, sans-serif";
-    ctx.fillStyle = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#9dffb0" : "rgba(255,255,255,.6)";
-    ctx.fillText(p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS", p.x, p.y - 50 - u*20);
+    const u = (now - p.t) / 750, sc = u < 0.12 ? 1.5 - (u/0.12)*0.5 : 1, y = p.y - 60 - u*26;
+    const word = p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS";
+    const tone = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#7dffa8" : "#9a9ab0";
+    ctx.save(); ctx.translate(p.x, y); ctx.scale(sc, sc); ctx.globalAlpha = 1 - u*u;
+    ctx.font = `900 ${p.kind === "M" ? 22 : 30}px -apple-system, sans-serif`;
+    ctx.strokeStyle = hexA(tone, 0.45); ctx.lineWidth = 9; ctx.strokeText(word, 0, 0);
+    ctx.strokeStyle = tone; ctx.lineWidth = 3; ctx.strokeText(word, 0, 0);
+    ctx.fillStyle = "#ffffff"; ctx.fillText(word, 0, 0);
     if (p.dtMs !== undefined){
-      ctx.font = "700 14px -apple-system, sans-serif"; ctx.fillStyle = "#ffffff";
-      const d = p.dtMs;
-      ctx.fillText(Math.abs(d) <= 50 ? "정박" : d < 0 ? `빠름 ${-d}ms` : `느림 ${d}ms`, p.x, p.y - 30 - u*20);
+      const d = p.dtMs; ctx.font = "700 13px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.8)";
+      ctx.fillText(Math.abs(d) <= 50 ? "정박" : d < 0 ? `빠름 ${-d}ms` : `느림 ${d}ms`, 0, 24);
     }
+    ctx.restore();
+  }
+  ctx.textBaseline = "alphabetic";
+  // combo, top centre
+  if (game.mode === "play" && game.combo >= 3){
+    const cy = H*0.11;
+    ctx.globalAlpha = 1; ctx.font = "900 40px -apple-system, sans-serif";
+    ctx.strokeStyle = `hsla(${275 - Math.min(game.combo, 30)*2.7},100%,65%,0.7)`; ctx.lineWidth = 6; ctx.strokeText(String(game.combo), W/2, cy);
+    ctx.fillStyle = "#ffffff"; ctx.fillText(String(game.combo), W/2, cy);
+    ctx.font = "800 12px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.fillText("COMBO", W/2, cy + 18);
   }
   ctx.globalAlpha = 1;
   // score
@@ -887,7 +1035,7 @@ function drawPlay(W, H, swings){
         st.done = kind; judge(kind, n.g.x, n.g.y, col, n.k, Math.round(dt*1000));
         // cut line: through the closest point of the swing, along the swing direction
         const L2 = sw.dx*sw.dx + sw.dy*sw.dy, t = L2 ? Math.max(0, Math.min(1, ((n.g.x-sw.a[0])*sw.dx + (n.g.y-sw.a[1])*sw.dy) / L2)) : 0.5;
-        splitSquare(n.g.x, n.g.y, objSz, sw.a[0] + t*sw.dx, sw.a[1] + t*sw.dy, sw.dx, sw.dy, col);
+        splitJelly(n.g.x, n.g.y, objSz, sw.a[0] + t*sw.dx, sw.a[1] + t*sw.dy, sw.dx, sw.dy, col, kind === "P");
         continue;
       }
     }
@@ -915,19 +1063,18 @@ function drawPlay(W, H, swings){
       const over = -n.z * TRAVEL_BEATS * BEAT;                 // seconds since arrival
       a = Math.max(0.25, 1 - over / (WINDOW + 0.2));
     }
-    ctx.globalAlpha = 0.6 * a; ctx.fillStyle = col; roundRect(x - sz/2, y - sz/2, sz, sz, sz*0.18); ctx.fill();
-    ctx.globalAlpha = a; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+    drawJelly(x, y, sz, col, performance.now()/1000, sz > objSz*0.45 ? (n.level === "U" ? "↑" : (n.g.x > anch.cx ? "→" : "←")) : null, a);
   }
   ctx.globalAlpha = 1;
   drawBeatDots(W, H, b);
 }
 
 function drawBeatDots(W, H, b){
-  const cur = Math.floor(b), frac = b - cur, dy = H*0.1 + 52;
+  const cur = Math.floor(b), frac = b - cur, dy = state.debug ? 170 : 66;
   for (let i = 0; i < 4; i++){
     const on = cur >= 0 && (cur % 4) === i, r = on ? 8 + 5*(1 - frac) : 6;
     ctx.fillStyle = on ? (i === 0 ? "#00f0ff" : "#ffffff") : "rgba(255,255,255,.18)";
-    ctx.beginPath(); ctx.arc(W - 120 + i*26, dy, r, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(22 + i*24, dy, r, 0, Math.PI*2); ctx.fill();
   }
   if (b >= 0 && b < COUNT_IN){
     ctx.font = `700 ${Math.round(Math.min(W, H)*0.22)}px -apple-system, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -1000,6 +1147,11 @@ $("btnCam").addEventListener("click", async () => {
   try { await startCamera(); } catch(e){ console.error(e); }
 });
 $("btnMirror").addEventListener("click", () => { state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror); });
+$("btnVoice").addEventListener("click", () => {
+  audioInit(); game.voice = !game.voice;
+  $("btnVoice").textContent = game.voice ? "음성 켜짐" : "음성 꺼짐"; $("btnVoice").classList.toggle("on", game.voice);
+  if (game.voice) say("Let's go!");
+});
 $("btnLat").addEventListener("click", () => { clockStop(); resetGame(); startLatency(); });
 $("btnBeat").addEventListener("click", () => {
   audioInit();
