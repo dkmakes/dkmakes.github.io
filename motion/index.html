@@ -82,7 +82,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "17";
+const VERSION = "18";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -571,18 +571,49 @@ function audioInit(){                       // must run inside a tap (iOS rule)
   if (!beat.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (AC) beat.ctx = new AC(); }
   if (beat.ctx && beat.ctx.state !== "running") beat.ctx.resume();
 }
-function clickAt(time, accent){
+/* Drum loop, all synthesised and scheduled ahead on the audio clock, so the beat is never late.
+   kick on every beat, snare on 2 and 4, hi-hats on 8ths, and a clap on every beat where an object arrives. */
+let noiseBuf = null;
+function noise(){
+  if (!noiseBuf){ const c = beat.ctx; noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1; }
+  const src = beat.ctx.createBufferSource(); src.buffer = noiseBuf; return src;
+}
+function env(g, t, peak, decay){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + decay); }
+function kick(t, vol){
   const c = beat.ctx, o = c.createOscillator(), g = c.createGain();
-  o.type = "sine"; o.frequency.value = accent ? 1600 : 1000;
-  g.gain.setValueAtTime(0.0001, time);
-  g.gain.exponentialRampToValueAtTime(accent ? 0.6 : 0.35, time + 0.002);
-  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
-  o.connect(g); g.connect(c.destination); o.start(time); o.stop(time + 0.09);
+  o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+  env(g, t, vol, 0.3); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.32);
+}
+function noiseHit(t, type, freq, q, vol, decay){
+  const c = beat.ctx, n = noise(), f = c.createBiquadFilter(), g = c.createGain();
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  env(g, t, vol, decay); n.connect(f); f.connect(g); g.connect(c.destination); n.start(t); n.stop(t + decay + 0.02);
+}
+function snare(t){ noiseHit(t, "bandpass", 1800, 0.8, 0.45, 0.16); const c = beat.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = 190; env(g, t, 0.25, 0.08); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.1); }
+function hat(t, vol){ noiseHit(t, "highpass", 7500, 0.7, vol, 0.04); }
+function clap(t){ for (const d of [0, 0.012, 0.024]) noiseHit(t + d, "bandpass", 1300, 1.2, 0.7, 0.11); }
+function stick(t, accent){
+  const c = beat.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = "square"; o.frequency.value = accent ? 1800 : 1300; env(g, t, 0.25, 0.05);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.07);
+}
+function noteAt(n){                          // is there an object arriving on beat n?
+  if (n < COUNT_IN) return false;
+  if (game.mode === "lat") return (n - COUNT_IN) % 2 === 0 && (n - COUNT_IN) / 2 < LAT_FLASHES;
+  return !!PATTERN[(n - COUNT_IN) % PATTERN.length];
+}
+function scheduleBeat(n, t){
+  if (n < COUNT_IN){ stick(t, n === 0); return; }                       // count-in: sticks only
+  const bar = (n - COUNT_IN) % 4;
+  kick(t, bar === 0 ? 0.9 : 0.6);
+  if (bar === 1 || bar === 3) snare(t);
+  hat(t, 0.12); hat(t + BEAT/2, 0.08);
+  if (noteAt(n)) clap(t);
 }
 function scheduleClicks(){
   const c = beat.ctx; if (!c || !beat.running) return;
   while (beat.t0 + beat.nextIdx*BEAT < c.currentTime + 0.15){
-    clickAt(beat.t0 + beat.nextIdx*BEAT, beat.nextIdx % 4 === 0);
+    scheduleBeat(beat.nextIdx, beat.t0 + beat.nextIdx*BEAT);
     beat.nextIdx++;
   }
 }
@@ -658,29 +689,35 @@ const game = { mode:"play", notes:new Map(), score:0, combo:0, best:0, nP:0, nG:
                track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1, lat:null };
 function resetGame(){
   game.notes.clear();
-  Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1 });
+  Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], seq:-1, dts:[] });
 }
-function hitSound(perfect){
+function hitSound(perfect, k){
   const c = beat.ctx; if (!c) return;
-  const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-  o.type = "triangle"; o.frequency.setValueAtTime(perfect ? 2200 : 1500, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.12);
-  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
+  // a soft "whoosh": no sharp attack, so a little lateness is hard to hear.
+  // If the cut came before the beat, it is placed exactly on the beat.
+  const beatT = k !== undefined ? beat.t0 + k*BEAT : 0;
+  const t = Math.max(c.currentTime + 0.005, beatT);
+  const n = noise(), f = c.createBiquadFilter(), g = c.createGain();
+  f.type = "bandpass"; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(perfect ? 4200 : 3000, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.2);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(perfect ? 0.55 : 0.4, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  n.connect(f); f.connect(g); g.connect(c.destination); n.start(t); n.stop(t + 0.25);
 }
 function segDist(ax, ay, bx, by, cx, cy){
   const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
   const t = L2 ? Math.max(0, Math.min(1, ((cx-ax)*dx + (cy-ay)*dy) / L2)) : 0;
   return Math.hypot(ax + t*dx - cx, ay + t*dy - cy);
 }
-function judge(kind, x, y, col){
+function judge(kind, x, y, col, k, dtMs){
   if (kind === "M"){ game.nM++; game.combo = 0; }
   else {
     const p = kind === "P"; p ? game.nP++ : game.nG++;
     game.combo++; game.best = Math.max(game.best, game.combo);
     game.score += (p ? 100 : 50) * Math.min(4, 1 + Math.floor(game.combo / 8));
-    hitSound(p);
+    hitSound(p, k);
   }
-  game.pops.push({ kind, x, y, col, t:performance.now() });
+  game.pops.push({ kind, x, y, col, dtMs, t:performance.now() });
+  if (dtMs !== undefined){ (game.dts = game.dts || []).push(dtMs); if (game.dts.length > 16) game.dts.shift(); }
 }
 // cut a square (centre cx,cy, size sz) along the line through (px,py) with direction (dx,dy): two halves fly apart
 function splitSquare(cx, cy, sz, px, py, dx, dy, col){
@@ -784,6 +821,11 @@ function drawGame(S, W, H){
     ctx.globalAlpha = 1 - u; ctx.font = "800 22px -apple-system, sans-serif";
     ctx.fillStyle = p.kind === "P" ? "#ffe066" : p.kind === "G" ? "#9dffb0" : "rgba(255,255,255,.6)";
     ctx.fillText(p.kind === "P" ? "PERFECT" : p.kind === "G" ? "GOOD" : "MISS", p.x, p.y - 50 - u*20);
+    if (p.dtMs !== undefined){
+      ctx.font = "700 14px -apple-system, sans-serif"; ctx.fillStyle = "#ffffff";
+      const d = p.dtMs;
+      ctx.fillText(Math.abs(d) <= 50 ? "정박" : d < 0 ? `빠름 ${-d}ms` : `느림 ${d}ms`, p.x, p.y - 30 - u*20);
+    }
   }
   ctx.globalAlpha = 1;
   // score
@@ -794,7 +836,8 @@ function drawGame(S, W, H){
     ctx.fillText(String(game.score), W - 16, H*0.1);
     ctx.font = "600 13px -apple-system, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)";
     ctx.fillText(`콤보 ${game.combo} · 정확도 ${acc}% · P${game.nP} G${game.nG} M${game.nM}`, W - 16, H*0.1 + 18);
-    ctx.fillText(`지연 ${Math.round(LAT*1000)}ms`, W - 16, H*0.1 + 34);
+    const avg = game.dts && game.dts.length ? Math.round(game.dts.reduce((a, c) => a + c, 0) / game.dts.length) : null;
+    ctx.fillText(`지연 ${Math.round(LAT*1000)}ms` + (avg === null ? "" : ` · 평균 ${avg > 0 ? "느림 " + avg : avg < 0 ? "빠름 " + (-avg) : "정박 "}ms`), W - 16, H*0.1 + 34);
   }
   if (game.lat && game.lat.done && performance.now() - game.lat.doneAt < 4000){
     ctx.textAlign = "center"; ctx.fillStyle = "#ffffff"; ctx.font = "700 18px -apple-system, sans-serif";
@@ -841,7 +884,7 @@ function drawPlay(W, H, swings){
       const d = segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y);
       const kind = d <= objSz*0.28 ? "P" : d <= objSz*0.8 ? "G" : null;
       if (kind){
-        st.done = kind; judge(kind, n.g.x, n.g.y, col);
+        st.done = kind; judge(kind, n.g.x, n.g.y, col, n.k, Math.round(dt*1000));
         // cut line: through the closest point of the swing, along the swing direction
         const L2 = sw.dx*sw.dx + sw.dy*sw.dy, t = L2 ? Math.max(0, Math.min(1, ((n.g.x-sw.a[0])*sw.dx + (n.g.y-sw.a[1])*sw.dy) / L2)) : 0.5;
         splitSquare(n.g.x, n.g.y, objSz, sw.a[0] + t*sw.dx, sw.a[1] + t*sw.dy, sw.dx, sw.dy, col);
