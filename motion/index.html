@@ -60,7 +60,7 @@
   <button id="btnCalib">정면 맞추기</button>
   <button id="btnBeat">박자 정지</button>
   <button id="btnLat">지연 맞추기</button>
-  <button id="btnVoice">음성 (준비 중)</button>
+  <button id="btnVoice" class="on">음성 켜짐</button>
   <button id="btnOffMinus" hidden>◀ 소리</button>
   <button id="btnOffPlus" hidden>소리 ▶</button>
   <button id="btnDebug">정보 보기</button>
@@ -83,7 +83,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "21";
+const VERSION = "22";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -692,6 +692,8 @@ function scheduleClicks(){
 function clockStart(){
   if (!beat.ctx) return;
   beat.t0 = beat.ctx.currentTime + 0.4; beat.nextIdx = 0; beat.running = true; resetGame();
+  const go = voiceBuf.letsgo && voiceBuf.letsgo[0];
+  if (go) say("letsgo", beat.t0 + COUNT_IN*BEAT - go.duration - 0.05);
   clearInterval(beat.timer); beat.timer = setInterval(scheduleClicks, 25); scheduleClicks();
   $("btnBeat").textContent = "박자 정지";
 }
@@ -780,7 +782,7 @@ const WINDOW = 0.4, MIN_SPEED = 2.2;          // speed in shoulder-widths per se
 const LAT_KEY = "motion-lat";
 let LAT = (() => { const v = parseFloat(localStorage.getItem(LAT_KEY)); return isFinite(v) ? v : 0.15; })();
 const game = { mode:"play", notes:new Map(), score:0, combo:0, best:0, nP:0, nG:0, nM:0,
-               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, lat:null, voice:false };
+               track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, lat:null, voice:true };
 function resetGame(){
   game.notes.clear();
   Object.assign(game, { score:0, combo:0, best:0, nP:0, nG:0, nM:0, track:{}, trail:{ L:[], R:[] }, pops:[], shards:[], drops:[], slashes:[], seq:-1, dts:[] });
@@ -802,22 +804,42 @@ function segDist(ax, ay, bx, by, cx, cy){
   const t = L2 ? Math.max(0, Math.min(1, ((cx-ax)*dx + (cy-ay)*dy) / L2)) : 0;
   return Math.hypot(ax + t*dx - cx, ay + t*dy - cy);
 }
-const VOICE = { P:["Perfect!", "Awesome!", "Amazing!", "Great!", "Wow!"], G:["Good!", "Nice!", "Okay!", "Not bad!"] };
-let lastSaid = "";
-function say(text){
-  return;   // iPhone: speech synthesis takes over the audio session and freezes the camera. Recorded voice clips will replace this.
-  try {
-    const ss = window.speechSynthesis; if (!ss || !game.voice) return;
-    if (ss.speaking) ss.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US"; u.rate = 1.1 + Math.random()*0.2; u.pitch = 1 + Math.random()*0.35; u.volume = 1;
-    ss.speak(u); lastSaid = text;
-  } catch(e){}
+/* Announcer voice: recorded clips (female Skye, male Harrison) played through Web Audio.
+   Web Audio does not take over the iPhone audio session, so the camera keeps running. */
+const VOICE_KEYS = ["perfect","awesome","amazing","great","wow","good","nice","notbad","combo10","combo20","combo30","unstoppable","letsgo","welldone"];
+const VOICE_SET = { P:["perfect","awesome","amazing","great","wow"], G:["good","nice","notbad"] };
+const voiceBuf = {};            // key -> [female, male]
+let lastSaid = "", voiceBusyUntil = 0;
+async function loadVoices(){
+  if (!beat.ctx || loadVoices.started) return; loadVoices.started = true;
+  for (const k of VOICE_KEYS){
+    voiceBuf[k] = [];
+    for (const g of ["f","m"]){
+      try {
+        const r = await fetch(`./voice/${g}_${k}.mp3?v=${VERSION}`);
+        const ab = await r.arrayBuffer();
+        const buf = await new Promise((res, rej) => beat.ctx.decodeAudioData(ab, res, rej));
+        voiceBuf[k].push(buf);
+      } catch(e){ console.warn("voice", k, g, e); }
+    }
+  }
+}
+function say(key, when){
+  if (!game.voice || !beat.ctx) return;
+  const list = voiceBuf[key]; if (!list || !list.length) return;
+  const buf = list[Math.floor(Math.random()*list.length)];
+  const c = beat.ctx, src = c.createBufferSource(), g = c.createGain();
+  src.buffer = buf; g.gain.value = 0.95; src.connect(g); g.connect(c.destination);
+  const t = Math.max(c.currentTime + 0.01, when || 0);
+  src.start(t); lastSaid = key; voiceBusyUntil = t + buf.duration;
 }
 function maybeSay(kind){
-  if (game.combo > 0 && game.combo % 10 === 0){ say(`${game.combo} combo!`); return; }
-  if (Math.random() > (kind === "P" ? 0.35 : 0.2)) return;          // only now and then, so it stays fresh
-  const list = VOICE[kind].filter(t => t !== lastSaid);
+  const c = game.combo;
+  if (c > 0 && c % 50 === 0){ say("unstoppable"); return; }
+  if (c === 10 || c === 20 || c === 30){ say("combo" + c); return; }
+  if (beat.ctx && beat.ctx.currentTime < voiceBusyUntil) return;          // never talk over itself
+  if (Math.random() > (kind === "P" ? 0.35 : 0.2)) return;                 // only now and then, so it stays fresh
+  const list = VOICE_SET[kind].filter(k => k !== lastSaid);
   say(list[Math.floor(Math.random()*list.length)]);
 }
 function judge(kind, x, y, col, k, dtMs){
@@ -899,7 +921,7 @@ function finishLatency(){
   if (diffs.length >= 4){
     LAT = Math.max(0, Math.min(0.6, diffs[Math.floor(diffs.length/2)]));
     try { localStorage.setItem(LAT_KEY, String(LAT)); } catch(e){}
-    L.msg = `지연 ${Math.round(LAT*1000)}ms 저장됨 ✓  (${diffs.length}/${LAT_FLASHES}번 인식)`;
+    L.msg = `지연 ${Math.round(LAT*1000)}ms 저장됨 ✓  (${diffs.length}/${LAT_FLASHES}번 인식)`; say("welldone");
   } else L.msg = `인식된 동작이 ${diffs.length}번뿐이에요. 다시 해 주세요`;
   L.done = true; L.doneAt = performance.now(); clockStop();
 }
@@ -1054,7 +1076,8 @@ function drawPlay(W, H, swings){
     const sw = swings[n.side];
     if (sw && Math.abs(dt) <= WINDOW && sw.speed >= MIN_SPEED){
       const d = segDist(sw.a[0], sw.a[1], sw.b[0], sw.b[1], n.g.x, n.g.y);
-      const kind = d <= objSz*0.28 ? "P" : d <= objSz*0.8 ? "G" : null;
+      const bonus = sw.speed > 5 ? 1.15 : 1;                    // a big, fast swing is rewarded
+      const kind = d <= objSz*0.42*bonus ? "P" : d <= objSz*0.85*bonus ? "G" : null;
       if (kind){
         st.done = kind; judge(kind, n.g.x, n.g.y, col, n.k, Math.round(dt*1000));
         // cut line: through the closest point of the swing, along the swing direction
@@ -1142,7 +1165,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 /* ---------- UI ---------- */
 $("go").addEventListener("click", async () => {
   const msg = $("msg"); $("go").disabled = true;
-  try { audioInit(); } catch(e){ showError(e); }
+  try { audioInit(); loadVoices(); } catch(e){ showError(e); }
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("NO_MEDIA");
     beatStart(); tlog("시작 · 버전 " + VERSION);
@@ -1172,7 +1195,9 @@ $("btnCam").addEventListener("click", async () => {
 });
 $("btnMirror").addEventListener("click", () => { state.mirror = !state.mirror; $("btnMirror").classList.toggle("on", state.mirror); });
 $("btnVoice").addEventListener("click", () => {
-  setStatus("음성은 녹음된 목소리로 바꿔서 다음 버전에 넣을게요", "warn");
+  audioInit(); loadVoices(); game.voice = !game.voice;
+  $("btnVoice").textContent = game.voice ? "음성 켜짐" : "음성 꺼짐"; $("btnVoice").classList.toggle("on", game.voice);
+  if (game.voice) say("letsgo");
 });
 $("btnLat").addEventListener("click", () => { clockStop(); resetGame(); startLatency(); });
 $("btnBeat").addEventListener("click", () => {
