@@ -84,7 +84,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "25";
+const VERSION = "26";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -536,7 +536,7 @@ function drawAvatar(M){
   const down = sub(hC, sC), dl = len(down), dn = [down[0]/dl, down[1]/dl];
   // --- hair (behind everything) ---
   const ears = ok(7, 8) ? lerp(S[7], S[8], 0.5) : S[0];
-  const headC = [ears[0], Math.min(S[0][1], ears[1]) - u*0.04], headR = u*0.3;
+  const headC = [ears[0], ears[1] + u*0.02], headR = u*0.4;
   if (fem && ok(0, 11, 12)){
     const side = across[0] >= 0 ? -1 : 1;                              // hair flows out to the side away from the raised arm side... kept fixed for a stable look
     const anchor = add(headC, [side*headR*0.5, -headR*0.35]);
@@ -594,8 +594,13 @@ function drawAvatar(M){
     }
     g.closePath(); g.fill();
     // collar / neck
-    const neckTop = add(headC, [0, headR*0.7]);
-    ribbon(g, [[add(sC, dn, -u*0.02), u*(fem ? 0.13 : 0.2)], [neckTop, u*(fem ? 0.11 : 0.15)]]);
+    const neckTop = add(headC, [0, headR*0.55]), nw = u*(fem ? 0.26 : 0.32);
+    ribbon(g, [[add(sC, dn, u*0.05), nw], [neckTop, nw*0.85]]);
+    // trapezius: from the sides of the neck down to the shoulders
+    const nb = add(sC, dn, -u*0.08), nL = add(nb, across, nw/(2*len(across))), nR = add(nb, across, -nw/(2*len(across)));
+    g.beginPath(); g.moveTo(nL[0], nL[1]); g.quadraticCurveTo(lerp(nL, sL, 0.5)[0], nL[1], sL[0], sL[1] + u*0.02);
+    g.lineTo(lerp(sL, hL, 0.25)[0], lerp(sL, hL, 0.25)[1]); g.lineTo(lerp(sR, hR, 0.25)[0], lerp(sR, hR, 0.25)[1]);
+    g.lineTo(sR[0], sR[1] + u*0.02); g.quadraticCurveTo(lerp(nR, sR, 0.5)[0], nR[1], nR[0], nR[1]); g.closePath(); g.fill();
   }
   // --- arms: sleeves and hands ---
   for (const [s0, e, w, idx] of [[11, 13, 15, 19], [12, 14, 16, 20]]){
@@ -611,12 +616,12 @@ function drawAvatar(M){
   }
   // --- head, cap ---
   if (ok(0, 11, 12)){
-    g.beginPath(); g.ellipse(headC[0], headC[1], headR*0.86, headR, 0, 0, Math.PI*2); g.fill();
+    g.beginPath(); g.ellipse(headC[0], headC[1], headR*0.78, headR, 0, 0, Math.PI*2); g.fill();
     const turn = Math.max(-1, Math.min(1, (S[0][0] - ears[0]) / (headR*0.6)));   // which way the face points
     const capTop = add(headC, [0, -headR*0.25]);
-    g.beginPath(); g.ellipse(capTop[0], capTop[1], headR*1.0, headR*0.85, 0, Math.PI, 0); g.fill();     // crown
+    g.beginPath(); g.ellipse(capTop[0], capTop[1], headR*0.86, headR*0.78, 0, Math.PI, 0); g.fill();     // crown
     const bs = Math.abs(turn) > 0.15 ? Math.sign(turn) : (across[0] >= 0 ? 1 : -1);
-    g.beginPath(); g.ellipse(capTop[0] + bs*headR*1.15, capTop[1] + headR*0.12, headR*0.62, headR*0.17, bs*0.12, 0, Math.PI*2); g.fill();   // brim
+    g.beginPath(); g.ellipse(capTop[0] + bs*headR*0.98, capTop[1] + headR*0.1, headR*0.55, headR*0.15, bs*0.12, 0, Math.PI*2); g.fill();   // brim
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 0.16; ctx.drawImage(ghostCv, 0, 0);
