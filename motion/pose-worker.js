@@ -43,6 +43,8 @@ self.onmessage = async (e) => {
       say("Loading 3/3…");
       landmarker = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetBuffer: buf, delegate: m.delegate || "CPU" },
+        // Chrome on iPhone is mistaken for an old Safari and would ask for a page canvas, which a worker does not have: hand one over
+        canvas: new OffscreenCanvas(1, 1),
         runningMode: "VIDEO", numPoses: 1,
         minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
       });
