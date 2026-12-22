@@ -641,6 +641,53 @@ const RECIPES = [
   "Store in the fridge or freeze up to 2 months; at room temperature the tops turn sticky.",
   "Oil, milk, egg and vanilla grams are our conversions; the rest are from the recipe."
  ]
+},
+{
+ id:"blueberry-streusel-muffins", art:"bbmuffin", title:"Blueberry Muffins with Streusel", ko:"블루베리 스트로이젤 머핀", sub:"Sally's muffins + half-batch streusel", cat:"Breakfast",
+ base:12, unit:{en:"muffins", ko:"개"}, makesNote:"",
+ preheat:"425°F (220°C, 200°C fan) at the start; drops to 350°F (175°C, 155°C fan) after 5 minutes of baking", chill:"None",
+ scaleNote:"One batch fills a 12-cup muffin tin. For more, bake in batches; baking times stay the same.",
+ source:{name:"Sally's Baking Addiction (muffins) + Butter Be Ready (streusel, halved)", url:"https://sallysbakingaddiction.com/blueberry-muffins/"},
+ groups:[
+  {name:"Streusel topping (half batch)", items:[
+   "[[v:0.5]] cup all-purpose flour, Type 550 ([[g:63]])",
+   "[[v:2.667]] tablespoons granulated sugar ([[g:33]])",
+   "[[v:2.667]] tablespoons packed brown sugar ([[g:37]])",
+   "[[v:0.75]] teaspoon ground cinnamon ([[g:2]])",
+   "[[v:0.25]] cup butter, melted ([[g:57]])"
+  ]},
+  {name:"Muffins", items:[
+   "[[v:1.75]] cups all-purpose flour, Type 550, spooned and levelled ([[g:219]])",
+   "[[v:1]] teaspoon baking soda (Natron, [[g:5]])",
+   "[[v:1]] teaspoon baking powder (Backpulver, [[g:4]])",
+   "[[v:0.5]] teaspoon salt ([[g:3]])",
+   "[[v:0.5]] cup unsalted butter, softened ([[g:113]])",
+   "[[v:0.5]] cup granulated sugar ([[g:100]])",
+   "[[v:0.25]] cup packed brown sugar ([[g:50]])",
+   "[[v:0.5]] cup sour cream or plain yogurt, room temperature ([[g:120]])",
+   "[[n:2]] large eggs, room temperature (about [[g:100]])",
+   "[[v:1.5]] teaspoons pure vanilla extract ([[g:6]])",
+   "[[v:0.25]] cup milk, room temperature ([[g:60]])",
+   "[[v:1.5]] cups fresh or frozen blueberries ([[g:210]])"
+  ]}
+ ],
+ steps:[
+  "Preheat the oven to 425°F (220°C, 200°C fan). Line a 12-cup muffin tin with paper cases.",
+  "Streusel: mix the flour, both sugars and cinnamon. Pour in the melted butter and stir (or rub with your fingers) into coarse, sandy crumbs. Set aside.",
+  "Whisk the flour, baking soda, baking powder and salt in a large bowl.",
+  "Beat the butter and both sugars on medium-high for about 3 minutes until creamy. Beat in the sour cream (or yogurt), eggs and vanilla on medium.",
+  "On low, add the dry ingredients until almost combined, then add the milk and mix until just combined. Fold in the blueberries (frozen ones straight from the freezer).",
+  "Fill each case all the way to the top. Sprinkle a generous spoonful of streusel over each and press it down gently so it sticks.",
+  "Bake 5 minutes at 425°F (220°C), then turn the oven down to 350°F (175°C, 155°C fan) without opening the door. Bake another 16–19 minutes, until a toothpick in the centre comes out clean.",
+  "Cool 5–10 minutes in the tin, then move to a rack."
+ ],
+ notes:[
+  "Sally's original topping (½ cup brown sugar, ½ cup chopped walnuts, 1 tsp cinnamon) is replaced here by half of Butter Be Ready's streusel.",
+  "No sour cream and milk: use [[v:0.75]] cup buttermilk ([[g:180]]) instead of both.",
+  "Keep a few days at room temperature, up to 1 week in the fridge, or freeze up to 3 months.",
+  "Jumbo muffins: 5 minutes at 425°F, then 22–25 minutes at 350°F. Mini muffins: 12–14 minutes at 350°F.",
+  "Streusel grams and the small-ingredient grams are our conversions."
+ ]
 }
 ];
 
@@ -798,4 +845,14 @@ ART.pumpkincookie = `<circle cx="60" cy="60" r="56" fill="#fbe8d2"/><ellipse cx=
 <path d="M36 80 l5 -2 l2 4 l-5 2 Z M54 82 l4 -1 l1 4 l-4 1 Z M44 92 l5 0 l-1 4 l-4 -1 Z M28 88 l4 -1 l1 3 l-4 1 Z M62 92 l4 -1 l1 3 l-4 1 Z" fill="#3b2418"/>
 <path d="M68 74 l4 -1 l1 4 l-4 1 Z M82 78 l4 -1 l1 3 l-4 1 Z M76 86 l4 0 l-1 3 l-4 -1 Z" fill="#3b2418"/>
 <rect x="38" y="81" width="1.6" height="1.6" fill="#fff"/><rect x="56" y="83" width="1.6" height="1.6" fill="#fff"/><rect x="70" y="75" width="1.6" height="1.6" fill="#fff"/>`;
+ART.bbmuffin = `<circle cx="60" cy="60" r="56" fill="#e7e9f7"/><ellipse cx="60" cy="106" rx="40" ry="7" fill="#cdd1ea"/><ellipse cx="60" cy="102" rx="36" ry="6" fill="#fff"/>
+<path d="M36 70 L84 70 L78 102 L42 102 Z" fill="#f1f1f4"/><path d="M42 70 L45 102 M50 70 L52 102 M58 70 L59 102 M66 70 L66 102 M74 70 L73 102 M81 70 L78 98" stroke="#d6d8e2" stroke-width="1.6"/>
+<path d="M30 72 C24 56 34 40 50 38 C56 30 70 30 76 38 C92 40 98 58 90 72 Z" fill="#e0a85a"/>
+<path d="M30 72 C40 78 80 78 90 72 C92 68 90 64 88 62 C78 68 42 68 32 62 C30 66 30 68 30 72 Z" fill="#c8893e"/>
+<g fill="#f6deaa"><circle cx="42" cy="50" r="3.2"/><circle cx="52" cy="44" r="3.6"/><circle cx="64" cy="40" r="3.2"/><circle cx="74" cy="46" r="3.6"/><circle cx="82" cy="54" r="3"/><circle cx="58" cy="52" r="3"/><circle cx="68" cy="56" r="3.4"/><circle cx="46" cy="60" r="3"/><circle cx="36" cy="58" r="2.6"/><circle cx="78" cy="62" r="2.8"/></g>
+<g fill="#fffaf0"><circle cx="50" cy="52" r="1.6"/><circle cx="70" cy="48" r="1.6"/><circle cx="60" cy="60" r="1.4"/></g>
+<g fill="#3d4aa0"><circle cx="44" cy="66" r="4"/><circle cx="62" cy="64" r="4.2"/><circle cx="78" cy="68" r="3.6"/><circle cx="56" cy="47" r="3"/></g>
+<g fill="#a8b2e8"><circle cx="43" cy="65" r="1"/><circle cx="61" cy="63" r="1"/><circle cx="77" cy="67" r="0.9"/></g>
+<g transform="translate(96 30)"><circle r="6" fill="#3d4aa0"/><circle cx="-1.5" cy="-1.5" r="1.4" fill="#a8b2e8"/><path d="M-2 -6 l2 -2 l2 2" stroke="#2a3478" stroke-width="1.2" fill="none"/></g>
+<g transform="translate(22 32)"><circle r="5" fill="#3d4aa0"/><circle cx="-1.2" cy="-1.2" r="1.1" fill="#a8b2e8"/></g>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
