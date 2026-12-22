@@ -12,9 +12,9 @@ export async function createDancer(url, fem){
   const sk0=src[0].skeleton, idx={}, bones=sk0.bones.map((b,i)=>{const n=b.name.replace(/^mixamorig:?/,"");idx[n]=i;const q=new THREE.Bone();q.name=n;q.userData.w=warp(b.getWorldPosition(V()));return q});
   sk0.bones.forEach((b,i)=>{const pi=sk0.bones.indexOf(b.parent);const p=bones[i].userData.w.clone();if(pi>=0){p.sub(bones[pi].userData.w);bones[pi].add(bones[i])}bones[i].position.copy(p)});
   const root=new THREE.Group(); root.add(bones[idx.Hips]); root.updateMatrixWorld(true);
-  const skel=new THREE.Skeleton(bones), mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,
+  const skel=new THREE.Skeleton(bones), only={value:0}, mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{only},
     vertexShader:`attribute float limb;varying float d,lb;varying vec3 vn;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\nlb=limb;\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nvec4 mv=modelViewMatrix*vec4(transformed,1.);d=-mv.z;vn=normalize(normalMatrix*objectNormal);gl_Position=projectionMatrix*mv;}`,
-    fragmentShader:`varying float d,lb;varying vec3 vn;void main(){gl_FragColor=vec4(1.,d,abs(normalize(vn).z),lb);}`});
+    fragmentShader:`uniform float only;varying float d,lb;varying vec3 vn;void main(){if(only>.5&&abs(lb)<.3)discard;gl_FragColor=vec4(1.,d,abs(normalize(vn).z),lb);}`});
   const R={}; for(const n in idx) R[n]=bones[idx[n]].userData.w.clone();
   // which part of the body a point belongs to: arms and feet .6, hands 1 (dancer's left +, right -), all else 0
   const part=bones.map(b=>{const n=b.name,s=n.startsWith("Left")?1:n.startsWith("Right")?-1:0;return /Hand/.test(n)?s:/(Left|Right)(Fore)?Arm$|Foot|Toe/.test(n)?s*.6:0});
@@ -153,5 +153,5 @@ export async function createDancer(url, fem){
   const resetFollow=()=>{st.plant={Left:null,Right:null};st.dir={};st.x=st.lift=0};
   const hand=(S)=>{const a=pos(S+"Hand"),b=pos(S+"HandMiddle1");return b.lerp(a,.25)};
   const chin=1.5+.075*HS+LEN(1.5)-1.5;
-  return{root,pose,follow,resetFollow,hair,hand,hipX:()=>bones[idx.Hips].position.x,bones,idx,mat,height:top+.006,heads:(top+.006)/(top+.006-chin),R}
+  return{only,root,pose,follow,resetFollow,hair,hand,hipX:()=>bones[idx.Hips].position.x,bones,idx,mat,height:top+.006,heads:(top+.006)/(top+.006-chin),R}
 }

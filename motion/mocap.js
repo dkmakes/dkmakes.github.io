@@ -4,9 +4,8 @@ export const MOVES = [{"id": "roof", "name": "Raise the Roof", "beats": 8, "fram
 const NB = 22, SPB = 16, by = {};
 export async function loadMoves(url){ const a = new Int16Array(await (await fetch(url)).arrayBuffer()); let o = 0; for (const m of MOVES){ m.Q = a.subarray(o, o += m.frames*NB*4); m.H = a.subarray(o, o += m.frames*3); by[m.id] = m; } }
 // the dance: [song beat, move, first count, loop, speed]. No jumping (it is played in flats): both feet stay close to the floor.
-// Real players follow moves that are large and come round again soon, so Street Groove repeats its first four counts (loop 4)
-// and Open Up is learnt at half speed first; the choruses have it at full speed.
-export const DANCE = { from:4, to:147, hold:142, parts:[ [4,"roof",0],[12,"roof",0],[20,"open",0,0,.5],[28,"open",0,0,.5],[36,"roof",0],[44,"open",0,0,.5],[52,"groove",0,4],[60,"groove",0,4],[68,"roof",0],[76,"open",0,0,.5],
+// Real players follow moves that are large and come round again soon, so Street Groove repeats its first four counts (loop 4).
+export const DANCE = { from:4, to:147, hold:142, parts:[ [4,"roof",0],[12,"roof",0],[20,"open",0],[28,"open",0],[36,"roof",0],[44,"open",0],[52,"groove",0,4],[60,"groove",0,4],[68,"roof",0],[76,"open",0],
   [84,"roof",0],[92,"open",0],[100,"groove",0,4],[108,"groove",0,4],[116,"roof",0],[124,"open",0],[132,"groove",0,4],[140,"roof",0] ] };
 const slerpInto = (out, i, a, ai, b, bi, f) => { let d = 0; for (let k = 0; k < 4; k++) d += a[ai+k]*b[bi+k]; const s = d < 0 ? -1 : 1; let l = 0; for (let k = 0; k < 4; k++){ const v = a[ai+k]*(1 - f) + b[bi+k]*s*f; out[i+k] = v; l += v*v; } l = Math.sqrt(l) || 1; for (let k = 0; k < 4; k++) out[i+k] /= l; };
 function sample(id, b){                      // one move at beat b (loops)
