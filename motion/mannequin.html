@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Neon Mannequin · 3D 디자인 미리보기</title>
+<style>
+  html,body{margin:0;height:100%;background:#07061a;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+  .bar{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 12px}
+  button{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:10px 14px;font:600 14px -apple-system,sans-serif}
+  button.on{border-color:#00f0ff;box-shadow:0 0 12px rgba(0,240,255,.5)}
+  .title{position:fixed;top:calc(14px + env(safe-area-inset-top));left:0;right:0;text-align:center;font:800 15px -apple-system,sans-serif;letter-spacing:.08em;opacity:.85}
+  .fps{position:fixed;top:calc(36px + env(safe-area-inset-top));left:0;right:0;text-align:center;font:500 11px -apple-system,sans-serif;opacity:.5}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="title">NEON MANNEQUIN · 3D 미리보기</div>
+<div class="fps" id="fps"></div>
+<div class="bar">
+  <button id="bFront" class="on">정면</button>
+  <button id="bSide">비스듬히</button>
+  <button id="bSpin">돌려 보기</button>
+  <button id="bMove" class="on">움직임 켜짐</button>
+</div>
+<script type="module">
+import * as THREE from "./lib/three.module.min.js";
+import { createMannequin, demoPose } from "./mannequin3d.js?v=3";
+
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07061a);
+scene.fog = new THREE.Fog(0x07061a, 6, 16);
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+
+// lights: soft purple fill, white key from the front, cyan rim from the left, pink rim from the right
+scene.add(new THREE.HemisphereLight(0x7a6cff, 0x140a2e, 1.0));
+const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(0.5, 2.5, 3); scene.add(key);
+const rimL = new THREE.DirectionalLight(0x00f0ff, 3.2); rimL.position.set(-3, 1.5, -1.5); scene.add(rimL);
+const rimR = new THREE.DirectionalLight(0xff2bd6, 3.2); rimR.position.set(3, 1.5, -1.5); scene.add(rimR);
+
+// stage: neon grid floor and a glowing horizon band
+const grid = new THREE.GridHelper(30, 60, 0x8a5cff, 0x3a2470); grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
+const band = new THREE.Mesh(new THREE.PlaneGeometry(40, 3), new THREE.MeshBasicMaterial({ color:0x6a3cff, transparent:true, opacity:0.18 }));
+band.position.set(0, 1.2, -9); scene.add(band);
+
+const man = createMannequin(); scene.add(man.root);
+
+let view = "front", spin = false, moving = true, yaw = 0, dragX = null;
+function setView(v){ view = v; spin = false; yaw = v === "side" ? 0.6 : 0;
+  for (const [id, on] of [["bFront", v === "front"], ["bSide", v === "side"], ["bSpin", false]]) document.getElementById(id).classList.toggle("on", on); }
+document.getElementById("bFront").onclick = () => setView("front");
+document.getElementById("bSide").onclick = () => setView("side");
+document.getElementById("bSpin").onclick = () => { spin = !spin; document.getElementById("bSpin").classList.toggle("on", spin); };
+document.getElementById("bMove").onclick = (e) => { moving = !moving; e.target.textContent = moving ? "움직임 켜짐" : "움직임 꺼짐"; e.target.classList.toggle("on", moving); };
+canvas.addEventListener("pointerdown", (e) => { dragX = e.clientX; spin = false; });
+addEventListener("pointermove", (e) => { if (dragX !== null){ yaw += (e.clientX - dragX) * 0.01; dragX = e.clientX; } });
+addEventListener("pointerup", () => { dragX = null; });
+
+function resize(){
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const dist = w < h ? 5.4 : 4.2;                 // portrait needs to stand further back to fit the body
+  camera.position.set(0, 1.15, dist); camera.lookAt(0, 0.95, 0); camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+let t = 0, last = performance.now(), frames = 0, fpsT = last;
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (moving) t += dt;
+  if (spin) yaw += dt * 0.6;
+  man.update(demoPose(t).map(p => [-p[0], p[1], p[2]]), 1 + 0.5 * Math.sin(t * 2));   // mirrored like the game: your right hand (pink) on the right
+  man.root.rotation.y = yaw;
+  renderer.render(scene, camera);
+  frames++; if (now - fpsT > 1000){ document.getElementById("fps").textContent = Math.round(frames * 1000 / (now - fpsT)) + " fps"; frames = 0; fpsT = now; }
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
