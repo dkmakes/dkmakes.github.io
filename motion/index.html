@@ -83,7 +83,7 @@
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "22";
+const VERSION = "23";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -494,69 +494,51 @@ function glow(hex){
 }
 function stampGlow(hex, x, y, r, a){ ctx.globalAlpha = a; ctx.drawImage(glow(hex), x - r, y - r, r*2, r*2); }
 
+// no character: a very faint body outline so you know where you stand, and bright neon hands (the "blades")
+let ghostCv = null, ghostCtx = null;
 function drawAvatar(M){
-  // neon mannequin: capsule limbs with a neon rim, helmet with a visor, glowing gloves (left blue, right pink)
   const P = state.pose, S = displayPoints(M);
   const fade = (i) => Math.max(0, Math.min(1, (P[i].v - 0.3) / 0.4));
+  const W = canvas.width, H = canvas.height, dpr = W / innerWidth;
   const u = Math.max(30, Math.hypot(S[11][0]-S[12][0], S[11][1]-S[12][1]));          // shoulder width on screen
-  const now = performance.now(), flash = game.flashT ? Math.max(0, 1 - (now - game.flashT)/250) : 0;
-  const BODY = "rgba(24,28,70,0.9)";
   const lerp = (a, b, t) => [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t];
-  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.shadowBlur = 0;
-  const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
-  function limb(a, b, w, col){
-    const v = Math.min(fade(a), fade(b)); if (v <= 0) return;
-    ctx.globalAlpha = v;
-    ctx.strokeStyle = hexA(col, Math.min(1, 0.55 + flash*0.45)); ctx.lineWidth = w + 5; seg(S[a], S[b]);
-    ctx.strokeStyle = BODY; ctx.lineWidth = w; seg(S[a], S[b]);
-    ctx.strokeStyle = hexA(col, 0.28); ctx.lineWidth = Math.max(1.5, w*0.16); seg(S[a], S[b]);
+  // 1) silhouette drawn solid on its own layer, then laid down faintly in one go (no dark overlaps)
+  if (!ghostCv || ghostCv.width !== W || ghostCv.height !== H){
+    ghostCv = document.createElement("canvas"); ghostCv.width = W; ghostCv.height = H; ghostCtx = ghostCv.getContext("2d");
   }
-  // legs and shoes
-  for (const [h, k, a, t, side] of [[23,25,27,31,"L"],[24,26,28,32,"R"]]){
-    limb(h, k, u*0.3, COLOR[side]); limb(k, a, u*0.24, COLOR[side]);
-    if (fade(a) > 0 && fade(t) > 0){ ctx.globalAlpha = fade(a); ctx.strokeStyle = COLOR[side]; ctx.lineWidth = u*0.2; seg(S[a], S[t]); }
-  }
-  // torso: broad shoulders, narrow waist
+  const g = ghostCtx;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#cfe0ff";
+  const seg = (a, b, w) => { if (Math.min(fade(a), fade(b)) <= 0) return; g.lineWidth = w; g.beginPath(); g.moveTo(S[a][0], S[a][1]); g.lineTo(S[b][0], S[b][1]); g.stroke(); };
+  seg(23, 25, u*0.34); seg(25, 27, u*0.26); seg(24, 26, u*0.34); seg(26, 28, u*0.26);
+  seg(11, 13, u*0.24); seg(13, 15, u*0.2); seg(12, 14, u*0.24); seg(14, 16, u*0.2);
   if (fade(11) > 0 && fade(12) > 0 && fade(23) > 0 && fade(24) > 0){
-    const sL = lerp(S[12], S[11], 1.1), sR = lerp(S[11], S[12], 1.1);
-    const wL = lerp(lerp(S[11], S[23], 0.62), lerp(S[12], S[24], 0.62), 0.12), wR = lerp(lerp(S[12], S[24], 0.62), lerp(S[11], S[23], 0.62), 0.12);
-    const hL = lerp(S[24], S[23], 1.05), hR = lerp(S[23], S[24], 1.05);
-    ctx.globalAlpha = 1; ctx.beginPath();
-    [sL, wL, hL, hR, wR, sR].forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
-    ctx.fillStyle = BODY; ctx.fill();
-    ctx.strokeStyle = hexA(COLOR.c, Math.min(1, 0.7 + flash*0.3)); ctx.lineWidth = 3; ctx.stroke();
-    const core = lerp(lerp(S[11], S[12], 0.5), lerp(S[23], S[24], 0.5), 0.3);           // chest core grows with the combo
-    stampGlow(COLOR.c, core[0], core[1], u*(0.35 + Math.min(game.combo, 20)*0.02), 0.6 + flash*0.4);
-    ctx.globalAlpha = 1; ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(core[0], core[1], u*0.05, 0, Math.PI*2); ctx.fill();
+    const sL = lerp(S[12], S[11], 1.08), sR = lerp(S[11], S[12], 1.08), hL = lerp(S[24], S[23], 1.1), hR = lerp(S[23], S[24], 1.1);
+    g.beginPath(); [sL, hL, hR, sR].forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill();
+    g.lineWidth = u*0.22; g.stroke();
+    const neckBot = lerp(S[11], S[12], 0.5);
+    if (fade(0) > 0){
+      const ears = fade(7) > 0 && fade(8) > 0 ? lerp(S[7], S[8], 0.5) : S[0];
+      const r = u*0.3, hc = [ears[0], Math.min(S[0][1], ears[1]) - u*0.06];
+      g.lineWidth = u*0.18; g.beginPath(); g.moveTo(neckBot[0], neckBot[1]); g.lineTo(hc[0], hc[1]); g.stroke();
+      g.beginPath(); g.arc(hc[0], hc[1], r, 0, Math.PI*2); g.fill();
+    }
   }
-  // arms
-  limb(11, 13, u*0.22, COLOR.L); limb(13, 15, u*0.18, COLOR.L);
-  limb(12, 14, u*0.22, COLOR.R); limb(14, 16, u*0.18, COLOR.R);
-  // head: helmet with a visor that turns with the face
-  if (fade(0) > 0 && fade(11) > 0 && fade(12) > 0){
-    const ears = fade(7) > 0 && fade(8) > 0 ? lerp(S[7], S[8], 0.5) : S[0];
-    const r = u*0.34, hc = [ears[0], Math.min(S[0][1], ears[1]) - u*0.08];
-    const neckTop = [hc[0], hc[1] + r*0.9], neckBot = lerp(S[11], S[12], 0.5);
-    ctx.globalAlpha = 1; ctx.strokeStyle = BODY; ctx.lineWidth = u*0.16; seg(neckBot, neckTop);
-    ctx.beginPath(); ctx.arc(hc[0], hc[1], r, 0, Math.PI*2); ctx.fillStyle = BODY; ctx.fill();
-    ctx.strokeStyle = hexA(COLOR.c, Math.min(1, 0.8 + flash*0.2)); ctx.lineWidth = 3; ctx.stroke();
-    const turn = Math.max(-r*0.3, Math.min(r*0.3, (S[0][0] - ears[0]) * 0.8));
-    const vw = r*1.45, vh = r*0.42, vx = hc[0] + turn - vw/2, vy = hc[1] - r*0.12 - vh/2;
-    const vg = ctx.createLinearGradient(vx, 0, vx + vw, 0); vg.addColorStop(0, COLOR.L); vg.addColorStop(1, COLOR.R);
-    roundRect(vx, vy, vw, vh, vh/2); ctx.fillStyle = vg; ctx.fill();
-    ctx.globalAlpha = 0.7; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(vx + vw*0.2, vy + vh*0.3); ctx.lineTo(vx + vw*0.45, vy + vh*0.3); ctx.stroke();
-  }
-  // gloves
-  const hands = {}, boost = 1 + Math.min(game.combo, 20)/20*0.8;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 0.13; ctx.drawImage(ghostCv, 0, 0);
+  ctx.restore();
+  // 2) neon hands
+  const hands = {}, boost = 1 + Math.min(game.combo, 20)/20*0.6, now = performance.now();
+  const flash = game.flashT ? Math.max(0, 1 - (now - game.flashT)/250) : 0;
   for (const [w, e, side] of [[15,13,"L"],[16,14,"R"]]){
     const v = fade(w); if (v <= 0) continue;
     const x = S[w][0] + (S[w][0] - S[e][0]) * 0.3, y = S[w][1] + (S[w][1] - S[e][1]) * 0.3;
     hands[side] = [x, y];
-    const R = Math.max(14, u*0.26);
-    stampGlow(COLOR[side], x, y, R*2.4*boost, v*0.85);
-    ctx.globalAlpha = v; ctx.fillStyle = COLOR[side]; ctx.beginPath(); ctx.arc(x, y, R*0.6, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x, y, R*0.32, 0, Math.PI*2); ctx.fill();
+    const R = Math.max(16, u*0.24) * (1 + flash*0.3);
+    stampGlow(COLOR[side], x, y, R*3.2*boost, 0.9*v);
+    ctx.globalAlpha = v; ctx.lineWidth = Math.max(3, R*0.22); ctx.strokeStyle = COLOR[side];
+    ctx.beginPath(); ctx.arc(x, y, R*0.75, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x, y, R*0.42, 0, Math.PI*2); ctx.fill();
   }
   const feet = {};
   for (const [an, toe, side] of [[27,31,"L"],[28,32,"R"]]) if (fade(an) > 0) feet[side] = fade(toe) > 0 ? lerp(S[an], S[toe], 0.5) : S[an];
