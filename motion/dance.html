@@ -96,7 +96,7 @@ function steps(b){const s=SECT.find(s=>STEPS[s.id]&&b>=s.b-4&&b<s.b+8&&SECT.filt
     if(a){g.font=`900 ${h*.42}px -apple-system,sans-serif`;g.fillText(a,x+w/2,y+h*.36)}else{g.beginPath();g.arc(x+w/2-h*.1,y+h*.36,h*.085,0,7);g.arc(x+w/2+h*.1,y+h*.36,h*.085,0,7);g.fill()}g.font=`800 ${Math.min(h*.24,w*.155)}px -apple-system,sans-serif`;g.fillText(t,x+w/2,y+h*.78)});g.globalAlpha=1;return true}
 function counts(b){ // eight counts under the dancer's feet
   const n=Math.floor(((b-4)%8+8)%8),W=innerWidth,y=innerHeight-22-parseFloat(getComputedStyle($("you")).bottom)*.4,s=Math.min(26,W*.045);for(let i=0;i<8;i++){g.globalAlpha=i===n?1:.28;g.fillStyle=i===n?"#ffe14a":"#fff";g.beginPath();g.arc(W/2+(i-3.5)*s,y,i===n?s*.3:s*.18,0,7);g.fill()}g.globalAlpha=1}
-const title=(s)=>NAME[s.id]+(s.fast?" ×2":"");function hud(b){const i=SECT.findLastIndex(s=>s.b<=b),s=SECT[i],n=SECT[i+1];set($("name"),b<4?"Get ready":b>=140?"Hands up!":title(s));
+const title=(s)=>NAME[s.id];function hud(b){const i=SECT.findLastIndex(s=>s.b<=b),s=SECT[i],n=SECT[i+1];set($("name"),b<4?"Get ready":b>=140?"Hands up!":title(s));
   const N=$("next"),q=b<4?SECT[0]:n||{id:"roof",b:140},x=n||b<4?title(q):"Hands up!";N.hidden=b>=140;if(N.dataset.k!==q.id+x){N.dataset.k=q.id+x;N.lastElementChild.textContent=x;const c=N.children[1].getContext("2d");c.clearRect(0,0,260,260);if(thumb[q.id])c.drawImage(thumb[q.id],0,0,260,260)}N.classList.toggle("soon",q.b-b<=3)}
 let seq=0;
 function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;const dt=last?Math.min(.1,(now-last)/1000):.016;last=now;const cam=mode==="ready"||mode==="count"||mode==="dance"||mode==="back"||mode==="end";
