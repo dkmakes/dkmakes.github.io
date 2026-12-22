@@ -1,0 +1,24 @@
+{
+ "title": "Light Up the Night",
+ "audio": "light-up-the-night.mp3",
+ "bpm": 120,
+ "beat0": 0.42,
+ "end": 147,
+ "countIn": [
+  "1",
+  "2",
+  "3",
+  "GO!"
+ ],
+ "chorus": [
+  [
+   84,
+   112
+  ],
+  [
+   116,
+   146
+  ]
+ ],
+ "chart": "....l...r...l....l.r.l.r.L.R.l.r.L.R.l.b...L.R...l.B.r.b.L.R.l.b..x...y.l.r.L...B..b.l.B.b.r.l.B.r.B.l.B.r.B....B..b.x.B.b.y.l.B.r.B.l.B.b.B..."
+}

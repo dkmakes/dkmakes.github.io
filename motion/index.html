@@ -76,7 +76,7 @@
 <div id="start">
   <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   <h1>NEON BEAT</h1>
-  <p>Slice the balloons to the beat</p>
+  <p>Slice the balloons to the beat<br><span class="small">♪ Light Up the Night</span></p>
   <div class="gap"></div>
   <div id="who"><button data-k="f">Girl</button><button data-k="m">Boy</button></div>
   <button id="go" class="main">Play</button>
@@ -128,7 +128,7 @@ import { createStage } from "./stage3d.js?v=1";
    1) MediaPipe Pose Landmarker in a Web Worker (33 joints). The page stays responsive even if it stalls.
    2) Fallback: TensorFlow.js MoveNet on the main thread (17 joints), used if MediaPipe is not ready in time.
    Add ?engine=movenet to the address to use MoveNet directly. */
-const VERSION = "30";
+const VERSION = "31";
 const PARAMS = new URLSearchParams(location.search);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const DELEGATE = PARAMS.get("gpu") === "1" ? "GPU" : (IS_IOS ? "CPU" : "GPU");
@@ -535,7 +535,7 @@ function draw(now){
     const top = H*0.05, S = Math.min((H - top)/1.86, W/2.1); stage3d.layout(W, H, top + S*2.42, top);
   } else stage3d.layout(W, H, floorY(H), H < 500 ? 64 : Math.max(H*0.13, 96));
   const input = dancerInput();
-  const S = stage3d.frame({ input, dt, now, pulse:run && b >= 0 ? Math.exp(-frac*5) : 0, scroll:frac, hue:265 - Math.min(game.combo || 0, 30)*2.4,
+  const S = stage3d.frame({ input, dt, now, pulse:run && b >= 0 ? Math.exp(-frac*5)*(inChorus(b) ? 1.8 : 1) : 0, scroll:frac, hue:inChorus(b) ? 300 + 45*Math.sin(b*Math.PI/8) : 265 - Math.min(game.combo || 0, 30)*2.4,
     flash:game.flashT ? Math.max(0, 1 - (now - game.flashT)/250) : 0, rings });
   if (input) drawHands(S.hands);
   drawGame(input ? S : null, W, H);
@@ -646,7 +646,31 @@ const SONG = (
   "l.r.B...");
 const CODE = { l:[["L","M"]], r:[["R","M"]], L:[["L","U"]], R:[["R","U"]], b:[["L","M"],["R","M"]], B:[["L","U"],["R","U"]], x:[["L","M"],["R","U"]], y:[["L","U"],["R","M"]] };
 const WARM = "l...r...L...R...l...r...L...R...";               // practice: eight slow balloons, out to the side and up
-const song = () => game.mode === "warm" ? WARM : SONG, last = () => COUNT_IN + song().length - 4, end = () => COUNT_IN + song().length;   // final hit, end of the round
+/* The song: an mp3 and its beat map (songs/*.json). Without it the round falls back to the built-in drums and SONG. */
+const SONG_ID = "light-up-the-night";
+const music = { info:null, buf:null, src:null, gain:null, base:0 };
+async function loadSong(){
+  if (music.buf) return;
+  const info = await (await fetch(`./songs/${SONG_ID}.json?v=${VERSION}`)).json(), ab = await (await fetch(`./songs/${info.audio}?v=${VERSION}`)).arrayBuffer();
+  const buf = await new Promise((res, rej) => beat.ctx.decodeAudioData(ab, res, rej));
+  // the file starts with a click 0.4 s before the music; find it, so beat 0 is exact in every browser
+  const d = buf.getChannelData(0), n = Math.min(d.length, Math.floor(buf.sampleRate*0.3)); let at = 0; for (let i = 1; i < n; i++) if (Math.abs(d[i]) > Math.abs(d[at])) at = i;
+  Object.assign(music, { info, buf, base:at/buf.sampleRate + info.beat0 });
+}
+const withMusic = () => game.mode === "play" && !!music.buf;
+function musicStart(pos){                       // pos: seconds since beat 0; plays from now, in step with beat.t0
+  musicStop(0); const c = beat.ctx, src = c.createBufferSource(), g = c.createGain(), t = Math.max(c.currentTime + 0.02, beat.t0);
+  src.buffer = music.buf; src.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.85, t + (pos > 0.1 ? 0.15 : 0.005));
+  src.start(t, music.base + (t - beat.t0)); music.src = src; music.gain = g;
+}
+function musicStop(fade = 0.12){
+  if (!music.src) return; const t = beat.ctx.currentTime;
+  try { music.gain.gain.cancelScheduledValues(t); music.gain.gain.setValueAtTime(music.gain.gain.value, t); music.gain.gain.linearRampToValueAtTime(0.0001, t + fade); music.src.stop(t + fade + 0.02); } catch(e){}
+  music.src = null;
+}
+const inChorus = (b) => withMusic() && phase === "play" && music.info.chorus.some(([a, z]) => b >= a && b < z);
+const song = () => game.mode === "warm" ? WARM : music.buf ? music.info.chart : SONG;
+const last = () => COUNT_IN + song().replace(/\.+$/, "").length - 1, end = () => withMusic() ? music.info.end : COUNT_IN + song().length;   // final hit, end of the round
 const notesAt = (k) => (k >= COUNT_IN && CODE[song()[k - COUNT_IN]]) || [];
 
 function audioInit(){                       // must run inside a tap (iOS rule)
@@ -686,6 +710,7 @@ function noteAt(n){                          // is there an object arriving on b
   return notesAt(n).length > 0;
 }
 function scheduleBeat(n, t){
+  if (withMusic()) return;                         // the song has its own drums
   if (n < COUNT_IN){ stick(t, n === 0); return; }                       // count-in: sticks only
   if (n > last()) return;                          // the music stops on the last hit
   if (game.mode === "play" && n === last()){ kick(t, 1); snare(t); noiseHit(t, "highpass", 4500, 0.5, 0.5, 1.6); }
@@ -706,13 +731,14 @@ function clockStart(){
   if (!beat.ctx) return;
   beat.t0 = beat.ctx.currentTime + 0.4; beat.nextIdx = 0; beat.running = true; beat.pausedAt = null; resetGame();
   const go = voiceBuf.letsgo && voiceBuf.letsgo[0];
-  if (go) say("letsgo", beat.t0 + COUNT_IN*BEAT - go.duration - 0.05);
+  if (withMusic()) musicStart(0);
+  else if (go) say("letsgo", beat.t0 + COUNT_IN*BEAT - go.duration - 0.05);
   clearInterval(beat.timer); beat.timer = setInterval(scheduleClicks, 25); scheduleClicks();
 }
-function clockStop(){ beat.running = false; beat.pausedAt = null; clearInterval(beat.timer); }
-function clockPause(){ beat.pausedAt = beat.ctx.currentTime - beat.t0; clearInterval(beat.timer); }
+function clockStop(){ musicStop(); beat.running = false; beat.pausedAt = null; clearInterval(beat.timer); }
+function clockPause(){ musicStop(0.05); beat.pausedAt = beat.ctx.currentTime - beat.t0; clearInterval(beat.timer); }
 function clockResume(){
-  beat.t0 = beat.ctx.currentTime - beat.pausedAt; beat.nextIdx = Math.floor(beat.pausedAt / BEAT) + 1; beat.pausedAt = null;
+  beat.t0 = beat.ctx.currentTime - beat.pausedAt; beat.nextIdx = Math.floor(beat.pausedAt / BEAT) + 1; const pos = beat.pausedAt; beat.pausedAt = null; if (withMusic()) musicStart(pos);
   clearInterval(beat.timer); beat.timer = setInterval(scheduleClicks, 25); scheduleClicks();
 }
 // current position in beats, as the player hears it (output latency and manual offset removed)
@@ -811,7 +837,7 @@ function maybeSay(kind){
   if (c > 0 && c % 50 === 0){ say("unstoppable"); return; }
   if (c === 10 || c === 20 || c === 30){ say("combo" + c); return; }
   if (beat.ctx && beat.ctx.currentTime < voiceBusyUntil) return;          // never talk over itself
-  if (Math.random() > (kind === "P" ? 0.35 : 0.2)) return;                 // only now and then, so it stays fresh
+  if (Math.random() > ((kind === "P" ? 0.35 : 0.2)*(withMusic() ? 0.4 : 1))) return;                 // only now and then, so it stays fresh
   const list = VOICE_SET[kind].filter(k => k !== lastSaid);
   say(list[Math.floor(Math.random()*list.length)]);
 }
@@ -831,10 +857,7 @@ function judge(kind, x, y, col, k, dtMs){
 // both hands on the same beat
 function doubleHit(k){
   game.doubles++; game.score += 200; game.flashT = performance.now(); game.doubleT = performance.now();
-  if (beat.ctx) for (const [f, d] of [[880, 0], [1320, 0.07], [1760, 0.14]]){
-    const t = Math.max(beat.ctx.currentTime + 0.005, beat.t0 + k*BEAT) + d, o = beat.ctx.createOscillator(), g = beat.ctx.createGain();
-    o.type = "triangle"; o.frequency.value = f; env(g, t, 0.22, 0.35); o.connect(g); g.connect(beat.ctx.destination); o.start(t); o.stop(t + 0.4);
-  }
+  if (beat.ctx){ const t = Math.max(beat.ctx.currentTime + 0.005, beat.t0 + k*BEAT); noiseHit(t, "highpass", 6000, 0.6, 0.4, 0.7); kick(t, 0.5); }
 }
 // cut a square (centre cx,cy, size sz) along the line through (px,py) with direction (dx,dy): two halves fly apart
 function drawJelly(x, y, sz, col, tSec, arrow, alpha){
@@ -1136,7 +1159,7 @@ function bigText(t, W, H, a){
   ctx.globalAlpha = a; ctx.strokeStyle = "rgba(160,110,255,.7)"; ctx.lineWidth = 12; ctx.strokeText(t, W/2, H*0.42); ctx.fillStyle = "#ffffff"; ctx.fillText(t, W/2, H*0.42);
   ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
 }
-function drawCount(W, H, b){ const c = Math.floor(b); if (c >= 1 && c < COUNT_IN) bigText(String(COUNT_IN - c), W, H, 1 - (b - c)*0.7); }
+function drawCount(W, H, b){ const c = Math.floor(b); if (withMusic()){ if (c >= 0 && c < COUNT_IN) bigText(music.info.countIn[c], W, H, 1 - (b - c)*0.7); return; } if (c >= 1 && c < COUNT_IN) bigText(String(COUNT_IN - c), W, H, 1 - (b - c)*0.7); }
 
 /* ---------- flow of a round ---------- */
 function startRound(){ audioInit(); game.mode = "play"; LAT0 = LAT; clockStart(); game.doubleT = 0; setPhase("play"); }
@@ -1152,7 +1175,7 @@ function drawResume(W, H, now){
 }
 function endRound(){
   const total = game.nP + game.nG + game.nM, acc = total ? Math.round((game.nP + game.nG*0.5) / total * 100) : 0;
-  let best = 0; try { best = +localStorage.getItem("motion-best") || 0; if (game.score > best) localStorage.setItem("motion-best", String(game.score)); } catch(e){}
+  let best = 0; try { best = +localStorage.getItem("motion-best-" + (withMusic() ? SONG_ID : "drums")) || 0; if (game.score > best) localStorage.setItem("motion-best-" + (withMusic() ? SONG_ID : "drums"), String(game.score)); } catch(e){}
   $("rBest").textContent = game.score > best && game.score > 0 ? "New best!" : best ? `Best ${best}` : "";
   $("rScore").textContent = game.score; $("rAcc").textContent = acc + "%"; $("rCombo").textContent = game.best; $("rP").textContent = game.nP + "/" + total;
   const d = (game.dts || []).slice().sort((a, c) => a - c), mid = d.length ? d[Math.floor(d.length/2)] : 0;
@@ -1193,6 +1216,7 @@ $("go").addEventListener("click", async () => {
     tlog(`camera on ${video.videoWidth}×${video.videoHeight}`);
     await startEngine((t) => { msg.textContent = t; });
     msg.textContent = "Loading your dancer…"; await loadStage();
+    msg.textContent = "Loading the song…"; try { await withTimeout(loadSong(), 20000, "song"); } catch(e){ console.warn(e); tlog("song failed: " + (e && e.message || e)); }
     tlog("engine ready: " + state.engine.name);
     beatStop();
     $("go").disabled = false; msg.textContent = ""; $("trail").hidden = true; getReady("ready");
