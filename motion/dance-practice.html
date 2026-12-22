@@ -33,7 +33,7 @@ canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
 </div>
 <div id="load"><h1>Practise the moves</h1><p>Watch the dance or one move at a time, as slowly as you like. No camera needed.</p><button id="go" disabled>Loading…</button></div>
 <script type="module">
-import { createStage } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=3";
+import { createStage } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=4";
 const $=(i)=>document.getElementById(i),top2=$("top"),g=top2.getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},BEAT=.5;
 let who="f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
 const BEATS=()=>what==="full"?[DANCE.from,DANCE.to]:[0,1e9];

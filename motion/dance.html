@@ -40,18 +40,18 @@ canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
 </div>
 <div id="ask" hidden><b class="neon"></b><span></span></div><div id="big" class="neon" hidden></div>
 <canvas id="you" width="240" height="320" hidden></canvas><button id="pauseB" hidden aria-label="Pause">II</button>
-<div class="page" id="start"><h1 class="neon">DANCE</h1><p>Follow the dancer. No jumping, no controller.<br>No video. Never recorded, never sent.</p><button class="main" id="go" disabled>Loading…</button><p id="msg"></p><div class="row"><button id="who">Dancer: Girl</button><a href="./dance-practice.html?v=2">Practise the moves</a></div></div>
+<div class="page" id="start"><h1 class="neon">DANCE</h1><p>Follow the dancer. No jumping, no controller.<br>No video. Never recorded, never sent.</p><button class="main" id="go" disabled>Loading…</button><p id="msg"></p><div class="row"><button id="who">Dancer: Girl</button><a href="./dance-practice.html?v=3">Practise the moves</a></div><p style="font-size:12px;opacity:.55">Version 7</p></div>
 <div class="page" id="pause" hidden><h1 class="neon">Paused</h1><button class="main" id="cont">Continue</button><div class="row"><button id="restart">Start again</button><button id="quit">Finish</button></div></div>
 <div class="page" id="end" hidden><div id="endStars"></div><div id="pts" class="neon"></div><p id="best"></p><div id="cnt"></div><p id="hint">Raise both hands to dance again</p><div class="row"><button id="again">Dance again</button><button id="home">Home</button><button id="save">Save test data</button></div></div>
 <script type="module">
-import { createStage, MBONES } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, loadMoves } from "./mocap.js?v=3"; import { Tracker } from "./tracker.js?v=2"; import { jointsOf, songReference, Player, Judge, BEAT } from "./score.js?v=3";
+import { createStage, MBONES } from "./stage3d.js?v=4"; import { MOVES, DANCE, motionAt, loadMoves } from "./mocap.js?v=4"; import { Tracker } from "./tracker.js?v=2"; import { jointsOf, songReference, Player, Judge, BEAT } from "./score.js?v=3";
 const $=(i)=>document.getElementById(i),g=$("top").getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},DEMO=new URLSearchParams(location.search).get("demo"),store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 /* load → start → ready (step back, stand still, hands up) → count → dance ⇄ pause → end */
 let mode="load",stage=null,who=store.get("motion-style")||"f",ac=null,buf=null,base=0,src=null,t0=0,ref=null,rest=null,P=null,raw=[],res=[],queue=[],J=null,pts=0,combo=0,last=0,frames=0,readyAt=0,upAt=0,stuck=0,cd=0,doneSaid=0,downSeen=false,glow=0,voices={},busy=0,lastSaid="",thumb={};
 const T=new Tracker();T.onerror=e=>console.warn(e);const show=(ids,on)=>{for(const i of ids)$(i).hidden=!on},set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 function size(){const d=Math.min(devicePixelRatio||1,2);$("top").width=innerWidth*d;$("top").height=innerHeight*d;for(const c of[$("top"),$("gl")]){c.style.width=innerWidth+"px";c.style.height=innerHeight+"px"}g.setTransform(d,0,0,d,0,0)}addEventListener("resize",size);size();
 const songT=()=>ac.currentTime-(ac.outputLatency||0)-t0,beat=()=>songT()/BEAT;
-const SECT=DANCE.parts.filter(p=>p[0]<DANCE.hold-4).map(([b,id],i,A)=>({b,id,i,fresh:A.findIndex(q=>q[1]===id)===i})),NAME=Object.fromEntries(MOVES.map(m=>[m.id,m.name])),MAX=SECT.length*1000+1000;
+const SECT=DANCE.parts.filter(p=>p[0]<DANCE.hold-4).map(([b,id,c,l,v],i,A)=>({b,id,i,fast:id==="open"&&!v,fresh:A.findIndex(q=>q[1]===id)===i})),NAME=Object.fromEntries(MOVES.map(m=>[m.id,m.name])),MAX=SECT.length*1000+1000;
 // ---- sound
 function audio(){if(ac)return;try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)()}
 const decode=async(u)=>{const ab=await(await fetch(u)).arrayBuffer();return new Promise((o,n)=>ac.decodeAudioData(ab,o,n))};
@@ -93,8 +93,8 @@ function arms(F){const a=F.arms,u=stage.scale;for(const s of["L","R"]){const p=a
   const r=Math.max(8,u*.052),q=g.createRadialGradient(...h,0,...h,r*3.4);q.addColorStop(0,COL[s]+"cc");q.addColorStop(.35,COL[s]+"44");q.addColorStop(1,COL[s]+"00");g.globalAlpha=1;g.fillStyle=q;g.beginPath();g.arc(...h,r*3.4,0,7);g.fill();g.fillStyle="#fff";g.beginPath();g.arc(...h,r*.62,0,7);g.fill()}}
 function counts(b){ // eight counts under the dancer's feet
   const n=Math.floor(((b-4)%8+8)%8),W=innerWidth,y=innerHeight-22-parseFloat(getComputedStyle($("you")).bottom)*.4,s=Math.min(26,W*.045);for(let i=0;i<8;i++){g.globalAlpha=i===n?1:.28;g.fillStyle=i===n?"#ffe14a":"#fff";g.beginPath();g.arc(W/2+(i-3.5)*s,y,i===n?s*.3:s*.18,0,7);g.fill()}g.globalAlpha=1}
-function hud(b){const i=SECT.findLastIndex(s=>s.b<=b),s=SECT[i],n=SECT[i+1];set($("name"),b<4?"Get ready":b>=140?"Hands up!":NAME[s.id]);
-  const N=$("next"),q=b<4?SECT[0]:n||{id:"roof",b:140},x=n||b<4?NAME[q.id]:"Hands up!";N.hidden=b>=140;if(N.dataset.k!==q.id+x){N.dataset.k=q.id+x;N.lastElementChild.textContent=x;const c=N.children[1].getContext("2d");c.clearRect(0,0,260,260);if(thumb[q.id])c.drawImage(thumb[q.id],0,0,260,260)}N.classList.toggle("soon",q.b-b<=3)}
+const title=(s)=>NAME[s.id]+(s.fast?" ×2":"");function hud(b){const i=SECT.findLastIndex(s=>s.b<=b),s=SECT[i],n=SECT[i+1];set($("name"),b<4?"Get ready":b>=140?"Hands up!":title(s));
+  const N=$("next"),q=b<4?SECT[0]:n||{id:"roof",b:140},x=n||b<4?title(q):"Hands up!";N.hidden=b>=140;if(N.dataset.k!==q.id+x){N.dataset.k=q.id+x;N.lastElementChild.textContent=x;const c=N.children[1].getContext("2d");c.clearRect(0,0,260,260);if(thumb[q.id])c.drawImage(thumb[q.id],0,0,260,260)}N.classList.toggle("soon",q.b-b<=3)}
 let seq=0;
 function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;const dt=last?Math.min(.1,(now-last)/1000):.016;last=now;const cam=mode==="ready"||mode==="count"||mode==="dance"||mode==="back"||mode==="end";
   if(cam){if(DEMO)demo(now);else T.tick(now);if(T.out&&T.seq!==seq){seq=T.seq;if(mode==="dance"){const t=songT()-(performance.now()-T.lastSeen)/1000,J=T.out.J;P.add(t,J);raw.push([+t.toFixed(3),...K.flatMap(i=>J[i].map(v=>+v.toFixed(3)))])}}if(mode!=="end")you()}
@@ -106,7 +106,7 @@ function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;con
   glow=Math.max(0,glow-dt*.8);const W=innerWidth,H=innerHeight,land=W>H&&H<560,on=mode==="dance"||mode==="back"||mode==="pause",cho=on&&(b>=84&&b<112||b>=116&&b<146);stage.layout(W,H,H*(mode==="start"||mode==="load"?(land?.96:.7):land?.88:.9),land?H*.03:H*(mode==="start"||mode==="load"?.08:.2));
   const F=stage.frame({motion:m,dt,now,pulse:on?Math.exp(-(b%1)*5)*(cho?1.7:1.1):0,scroll:b%1,hue:cho?300+45*Math.sin(b*Math.PI/8):265+glow*60,flash:glow,rings:[]});g.clearRect(0,0,W,H);arms(F);if(mode==="dance"&&b>=4)counts(b)}
 const K=[0,11,12,13,14,15,16,23,24,25,26,27,28];
-$("save").onclick=async()=>{const f=new File([JSON.stringify({game:"dance",v:2,parts:DANCE.parts,pts,res,joints:K,frames:raw})],"dance-game.json",{type:"application/json"});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==="AbortError")return}const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
+$("save").onclick=async()=>{const f=new File([JSON.stringify({game:"dance",v:7,parts:DANCE.parts,pts,res,joints:K,frames:raw})],"dance-game.json",{type:"application/json"});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==="AbortError")return}const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
 $("pauseB").onclick=pause;$("cont").onclick=resume;$("restart").onclick=()=>{ac.resume();ready()};$("quit").onclick=()=>{if(res.length)finish();else home()};$("again").onclick=ready;
 function home(){halt();ac.resume();mode="start";show(["pause","end","play","ask","big","you","pauseB"],false);$("start").hidden=false}$("home").onclick=home;
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();else navigator.wakeLock?.request("screen").catch(()=>{})});

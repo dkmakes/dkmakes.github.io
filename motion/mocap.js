@@ -3,9 +3,10 @@
 export const MOVES = [{"id": "roof", "name": "Raise the Roof", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 4.625}, {"id": "open", "name": "Open Up", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 0.0625}, {"id": "run", "name": "Running Man", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 6.4375}, {"id": "knee", "name": "Knee Bounce", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 4.5}, {"id": "wave", "name": "Arm Wave", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 1.875}, {"id": "shuffle", "name": "Shuffle", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 3.8125}, {"id": "groove", "name": "Street Groove", "beats": 8, "frames": 129, "rest": 1.0271, "leg": 0.8241, "show": 7.9375}];
 const NB = 22, SPB = 16, by = {};
 export async function loadMoves(url){ const a = new Int16Array(await (await fetch(url)).arrayBuffer()); let o = 0; for (const m of MOVES){ m.Q = a.subarray(o, o += m.frames*NB*4); m.H = a.subarray(o, o += m.frames*3); by[m.id] = m; } }
-// the dance: [song beat, move, first count, loop]. No jumping (it is played in flats): both feet stay close to the floor.
-// Real players follow moves that are large and come round again soon, so Street Groove repeats its first four counts (loop 4).
-export const DANCE = { from:4, to:147, hold:142, parts:[ [4,"roof",0],[12,"roof",0],[20,"open",0],[28,"open",0],[36,"roof",0],[44,"open",0],[52,"groove",0,4],[60,"groove",0,4],[68,"roof",0],[76,"open",0],
+// the dance: [song beat, move, first count, loop, speed]. No jumping (it is played in flats): both feet stay close to the floor.
+// Real players follow moves that are large and come round again soon, so Street Groove repeats its first four counts (loop 4)
+// and Open Up is learnt at half speed first; the choruses have it at full speed.
+export const DANCE = { from:4, to:147, hold:142, parts:[ [4,"roof",0],[12,"roof",0],[20,"open",0,0,.5],[28,"open",0,0,.5],[36,"roof",0],[44,"open",0,0,.5],[52,"groove",0,4],[60,"groove",0,4],[68,"roof",0],[76,"open",0,0,.5],
   [84,"roof",0],[92,"open",0],[100,"groove",0,4],[108,"groove",0,4],[116,"roof",0],[124,"open",0],[132,"groove",0,4],[140,"roof",0] ] };
 const slerpInto = (out, i, a, ai, b, bi, f) => { let d = 0; for (let k = 0; k < 4; k++) d += a[ai+k]*b[bi+k]; const s = d < 0 ? -1 : 1; let l = 0; for (let k = 0; k < 4; k++){ const v = a[ai+k]*(1 - f) + b[bi+k]*s*f; out[i+k] = v; l += v*v; } l = Math.sqrt(l) || 1; for (let k = 0; k < 4; k++) out[i+k] /= l; };
 function sample(id, b){                      // one move at beat b (loops)
@@ -18,7 +19,7 @@ const MIX = 1;                               // beats of overlap between two mov
 export function motionAt(what, b){
   if (by[what]) return sample(what, b);
   const p = DANCE.parts; b = Math.max(b, p[0][0]); let i = p.length - 1; while (i > 0 && p[i][0] > b) i--;
-  const at = (k, x) => { const [b0, id, c0, L] = p[k], t = x - b0; if (!L || t < 0) return sample(id, c0 + t); const c = t % L; if (c <= L - 1) return sample(id, c0 + c); let f = c - L + 1; f = f*f*(3 - 2*f); return mix(sample(id, c0 + c), sample(id, c0 + c - L), f); }, A = at(i, b), nx = p[i+1];
+  const at = (k, x) => { const [b0, id, c0, L, v = 1] = p[k], t = (x - b0)*v; if (!L || t < 0) return sample(id, c0 + t); const c = t % L; if (c <= L - 1) return sample(id, c0 + c); let f = c - L + 1; f = f*f*(3 - 2*f); return mix(sample(id, c0 + c), sample(id, c0 + c - L), f); }, A = at(i, b), nx = p[i+1];
   if (nx && b > nx[0] - MIX){ let f = (b - nx[0] + MIX)/MIX; f = f*f*(3 - 2*f); return mix(A, at(i + 1, b), f); }
   if (b > 142){ let f = Math.min(1, b - 142); f = f*f*(3 - 2*f); const e = by.roof; const z = sample("roof", e.show + .04*Math.sin(b*1.5)); return mix(A, z, f); }          // "Hey!" and hold
   return A;
