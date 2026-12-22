@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Beat TV</title>
+<style>
+  :root { --cyan:#00f0ff; --pink:#ff2bd6; --bg:#05040c; --text:#e8e6ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }   /* id rules below set display, so make the hidden attribute win */
+  html, body { height:100%; background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow:hidden; word-break:keep-all;
+    -webkit-user-select:none; user-select:none; }
+  canvas#gl { position:fixed; left:0; top:0; display:block; }
+  canvas#stage { position:fixed; left:0; top:0; display:block; touch-action:manipulation; }   /* sizes are set in resize(): 100vh is taller than the visible page in Safari */
+  /* The camera video is never shown on screen: it is only fed to the pose model. */
+  video#cam { position:fixed; width:1px; height:1px; opacity:0; pointer-events:none; left:0; top:0; }
+
+  #hint { position:fixed; left:0; right:0; margin:0 auto; width:fit-content; max-width:92vw; text-align:center; pointer-events:none;
+    font-weight:800; font-size:clamp(20px, 5.4vmin, 44px); line-height:1.3; padding:.45em .9em; border-radius:.7em; background:rgba(14,9,34,.86); border:2px solid rgba(255,209,102,.6); color:#ffe2a0; }
+  #hint.top { top:max(16px, env(safe-area-inset-top)); } #hint.low { bottom:max(16px, env(safe-area-inset-bottom)); font-size:clamp(16px, 4vmin, 32px); }
+  #hint.ok { color:#a5ffc8; border-color:rgba(125,255,176,.6); }
+  #perf { position:fixed; left:8px; bottom:8px; font-size:11px; color:#a9a4d8; pointer-events:none; }
+  #devbar { position:fixed; right:8px; bottom:8px; }
+  button { appearance:none; border:1px solid rgba(255,255,255,.2); background:#1a1433; color:var(--text);
+    font:inherit; font-size:16px; padding:13px 18px; border-radius:14px; cursor:pointer; }
+  button.main { font-size:19px; font-weight:700; padding:15px 34px; border-color:var(--cyan); box-shadow:0 0 16px rgba(0,240,255,.4); }
+  .sheet { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:14px; text-align:center; padding:20px; overflow:auto;
+    background:rgba(6,4,18,.82); }
+  .sheet h2 { font-size:clamp(24px, 7vmin, 52px); color:#fff; }
+  .sheet .col { display:flex; flex-direction:column; gap:12px; width:min(300px, 86vw); }
+  .sheet .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  #settings { background:#0b0720; }
+  #cast { background:#0b0720; } #cast p { max-width:460px; font-size:15px; line-height:1.5; color:#b9b4e2; }
+  .steps { display:flex; gap:14px; justify-content:center; } .steps div { width:min(27vw, 150px); } .steps span { display:block; margin-top:8px; font-size:15px; line-height:1.35; }
+  .steps svg { width:min(20vw, 104px); fill:none; stroke:#a9a2e0; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; } .steps .c { stroke:var(--cyan); }
+  #settings p { max-width:320px; font-size:14px; line-height:1.5; color:#b9b4e2; }
+  #who { display:flex; gap:12px; }
+  .seg { flex-wrap:nowrap; } .seg button { flex:1; } .seg button.on { border-color:var(--cyan); background:#0d2c44; color:#fff; }
+  #who button { min-width:112px; font-size:17px; font-weight:600; }
+  #who button.on { border-color:var(--cyan); background:#0d2c44; color:#fff; box-shadow:0 0 12px rgba(0,240,255,.35); }
+  #gear { position:absolute; top:max(12px, env(safe-area-inset-top)); right:12px; width:48px; height:48px; padding:0; display:grid; place-items:center; }
+  #result .big { font-size:clamp(52px, 17vmin, 130px); font-weight:900; line-height:1; color:#fff; text-shadow:0 0 14px var(--cyan), 0 0 34px var(--pink); }
+  #result .stats { display:flex; gap:clamp(18px, 6vmin, 56px); }
+  #result .stats b { display:block; font-size:clamp(24px, 6.5vmin, 50px); color:#fff; } #result .stats span { font-size:clamp(13px, 3vmin, 24px); color:#b9b4e2; }
+  #rBest { font-size:clamp(16px, 4vmin, 30px); font-weight:700; color:#ffe066; min-height:1.3em; }
+  #again { font-size:clamp(18px, 4.8vmin, 38px); font-weight:800; color:#a5f6ff; }
+  #upbar { width:min(320px, 70vw); height:12px; border-radius:6px; background:rgba(255,255,255,.14); overflow:hidden; } #upbar i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--cyan), var(--pink)); }
+  #start { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center;
+    padding:max(26px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom)); }
+  #start .gap { flex:1; }
+  #start h1 { font-size:clamp(30px, 9.5vmin, 60px); font-weight:900; letter-spacing:.5px; color:#fff;
+    text-shadow:0 0 12px var(--cyan), 0 0 24px var(--pink); }
+  #start p { max-width:420px; font-size:15px; line-height:1.5; color:#c9c5ef; }
+  #msg { min-height:20px; font-size:14px; color:#ffd166; }
+  .small { font-size:12px !important; color:#8f8ab8 !important; }
+  #beat { display:flex; gap:8px; align-items:center; justify-content:center; }
+  .spin { display:inline-block; width:12px; height:12px; border:2px solid #00f0ff; border-top-color:transparent; border-radius:50%; animation:sp 1s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #trail { white-space:pre-wrap; text-align:left; max-width:420px; margin:0 auto; }
+  @media (orientation:landscape) and (max-height:560px){ .sheet { gap:8px; padding:10px; } #start { gap:9px; left:46%; justify-content:center; background:linear-gradient(90deg, transparent, var(--bg) 45%); } #start .gap { display:none; } body.title canvas#gl { transform:translateX(-24vw); } #pause .col { width:auto; flex-direction:row; flex-wrap:wrap; justify-content:center; } }
+
+  /* TV: older browsers know neither inset, clamp nor gap, so plain values in vh */
+  html, body { background:#05040c; }
+  #start, .sheet { position:fixed; left:0; top:0; right:0; bottom:0; }
+  .sheet { justify-content:center; padding:3vh; } .sheet > * { margin:1.3vh; }
+  .sheet h2 { font-size:7vh; } button { font-size:3.4vh; padding:2vh 4vh; margin:1vh; border-radius:2vh; } button.main { font-size:4vh; padding:2.4vh 6vh; }
+  button:focus { outline:none; border-color:#fff; box-shadow:0 0 0 .6vh #fff, 0 0 4vh #00f0ff; }
+  .sheet .col, #pause .col { display:flex; flex-direction:column; width:60vh; }
+  #start { display:block; padding:0; text-align:left; left:0 !important; background:linear-gradient(90deg, transparent 30%, #05040c 62%) !important; }
+  #intro, #qr { position:absolute; left:44vw; right:4vw; top:50%; transform:translateY(-50%); }
+  #start h1 { font-size:13vh; line-height:1; } #start p { font-size:3.6vh; line-height:1.4; max-width:none; margin:2.4vh 0; } #msg { font-size:3.2vh; margin-top:2vh; min-height:4vh; }
+  #qr { display:flex; align-items:center; } #qrbox { width:46vh; height:46vh; background:#fff; border-radius:2vh; padding:2.5vh; flex:none; } #qrbox svg { width:100%; height:100%; display:block; }
+  .how { margin-left:4vh; } .how h2 { font-size:5.4vh; line-height:1.15; color:#fff; } #start .how p { font-size:3vh; margin:1.6vh 0; } #start .how .or { font-size:2.3vh; color:#a9a4d8; } .how b { color:#fff; }
+  #qrcode { font-size:7vh; font-weight:900; letter-spacing:1.2vh; color:#00f0ff; } #qrnote { color:#ffd166 !important; min-height:4vh; }
+  body.title canvas#gl { transform:translateX(-27vw); }
+  #hint { left:50% !important; right:auto !important; transform:translateX(-50%); font-size:5vh; width:auto; padding:1.6vh 3.4vh; border-radius:2.4vh; white-space:nowrap; } #hint.low { font-size:4vh; }
+  #perf { font-size:2vh; left:2vh; bottom:1.4vh; color:#8f8ab8; }
+  #result .big { font-size:20vh; } #result .stats { display:flex; } #result .stats > div { margin:0 5vh; } #result .stats b { font-size:7vh; } #result .stats span { font-size:3vh; }
+  #rBest { font-size:4vh; } #again { font-size:5vh; } #upbar { width:60vh; height:2vh; border-radius:1vh; } #rDiag { font-size:2.2vh !important; max-width:90vw; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="stage"></canvas>
+
+<div id="hint" class="top" hidden></div>
+<div id="perf" hidden></div>
+<div id="safe" style="position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"></div>
+
+<div id="start">
+  <div id="intro">
+    <h1>NEON BEAT</h1>
+    <p>Dance game for your TV. Your phone is the camera.</p>
+    <button id="go" class="main">Press OK to start</button>
+    <div id="msg"></div>
+  </div>
+  <div id="qr" hidden>
+    <div id="qrbox"></div>
+    <div class="how">
+      <h2>Scan with your phone</h2>
+      <p>Then stand the phone up under the TV and step back.</p>
+      <p class="or">Or open <b>dkmakes.com/pad</b> and type</p>
+      <div id="qrcode"></div>
+      <p id="qrnote"></p>
+      <p class="or">No video. Only the positions of your joints go to the TV.</p>
+    </div>
+  </div>
+  <div hidden><button id="gear"></button><div id="who"></div><div id="beat"><span id="beatTxt"></span></div><span id="ver"></span></div>
+  <pre id="trail" hidden></pre>
+</div>
+
+<div id="pause" class="sheet" hidden>
+  <h2 id="pTitle">Paused</h2>
+  <div class="col"><button id="pGo" class="main">Resume</button><button id="pAgain">Restart</button><button id="pSet" hidden>Settings</button><button id="pHome">Home</button></div>
+</div>
+
+<div id="result" class="sheet" hidden>
+  <div id="rBest"></div>
+  <div class="big" id="rScore">0</div>
+  <div class="stats"><div><b id="rAcc"></b><span>Accuracy</span></div><div><b id="rCombo"></b><span>Best combo</span></div><div><b id="rP"></b><span>PERFECT</span></div></div>
+  <div id="again">Raise both hands to play again</div><div id="upbar"><i></i></div>
+  <div class="row"><button id="rAgain">Play again</button><button id="rHome">Home</button></div>
+  <p class="small" id="rDiag"></p>
+</div>
+
+<div id="settings" class="sheet" hidden>
+  <h2>Settings</h2>
+  <div class="col">
+    <button id="btnVoice">Cheer voice: On</button>
+    <div class="row seg" id="screen"><button data-k="phone">Phone</button><button data-k="tv">TV</button></div>
+    <button id="btnLat">Practise again</button>
+    <p id="latNote"></p>
+    <button id="btnClose" class="main">Done</button>
+  </div>
+</div>
+
+<div id="cast" class="sheet" hidden>
+  <h2>Play on your TV</h2>
+  <div class="steps">
+    <div><svg viewBox="0 0 120 120"><rect x="34" y="8" width="52" height="104" rx="10"/><path class="c" d="M78 14v40M69 45l9 10 9-10"/></svg><span>Swipe down from the top right corner</span></div>
+    <div><svg viewBox="0 0 120 120"><rect x="14" y="34" width="66" height="44" rx="7"/><path d="M92 50h7a7 7 0 0 1 7 7v30a7 7 0 0 1-7 7H47a7 7 0 0 1-7-7" class="c"/></svg><span>Tap Screen Mirroring</span></div>
+    <div><svg viewBox="0 0 120 120"><rect x="10" y="22" width="100" height="62" rx="7"/><path d="M42 100h36"/><path class="c" d="M44 53l11 11 22-23"/></svg><span>Choose your TV</span></div>
+  </div>
+  <p>Then come back here and turn the phone sideways. On Android, look for Cast or Smart View.</p>
+  <button id="castOk" class="main">Got it</button>
+</div>
+<noscript>Please turn on JavaScript.</noscript>
+<script>window.onerror=function(m,f,l){var e=document.getElementById("msg");if(e)e.textContent="This TV browser had a problem: "+m+" ("+l+")";};</script>
+<script src="./tv.js?v=1"></script>
+</body>
+</html>

@@ -24,7 +24,7 @@ async function fetchModel(url) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value); got += value.length;
-    say("2/3 인식 모델 내려받는 중… " + (total ? Math.round(got / total * 100) + "%" : (got / 1e6).toFixed(1) + " MB"));
+    say("Loading 2/3… " + (total ? Math.round(got / total * 100) + "%" : (got / 1e6).toFixed(1) + " MB"));
   }
   const buf = new Uint8Array(got); let off = 0;
   for (const c of chunks) { buf.set(c, off); off += c.length; }
@@ -36,11 +36,11 @@ self.onmessage = async (e) => {
   if (m.type === "init") {
     try {
       if (landmarker) { landmarker.close(); landmarker = null; }
-      say("1/3 인식 엔진 불러오는 중…");
+      say("Loading 1/3…");
       if (!fileset) fileset = await FilesetResolver.forVisionTasks(WASM_URL, true); // module build: this worker is an ES module
-      say("2/3 인식 모델 내려받는 중…");
+      say("Loading 2/3…");
       const buf = await fetchModel(MODELS[m.model] || MODELS.lite);
-      say("3/3 인식 엔진 준비 중…");
+      say("Loading 3/3…");
       landmarker = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetBuffer: buf, delegate: m.delegate || "CPU" },
         runningMode: "VIDEO", numPoses: 1,

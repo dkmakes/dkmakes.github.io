@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Neon Beat: phone camera</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+html,body{height:100%;background:#07051a;color:#e8e6ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:max(20px,env(safe-area-inset-top)) 22px max(20px,env(safe-area-inset-bottom));text-align:center}
+h1{font-size:30px;font-weight:900;color:#fff;text-shadow:0 0 12px #00f0ff,0 0 26px #ff2bd6}
+p{font-size:16px;line-height:1.5;color:#c9c5ef;max-width:330px}
+#say{font-size:clamp(19px,6vmin,34px);font-weight:700;color:#ffe2a0;min-height:1.4em;max-width:90vw}#say.ok{color:#a5ffc8}
+#setup,#live{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
+button{font:inherit;font-size:17px;padding:14px 18px;border-radius:14px;border:1px solid rgba(255,255,255,.22);background:#1a1433;color:#e8e6ff;min-width:128px}
+button.on{border-color:#00f0ff;background:#0d2c44;color:#fff}button:disabled{opacity:.4}
+#go{font-size:21px;font-weight:700;padding:17px 46px;border-color:#00f0ff;box-shadow:0 0 16px rgba(0,240,255,.4)}
+input{font:inherit;font-size:30px;font-weight:800;letter-spacing:8px;text-align:center;width:210px;padding:12px;border-radius:14px;border:2px solid #00f0ff;background:#0d0a26;color:#fff;text-transform:uppercase}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.small{font-size:13px;color:#8f8ab8}
+video{position:fixed;width:1px;height:1px;opacity:0;left:0;top:0;pointer-events:none}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<h1>NEON BEAT</h1>
+<div id="say">Looking for the TV…</div>
+<div id="setup">
+  <div id="ask"><p>Type the code on your TV</p><br><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+  <button id="go">Start</button>
+  <p>Stand the phone up under the TV with this side facing you.</p>
+</div>
+<div id="live" hidden>
+  <div class="row" id="who"><button data-k="f">Girl</button><button data-k="m">Boy</button></div>
+  <div class="row"><button id="pause">Pause</button><button id="again">Restart</button></div>
+  <button id="practise">Practise again</button>
+  <p class="small">Joints per second: <span id="rate">0</span></p>
+</div>
+<p class="small">No video. Only the positions of your joints go to your TV.</p>
+<script type="module" src="./pad.js?v=1"></script>
+</body>
+</html>
