@@ -31,6 +31,10 @@ export async function createAvatar(url, opts = {}){
   const model = gltf.scene; root.add(model);
   model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; } });
   if (opts.style === "suit") applySuit(model);
+  // every model to the same height (about 1.7 m), feet on the floor
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true), h = box.max.y - box.min.y;
+  if (h > 0){ model.scale.multiplyScalar((opts.height || 1.7) / h); }
 
   const B = {}; model.traverse(o => { if (o.isBone && /^mixamorig:?/.test(o.name)) B[o.name.replace(/^mixamorig:?/, "")] = o; });
   model.updateMatrixWorld(true);
@@ -49,6 +53,7 @@ export async function createAvatar(url, opts = {}){
   const restChest = basisOf(rest.LeftArm.p.clone().sub(rest.RightArm.p), rest.Neck.p.clone().sub(rest.Spine.p));
   const restHead = basisOf(rest.LeftArm.p.clone().sub(rest.RightArm.p), rest.HeadTop_End ? rest.HeadTop_End.p.clone().sub(rest.Head.p) : new THREE.Vector3(0, 1, 0));
   const hipsHeight = rest.Hips.p.y;
+  const restFootLow = Math.min(...["LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot"].filter(n => rest[n]).map(n => rest[n].p.y)) - (new THREE.Box3().setFromObject(model, true).min.y);
   const modelHeight = (rest.HeadTop_End ? rest.HeadTop_End.p.y : hipsHeight * 1.75);
 
   const tq = new THREE.Quaternion(), pq = new THREE.Quaternion(), m4 = new THREE.Matrix4();
@@ -117,6 +122,13 @@ export async function createAvatar(url, opts = {}){
       if (cur.lengthSq() < 1e-10) continue; cur.normalize();
       tq.setFromUnitVectors(cur, d);
       setWorld(bone, tq.multiply(wq(bone)));
+    }
+    // keep the lowest foot on the floor
+    const feet = ["LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot"].filter(n => B[n]).map(n => wpos(B[n]).y);
+    const low = Math.min(...feet) - restFootLow;
+    if (isFinite(low) && Math.abs(low) > 1e-4){
+      const wp = wpos(B.Hips); wp.y -= low;
+      B.Hips.position.copy(B.Hips.parent.worldToLocal(wp)); B.Hips.updateMatrixWorld(true);
     }
   }
   // world positions of the two hands (for glow and hit points)

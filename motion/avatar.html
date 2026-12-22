@@ -24,7 +24,7 @@
   <button id="bSpin">돌려 보기</button>
   <button id="bMove" class="on">움직임 켜짐</button>
   <button id="bBloom">빛 번짐 꺼짐</button>
-  <button id="bStyle">기본 모습</button>
+  <button id="bStyle">캐릭터</button>
 </div>
 <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/" } }</script>
 <script type="module">
@@ -35,7 +35,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { demoPose } from "./mannequin3d.js?v=7";
-import { createAvatar, mirrorPose } from "./avatar3d.js?v=2";
+import { createAvatar, mirrorPose } from "./avatar3d.js?v=5";
 
 const canvas = document.getElementById("c");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
@@ -62,12 +62,17 @@ const band = new THREE.Mesh(new THREE.PlaneGeometry(40, 3), new THREE.MeshBasicM
 band.position.set(0, 1.2, -9); scene.add(band);
 
 // two looks of the same rigged model; only one is shown
-const looks = { base: await createAvatar("./models/Xbot.glb"), suit: await createAvatar("./models/Xbot.glb", { style:"suit" }) };
+const MODELS = [["aj", "AJ"], ["ch46", "Ch46"], ["Xbot", "마네킹"]];
+const looks = {};
+for (const [k] of MODELS){ looks[k] = await createAvatar(`./models/${k}.glb?v=1`); }
 window.__av = looks; window.__ca = createAvatar; window.__dp = demoPose; window.__mp = mirrorPose; window.__T = THREE;
-let look = "base"; scene.add(looks.base.root); scene.add(looks.suit.root); looks.suit.root.visible = false;
-document.getElementById("bStyle").onclick = (e) => {
-  look = look === "base" ? "suit" : "base"; looks.base.root.visible = look === "base"; looks.suit.root.visible = look === "suit";
-  e.target.textContent = look === "base" ? "기본 모습" : "라이트 수트";
+let li = 0, look = MODELS[0][0];
+for (const [k] of MODELS){ scene.add(looks[k].root); looks[k].root.visible = k === look; }
+const bStyle = document.getElementById("bStyle"); bStyle.textContent = "캐릭터: " + MODELS[0][1];
+bStyle.onclick = () => {
+  li = (li + 1) % MODELS.length; look = MODELS[li][0];
+  for (const [k] of MODELS) looks[k].root.visible = k === look;
+  bStyle.textContent = "캐릭터: " + MODELS[li][1];
 };
 // glowing hands: player's left = cyan, right = pink (mirror view, so the model's right hand is the player's left)
 const GL = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32,32,0,32,32,32);
