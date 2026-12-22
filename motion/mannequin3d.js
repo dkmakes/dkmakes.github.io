@@ -210,6 +210,9 @@ export function demoPose(t, bpm = 120){
     const E = [Sh[0] + sgn * outw * 0.28, Sh[1] + up * 0.18 - 0.12, Sh[2] + fw * 0.2];
     const W = [E[0] + sgn * (outw * 0.26 - 0.05 * e), E[1] + up * 0.2 - 0.05, E[2] + fw * 0.26];
     P[i + 2] = E; P[i + 4] = W;
+    const f = [W[0] - E[0], W[1] - E[1], W[2] - E[2]], fl = Math.hypot(...f) || 1;
+    const H = [W[0] + f[0]/fl*0.08, W[1] + f[1]/fl*0.08, W[2] + f[2]/fl*0.08];
+    P[i + 6] = [H[0], H[1] - 0.02, H[2]]; P[i + 8] = [H[0], H[1] + 0.02, H[2]]; P[i + 10] = H;   // pinky, index, thumb
   }
   for (const [h, k, a, t2, sgn] of [[23, 25, 27, 31, 1], [24, 26, 28, 32, -1]]){
     const H = P[h];

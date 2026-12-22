@@ -29,7 +29,14 @@ export async function createAvatar(url, opts = {}){
   const gltf = await new GLTFLoader().loadAsync(url);
   const root = new THREE.Group();
   const model = gltf.scene; root.add(model);
-  model.traverse(o => { if (o.isMesh){ o.frustumCulled = false; } });
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    // FBX exports sometimes mark eyes/brows as fully transparent; show them, cut out by their texture's alpha
+    for (const m of [].concat(o.material)){
+      if (m.transparent && m.opacity < 0.05){ m.opacity = 1; m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.needsUpdate = true; }
+    }
+  });
   if (opts.style === "suit") applySuit(model);
   // every model to the same height (about 1.7 m), feet on the floor
   model.updateMatrixWorld(true);
@@ -117,6 +124,10 @@ export async function createAvatar(url, opts = {}){
       const bone = B[name]; if (!bone) continue;
       const d = J(b).sub(J(a)); if (d.lengthSq() < 1e-8) continue;
       d.normalize();
+      if (name === "LeftHand" || name === "RightHand"){
+        const fore = name === "LeftHand" ? J(15).sub(J(13)).normalize() : J(16).sub(J(14)).normalize();
+        d.lerp(fore, 0.6).normalize();                       // a relaxed wrist: mostly in line with the forearm
+      }
       // turn the bone's CURRENT direction (after its parents moved) onto the target direction
       const cur = wpos(B[CHILD[name]]).sub(wpos(bone));
       if (cur.lengthSq() < 1e-10) continue; cur.normalize();

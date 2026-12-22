@@ -34,8 +34,8 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { demoPose } from "./mannequin3d.js?v=7";
-import { createAvatar, mirrorPose } from "./avatar3d.js?v=5";
+import { demoPose } from "./mannequin3d.js?v=8";
+import { createAvatar, mirrorPose } from "./avatar3d.js?v=6";
 
 const canvas = document.getElementById("c");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
@@ -78,7 +78,7 @@ bStyle.onclick = () => {
 const GL = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32,32,0,32,32,32);
   gr.addColorStop(0,"rgba(255,255,255,1)"); gr.addColorStop(0.3,"rgba(255,255,255,.5)"); gr.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
 const handGlow = (col) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:GL, color:col, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true })); s.scale.set(0.3, 0.3, 1); scene.add(s); return s; };
-const glowPlayerL = handGlow(0x00f0ff), glowPlayerR = handGlow(0xff2bd6);
+
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.3, 1.0);
@@ -115,7 +115,7 @@ function tick(now){
   if (spin) yaw += dt * 0.6;
   const P = mirrorPose(demoPose(t));                     // what the TV shows: a mirror of the player
   const av = looks[look]; av.update(P); av.root.rotation.y = yaw; av.root.updateMatrixWorld(true);
-  const hp = av.handPos(); glowPlayerL.position.copy(hp.R); glowPlayerR.position.copy(hp.L);
+
   if (useBloom) composer.render(); else renderer.render(scene, camera);
   frames++; if (now - fpsT > 1000){ document.getElementById("fps").textContent = Math.round(frames * 1000 / (now - fpsT)) + " fps"; frames = 0; fpsT = now; }
 }
