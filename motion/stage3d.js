@@ -27,7 +27,7 @@ function layout(w,h,floor,top){if(geo[0]===w&&geo[1]===h&&Math.abs(geo[2]-floor)
 const px=(v)=>{const p=v.clone().project(cam);return[(p.x*.5+.5)*W,(.5-p.y*.5)*H]};
 const IDLE={hip:[0,-.03,0],yaw:0,roll:0,cyaw:0,croll:0,lean:.03,head:0,hroll:0,nod:.03,hl:[.33,1.08,.12],hr:[-.33,1.08,.12],fl:[.19,0],fr:[-.19,0]};
 function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
- if(I){if(!sm)sm={J:I.J.map(j=>j.slice()),side:I.side,up:I.up,nod:I.nod};else{const k=1-Math.exp(-dt*34);for(let i=0;i<33;i++)for(let c=0;c<4;c++)sm.J[i][c]+=(I.J[i][c]-sm.J[i][c])*k;sm.side+=(I.side-sm.side)*k;sm.up+=(I.up-sm.up)*k;sm.nod=I.nod}D.follow(sm,dt)}
+ if(o.pose){sm=null;D.resetFollow();D.pose(o.pose)}else if(I){if(!sm)sm={J:I.J.map(j=>j.slice()),side:I.side,up:I.up,nod:I.nod};else{const k=1-Math.exp(-dt*34);for(let i=0;i<33;i++)for(let c=0;c<4;c++)sm.J[i][c]+=(I.J[i][c]-sm.J[i][c])*k;sm.side+=(I.side-sm.side)*k;sm.up+=(I.up-sm.up)*k;sm.nod=I.nod}D.follow(sm,dt)}
  else{sm=null;D.resetFollow();const b=Math.sin(o.now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b}))}
  D.hair(dt,o.now/1000);const hx=D.hipX();U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;
  rings.forEach((m,i)=>{const g=o.rings[i];m.visible=!!g;if(g){m.position.z=-g.z*13;m.material.opacity=g.a;m.material.color.setHSL((o.hue-(g.bar?60:0))/360,1,.7)}});
@@ -36,5 +36,5 @@ function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
  r.setRenderTarget(null);r.clear();r.render(bg,cam);r.render(comp,cam);
  acc+=o.dt;n++;if(acc>1){slow=n/acc<26?slow+1:0;acc=n=0;if(slow>=4&&q>1){q=1;slow=0}}   // lower the resolution if the phone cannot keep up
  // screen positions: the player's left hand is the dancer's hand on the left of the screen
- return{hands:{L:px(D.hand("Right")),R:px(D.hand("Left"))}}}
+ const J=(n)=>px(D.bones[D.idx[n]].getWorldPosition(V(0,0,0)));return{hands:{L:px(D.hand("Right")),R:px(D.hand("Left"))},get arms(){return{L:[J("RightArm"),J("RightForeArm"),J("RightHand")],R:[J("LeftArm"),J("LeftForeArm"),J("LeftHand")]}}}}
 return{use,layout,frame,point:(x,y,z)=>px(V(x,y,z)),get scale(){return S},get d(){return D}}}
