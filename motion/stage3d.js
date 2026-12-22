@@ -44,10 +44,11 @@ function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
  else{sm=null;D.resetFollow();const b=Math.sin(o.now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b}))}
  D.colour(!!o.colour);D.hair(dt,o.now/1000);const hx=D.hipX();U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;comp.u.ar.value=o.colour?2:o.limbs?1:0;
  rings.forEach((m,i)=>{const g=o.rings[i];m.visible=!!g;if(g){m.position.z=-g.z*13;m.material.opacity=g.a;m.material.color.setHSL((o.hue-(g.bar?60:0))/360,1,.7)}});
+ if(o.stageOnly){U.sx.value=0;r.setRenderTarget(null);r.clear();r.render(bg,cam);return null}
  r.setRenderTarget(rm);r.setClearColor(0,0);r.clear();r.render(cs,cam);if(o.limbs||o.colour){D.only.value=o.colour?2:1;r.setRenderTarget(rx);r.clear();r.render(cs,cam);D.only.value=0}
  const w=ra.width,h=ra.height,pass=(a,b,x,y)=>{blur.u.m.value=a.texture;blur.u.d.value.set(x/w,y/h);r.setRenderTarget(b);r.render(blur,cam)};pass(rm,rb,1,0);pass(rb,ra,0,1);pass(ra,rb,1.6,0);pass(rb,ra,0,1.6);
  r.setRenderTarget(null);r.clear();r.render(bg,cam);r.render(comp,cam);
  acc+=o.dt;n++;if(acc>1){slow=n/acc<26?slow+1:0;acc=n=0;if(slow>=4&&q>1){q=1;slow=0}}   // lower the resolution if the phone cannot keep up
  // screen positions: the player's left hand is the dancer's hand on the left of the screen
  const J=(n)=>px(D.bones[D.idx[n]].getWorldPosition(V(0,0,0)));return{hands:{L:px(D.hand("Right")),R:px(D.hand("Left"))},get arms(){return{L:[J("RightArm"),J("RightForeArm"),J("RightHand")],R:[J("LeftArm"),J("LeftForeArm"),J("LeftHand")]}}}}
-return{use,layout,frame,point:(x,y,z)=>px(V(x,y,z)),get scale(){return S},get d(){return D}}}
+return{use,layout,frame,point:(x,y,z)=>px(V(x,y,z)),get scale(){return S},get floor(){return geo[2]},get d(){return D}}}
