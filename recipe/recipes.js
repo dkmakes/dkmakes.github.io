@@ -22,28 +22,32 @@ const CATS = {
 
 const RECIPES = [
 {
- id:"popovers", art:"popover", title:"Popovers", ko:"팝오버", cat:"Bread",
- base:12, unit:{en:"popovers", ko:"개"}, makesNote:"",
- preheat:"425°F (220°C, 200°C fan) at the start, with the buttered tin inside", chill:"None",
- scaleNote:"One batch fills a 12-cup muffin or popover tin. For more, bake in batches or use a second tin; baking times stay the same.",
- source:{name:"NYT Cooking"},
+ id:"popovers", art:"popover", title:"Popovers", ko:"팝오버", sub:"Fox Run popover pan · muffins soufflés", cat:"Bread",
+ base:6, unit:{en:"popovers", ko:"개"}, makesNote:"about",
+ preheat:"450°F (230°C, 210°C fan) at the start, with the buttered popover pan inside; pans must be hot before the batter goes in", chill:"None",
+ scaleNote:"Fill each cup only half full; for more popovers, bake in batches. Baking times stay the same.",
+ source:{name:"Fox Run popover pan leaflet"},
  groups:[{items:[
-  "[[v:5]] tablespoons melted butter ([[g:70]])",
   "[[n:2]] eggs (about [[g:100]])",
-  "[[v:1]] cup milk ([[g:240]])",
-  "[[v:1]] teaspoon sugar ([[g:4]])",
-  "[[v:1]] teaspoon salt ([[g:6]])",
+  "[[v:1]] cup milk ([[g:240]]), plus a little more if needed",
+  "[[v:1]] tablespoon butter, melted ([[g:14]]), plus extra for the pan",
   "[[v:1]] cup all-purpose flour, Type 550 ([[g:125]])",
-  "[[v:1]] teaspoon fresh thyme ([[g:1]]), or [[v:0.5]] teaspoon dried ([[g:0.5]]), optional"
+  "[[v:0.25]] teaspoon salt ([[g:1.5]])"
  ]}],
  steps:[
-  "Preheat the oven to 425°F (220°C, 200°C fan). Put about 1 teaspoon of the butter into each cup of a 12-cup muffin or popover tin and heat it in the oven while you make the batter.",
-  "Whisk the eggs, milk, [[v:1]] tablespoon ([[g:14]]) of the butter, the sugar and the salt. Gradually whisk in the flour until smooth, then add the thyme if using.",
-  "Take the hot tin out and fill each cup halfway. Bake for 15–20 minutes.",
-  "Lower the oven to 350°F (175°C, 155°C fan) and bake about 15 minutes more, until puffed and golden. Don't open the oven during the first 30 minutes.",
-  "Unmould straight away and serve hot."
+  "Preheat the oven to 450°F (230°C, 210°C fan). Butter the popover pan and put it in the oven to heat up.",
+  "Beat the eggs in a bowl until light.",
+  "Add the milk, melted butter, flour and salt and beat until just blended: about 30 seconds with an electric mixer or 15 seconds in a blender. Don't overbeat.",
+  "The batter should be like heavy cream (Schlagsahne). Add a little more milk if it is too thick.",
+  "Take out the hot pan and fill each cup about half full.",
+  "Bake 20 minutes, then lower the oven to 350°F (175°C, 155°C fan). Bake 20 minutes more.",
+  "Test one popover before taking them all out: they often look done before they really are. It should be crisp and brown outside, tender and moist inside."
  ],
- notes:[]
+ notes:[
+  "The secret: never overbeat the batter, and make sure the popovers are fully baked.",
+  "Yield depends on your pan; a standard popover pan has 6 cups.",
+  "Grams are our conversions; the leaflet gives cups and spoons only."
+ ]
 },
 {
  id:"carrot-cake-cookies", art:"carrot", title:"Carrot Cake Cookies", ko:"당근 케이크 쿠키", sub:"Butter or oil", cat:"Cookies",
