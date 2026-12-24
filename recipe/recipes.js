@@ -122,7 +122,7 @@ const RECIPES = [
 {
  id:"marble-cake", art:"marble", title:"Marble Cake", ko:"마블 케이크 · Marmorkuchen", cat:"Cakes",
  base:16, unit:{en:"pieces", ko:"조각"}, makesNote:"1 bundt cake (24 cm tin),",
- preheat:"180°C (160°C fan) at the start, tin greased and floured", chill:"None; cool fully before glazing",
+ preheat:"350°F (180°C, 160°C fan) at the start, tin greased and floured", chill:"None; cool fully before glazing",
  scaleNote:"This cake is sized for a 24 cm bundt tin. A different amount needs a different tin: for half, use a small loaf tin and start checking at about 35 minutes; for double, bake two cakes.",
  source:{name:"German cookbook (Marmorkuchen + Rührteig p. 11)"},
  groups:[
@@ -456,14 +456,14 @@ const RECIPES = [
 {
  id:"overnight-sourdough", art:"sourdough", title:"Overnight Sourdough Loaf", ko:"사워도우 빵", sub:"Workday schedule · fridge proof", cat:"Bread",
  base:1, unit:{en:"loaf", ko:"개"}, makesNote:"about 950 g dough",
- preheat:"250°C with a lidded Dutch oven inside, 45 minutes before baking", chill:"Shaped loaf in the fridge overnight, 10–20 hours",
+ preheat:"480°F (250°C) with a lidded Dutch oven inside, 45 minutes before baking", chill:"Shaped loaf in the fridge overnight, 10–20 hours",
  scaleNote:"For 2 loaves, divide the dough after bulk and bake one at a time; baking times stay the same.",
  source:{name:"Our own recipe"},
  groups:[
   {name:"Levain (starter feed)", items:[
    "[[g:25]] active starter",
    "[[g:50]] flour, Type 550",
-   "[[g:50]] lukewarm water (about 28–30°C)"
+   "[[g:50]] lukewarm water (about 28–30°C / 82–86°F)"
   ]},
   {name:"Dough", items:[
    "[[g:450]] bread flour, Type 550",
@@ -478,14 +478,14 @@ const RECIPES = [
   "Mix both flours with 330 g water until no dry bits remain. Cover and rest 30 minutes.",
   "Add 100 g levain, the salt and the remaining 20 g water. Squeeze and fold 3–4 minutes until fully combined.",
   "Do 4 sets of stretch and folds, 30 minutes apart. With wet hands, lift one side of the dough, stretch it up and fold it over; turn the bowl and repeat on all four sides.",
-  "Bulk rise, covered, in a warm spot (24–26°C), about 3–4 hours from mixing in. An oven switched off with only the light on works well; check it with a thermometer. It is ready when grown 50–75%, domed on top, bubbly at the sides and wobbly when the bowl is moved.",
+  "Bulk rise, covered, in a warm spot (24–26°C / 75–79°F), about 3–4 hours from mixing in. An oven switched off with only the light on works well; check it with a thermometer. It is ready when grown 50–75%, domed on top, bubbly at the sides and wobbly when the bowl is moved.",
   "Pre-shape into a loose round and rest 15 minutes. Shape tightly and place seam side up in a floured banneton or a bowl lined with a well-floured tea towel.",
   "Cover and refrigerate overnight, 10–20 hours. Bake in the morning or after work the next day.",
-  "Preheat the oven to 250°C with the lidded Dutch oven inside for 45 minutes. Turn the loaf out onto baking paper, score it and bake straight from the fridge: 20 minutes with the lid on, then 20–25 minutes lid off at 230°C until deep brown.",
+  "Preheat the oven to 480°F (250°C) with the lidded Dutch oven inside for 45 minutes. Turn the loaf out onto baking paper, score it and bake straight from the fridge: 20 minutes with the lid on, then 20–25 minutes lid off at 450°F (230°C) until deep brown.",
   "Cool on a rack for at least 1 hour before slicing."
  ],
  notes:[
-  "Cold kitchen: use warmer water (up to 30°C) for both the levain and the dough, and give the bulk rise a warm spot. Judge bulk by how the dough looks, not by the clock.",
+  "Cold kitchen: use warmer water (up to 30°C / 86°F) for both the levain and the dough, and give the bulk rise a warm spot. Judge bulk by how the dough looks, not by the clock.",
   "Levain peaked and fell before you were ready to mix: feed 1:3:3 next time (20 g starter, 60 g flour, 60 g water). Levain slow to double: use warmer water or a warmer spot.",
   "Bulk still slow late in the evening: shape anyway and give it the full fridge time. The long cold proof makes up for some of the lost rise.",
   "The leftover levain (about 25 g) becomes your starter: keep it in the fridge between bakes."
@@ -494,7 +494,7 @@ const RECIPES = [
 {
  id:"fluffy-waffles", art:"waffle", title:"Fluffy Homemade Waffles", ko:"폭신한 와플", sub:"Whipped egg whites", cat:"Breakfast",
  base:6, unit:{en:"servings", ko:"인분"}, makesNote:"",
- preheat:"Waffle iron at the start (400°F / 200°C if it has a gauge)", chill:"None",
+ preheat:"Waffle iron at the start (400°F / 200°C if it has a gauge); oven at 200°F (95°C) to keep waffles warm", chill:"None",
  scaleNote:"Cook time per waffle stays the same; only the number of batches changes.",
  source:{name:"Spend With Pennies", url:"https://www.spendwithpennies.com/fluffy-homemade-waffle-recipe/"},
  groups:[{items:[
@@ -689,14 +689,14 @@ const RECIPES = [
   "Sally's original topping (½ cup brown sugar, ½ cup chopped walnuts, 1 tsp cinnamon) is replaced here by half of Butter Be Ready's streusel.",
   "No sour cream and milk: use [[v:0.75]] cup buttermilk ([[g:180]]) instead of both.",
   "Keep a few days at room temperature, up to 1 week in the fridge, or freeze up to 3 months.",
-  "Jumbo muffins: 5 minutes at 425°F, then 22–25 minutes at 350°F. Mini muffins: 12–14 minutes at 350°F.",
+  "Jumbo muffins: 5 minutes at 425°F (220°C), then 22–25 minutes at 350°F (175°C). Mini muffins: 12–14 minutes at 350°F (175°C).",
   "Streusel grams and the small-ingredient grams are our conversions."
  ]
 },
 {
  id:"dutch-baby", art:"dutchbaby", title:"Dutch Baby", ko:"더치 베이비", sub:"Puffy oven pancake", cat:"Breakfast",
  base:1, unit:{en:"pancake (25 cm skillet)", ko:"판"}, makesNote:"",
- preheat:"210°C (190°C fan) at the start; lowered to 150°C (130°C fan) for the last 5 minutes", chill:"None",
+ preheat:"410°F (210°C, 190°C fan) at the start; lowered to 300°F (150°C, 130°C fan) for the last 5 minutes", chill:"None",
  scaleNote:"One batch fits a 25 cm (10-inch) cast-iron skillet or baking dish. For more, use a second pan or a larger dish; baking times stay about the same.",
  source:{name:"Our recipe card"},
  groups:[
@@ -713,12 +713,12 @@ const RECIPES = [
   ]}
  ],
  steps:[
-  "Preheat the oven to 210°C (190°C fan).",
+  "Preheat the oven to 410°F (210°C, 190°C fan).",
   "Whisk or blend the eggs, flour, milk and sugar until smooth.",
   "Put the butter in a 25 cm cast-iron skillet (a baking dish also works) and put it in the oven. Watch it: butter can burn quickly.",
   "As soon as the butter has melted, pour the batter into the pan.",
   "Return to the oven and bake about 20 minutes, until puffed and golden brown.",
-  "Lower the oven to 150°C (130°C fan) and bake about 5 minutes more.",
+  "Lower the oven to 300°F (150°C, 130°C fan) and bake about 5 minutes more.",
   "Take it out, cut into wedges, squeeze lemon over and sprinkle with powdered sugar. Serve straight away; it sinks as it cools."
  ],
  notes:[
