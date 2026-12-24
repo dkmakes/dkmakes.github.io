@@ -692,6 +692,40 @@ const RECIPES = [
   "Jumbo muffins: 5 minutes at 425°F, then 22–25 minutes at 350°F. Mini muffins: 12–14 minutes at 350°F.",
   "Streusel grams and the small-ingredient grams are our conversions."
  ]
+},
+{
+ id:"dutch-baby", art:"dutchbaby", title:"Dutch Baby", ko:"더치 베이비", sub:"Puffy oven pancake", cat:"Breakfast",
+ base:1, unit:{en:"pancake (25 cm skillet)", ko:"판"}, makesNote:"",
+ preheat:"210°C (190°C fan) at the start; lowered to 150°C (130°C fan) for the last 5 minutes", chill:"None",
+ scaleNote:"One batch fits a 25 cm (10-inch) cast-iron skillet or baking dish. For more, use a second pan or a larger dish; baking times stay about the same.",
+ source:{name:"Our recipe card"},
+ groups:[
+  {items:[
+   "[[n:3]] eggs (about [[g:150]])",
+   "[[v:0.5]] cup milk ([[g:120]])",
+   "[[v:2]] tablespoons sugar ([[g:25]])",
+   "[[v:0.5]] cup flour, Type 550 ([[g:63]])",
+   "Butter for the pan (amount not given; about [[v:2]] tablespoons, [[g:28]], works well)"
+  ]},
+  {name:"To serve", items:[
+   "Lemon wedges",
+   "Powdered sugar (Puderzucker)"
+  ]}
+ ],
+ steps:[
+  "Preheat the oven to 210°C (190°C fan).",
+  "Whisk or blend the eggs, flour, milk and sugar until smooth.",
+  "Put the butter in a 25 cm cast-iron skillet (a baking dish also works) and put it in the oven. Watch it: butter can burn quickly.",
+  "As soon as the butter has melted, pour the batter into the pan.",
+  "Return to the oven and bake about 20 minutes, until puffed and golden brown.",
+  "Lower the oven to 150°C (130°C fan) and bake about 5 minutes more.",
+  "Take it out, cut into wedges, squeeze lemon over and sprinkle with powdered sugar. Serve straight away; it sinks as it cools."
+ ],
+ notes:[
+  "Despite the name, the Dutch Baby is said to come from Germany.",
+  "The card doesn't give a butter amount; 2 tablespoons is our suggestion.",
+  "Grams are our conversions; the card gives cups and spoons."
+ ]
 }
 ];
 
@@ -859,4 +893,12 @@ ART.bbmuffin = `<circle cx="60" cy="60" r="56" fill="#e7e9f7"/><ellipse cx="60" 
 <g fill="#a8b2e8"><circle cx="43" cy="65" r="1"/><circle cx="61" cy="63" r="1"/><circle cx="77" cy="67" r="0.9"/></g>
 <g transform="translate(96 30)"><circle r="6" fill="#3d4aa0"/><circle cx="-1.5" cy="-1.5" r="1.4" fill="#a8b2e8"/><path d="M-2 -6 l2 -2 l2 2" stroke="#2a3478" stroke-width="1.2" fill="none"/></g>
 <g transform="translate(22 32)"><circle r="5" fill="#3d4aa0"/><circle cx="-1.2" cy="-1.2" r="1.1" fill="#a8b2e8"/></g>`;
+ART.dutchbaby = `<circle cx="60" cy="60" r="56" fill="#fcefd6"/>
+<ellipse cx="58" cy="82" rx="44" ry="20" fill="#2e2b2a"/><ellipse cx="58" cy="78" rx="44" ry="20" fill="#4a4543"/><path d="M100 76 L116 70 C118 69 119 72 117 73 L101 81 Z" fill="#2e2b2a"/>
+<ellipse cx="58" cy="77" rx="38" ry="16" fill="#d18a3a"/>
+<path d="M22 76 C20 62 30 52 40 56 C44 46 56 44 62 50 C70 42 84 46 86 56 C96 54 100 66 94 76 C80 70 36 70 22 76 Z" fill="#e8a955"/>
+<path d="M28 70 C32 60 40 58 44 62 M60 52 C66 48 74 50 78 56" stroke="#f6d08e" stroke-width="3" fill="none" stroke-linecap="round"/>
+<ellipse cx="58" cy="78" rx="26" ry="9" fill="#f3d9a0"/>
+<g fill="#fffdf5"><circle cx="48" cy="76" r="1.3"/><circle cx="56" cy="80" r="1.2"/><circle cx="64" cy="76" r="1.3"/><circle cx="70" cy="80" r="1.1"/><circle cx="52" cy="72" r="1.1"/><circle cx="60" cy="74" r="1"/><circle cx="44" cy="80" r="1"/><circle cx="74" cy="75" r="1"/></g>
+<g transform="translate(30 30) rotate(-15)"><path d="M-14 0 A14 14 0 0 1 14 0 Z" fill="#f2c94c"/><path d="M-11 0 A11 11 0 0 1 11 0 Z" fill="#fbe58a"/><path d="M0 0 L0 -11 M0 0 L-8 -8 M0 0 L8 -8" stroke="#f2c94c" stroke-width="1.3"/></g>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
