@@ -778,6 +778,44 @@ const RECIPES = [
   "Bread flour gives the softest rolls; all-purpose (Type 550) works but is a little less fluffy.",
   "Grams for yeast, salt, egg, cinnamon, the frosting butter and vanilla are our conversions."
  ]
+},
+{
+ id:"frittata", art:"frittata", title:"Perfect Frittata", ko:"프리타타", sub:"Potato, bacon, spinach and cheese", cat:"Breakfast",
+ base:4, unit:{en:"servings", ko:"인분"}, makesNote:"",
+ preheat:"400°F (200°C, 180°C fan) at the start, rack in the middle; grill (broiler) for the last 1–2 minutes if you like", chill:"None",
+ scaleNote:"Sized for a 25–30 cm (10–12 in) ovenproof frying pan; serves 4–6. For a double batch use a large baking dish.",
+ source:{name:"The Kitchn", url:"https://www.thekitchn.com/how-to-make-a-frittata-cooking-lessons-from-the-kitchn-170717"},
+ groups:[{items:[
+  "[[n:4]] slices thick-cut bacon (about [[g:227]]), optional",
+  "[[n:2]] small waxy potatoes, such as Yukon Gold or festkochend (about [[g:200]])",
+  "[[n:2]] cloves garlic (about [[g:6]])",
+  "[[v:2]] teaspoons fresh thyme leaves (about [[g:2]]), from a small bunch",
+  "[[v:4]] ounces Gruyère, Fontina or cheddar, grated (about [[v:1]] cup, [[g:113]]), optional",
+  "[[n:6-8]] large eggs ([[g:300-400]]); use 6 with bacon and cheese",
+  "[[v:0.25]] cup heavy cream (Schlagsahne, [[g:60]])",
+  "[[v:1]] teaspoon kosher salt ([[g:3]]), divided",
+  "[[v:0.25]] teaspoon black pepper ([[g:0.5]])",
+  "[[v:2]] cups baby spinach ([[g:57]])",
+  "[[v:2]] tablespoons oil ([[g:26]]), only if skipping the bacon"
+ ]}],
+ steps:[
+  "Prep: dice the bacon, peel and thinly slice the potatoes, mince the garlic, pick the thyme leaves and grate the cheese.",
+  "Heat the oven with a rack in the middle.",
+  "Whisk the eggs, cream and half the salt in a bowl.",
+  "Put the bacon in the cold pan and cook over medium-high heat 8–10 minutes until crisp. Drain on kitchen paper and pour off all but 2 tablespoons of fat. (No bacon: heat the oil instead.)",
+  "Over medium heat, cook the potatoes with the rest of the salt and the pepper for 4–6 minutes.",
+  "Add the garlic, thyme and spinach and cook 30–60 seconds until wilted. Stir the bacon back in.",
+  "Spread the vegetables evenly, scatter the cheese over and cook until it just starts to melt.",
+  "Pour in the egg mixture and tilt the pan so it settles. Cook 1–2 minutes, until the edges just begin to set.",
+  "Bake 8–10 minutes until set. Cut a small slit in the centre: if raw egg runs out, bake a few minutes more. For a browned top, grill (broil) 1–2 minutes.",
+  "Cool in the pan for 5 minutes, then slice into wedges."
+ ],
+ notes:[
+  "Basic ratio for any filling: 6 eggs, ¼ cup (60 g) cream, 1 cup (about 113 g) cheese and 2 cups vegetables and/or meat. Double or halve as needed.",
+  "A stainless-steel pan works but needs extra oil so the eggs don't stick.",
+  "Keeps up to 4 days in an airtight container in the fridge.",
+  "Bacon and spinach weights are from the recipe; the rest of the grams are our conversions (potato weight is an estimate for two small potatoes)."
+ ]
 }
 ];
 
@@ -961,4 +999,13 @@ ART.cinroll = `<circle cx="60" cy="60" r="56" fill="#f6e7d6"/><ellipse cx="60" c
 <path d="M44 78 C44 84 42 86 43 90 M78 78 C79 84 81 86 80 88" stroke="#fff7ea" stroke-width="3" stroke-linecap="round" fill="none"/>
 <g transform="translate(28 30) rotate(-25)"><rect x="-14" y="-3.5" width="28" height="7" rx="3.5" fill="#8a4b25"/><path d="M-10 0 H10" stroke="#b86d3c" stroke-width="1.4"/></g>
 <g transform="translate(94 32) rotate(15)"><rect x="-12" y="-3" width="24" height="6" rx="3" fill="#9c5a2e"/><path d="M-8 0 H8" stroke="#c07a44" stroke-width="1.2"/></g>`;
+ART.frittata = `<circle cx="60" cy="60" r="56" fill="#fbf0d6"/>
+<ellipse cx="58" cy="78" rx="44" ry="22" fill="#2e2b2a"/><ellipse cx="58" cy="74" rx="44" ry="22" fill="#4a4543"/><path d="M100 70 L117 62 C119 61 120 64 118 65 L101 76 Z" fill="#2e2b2a"/>
+<ellipse cx="58" cy="73" rx="39" ry="18" fill="#f2c55c"/><ellipse cx="58" cy="72" rx="36" ry="16" fill="#f7d77a"/>
+<path d="M58 72 L94 72 A36 16 0 0 0 82 60 Z" fill="#fbe7a6"/><path d="M58 72 L94 72 M58 72 L82 60" stroke="#e9b850" stroke-width="1.5"/>
+<g fill="#4f8f3a"><ellipse cx="38" cy="70" rx="5" ry="2.6" transform="rotate(-20 38 70)"/><ellipse cx="54" cy="80" rx="5" ry="2.4" transform="rotate(15 54 80)"/><ellipse cx="70" cy="66" rx="4.6" ry="2.3" transform="rotate(30 70 66)"/><ellipse cx="44" cy="62" rx="4" ry="2" transform="rotate(-35 44 62)"/></g>
+<g fill="#b5483a"><rect x="30" y="76" width="7" height="4" rx="1.5"/><rect x="60" y="62" width="7" height="4" rx="1.5"/><rect x="72" y="80" width="7" height="4" rx="1.5"/><rect x="46" y="70" width="6" height="3.5" rx="1.5"/></g>
+<g fill="#f4e2b8"><circle cx="64" cy="76" r="4"/><circle cx="40" cy="78" r="3.4"/><circle cx="76" cy="70" r="3.4"/></g>
+<g fill="#d98f3a" opacity=".6"><circle cx="50" cy="66" r="1.6"/><circle cx="66" cy="82" r="1.4"/><circle cx="34" cy="68" r="1.4"/><circle cx="80" cy="76" r="1.3"/></g>
+<g transform="translate(26 30)"><path d="M0 -8 C3 -4 3 4 0 8 M0 -2 l-5 -3 M0 2 l5 -3 M0 5 l-4 -2" stroke="#4f8f3a" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
