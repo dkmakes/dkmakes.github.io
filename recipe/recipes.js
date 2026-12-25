@@ -726,6 +726,58 @@ const RECIPES = [
   "The card doesn't give a butter amount; 2 tablespoons is our suggestion.",
   "Grams are our conversions; the card gives cups and spoons."
  ]
+},
+{
+ id:"cinnamon-rolls", art:"cinroll", title:"Best Cinnamon Rolls", ko:"시나몬 롤", sub:"Cream cheese frosting", cat:"Bread",
+ base:9, unit:{en:"large rolls", ko:"개"}, makesNote:"",
+ preheat:"350°F (175°C, 155°C fan): turn on during the second rise, not at the start", chill:"None needed. Overnight option: shaped rolls in the fridge up to 18 hours",
+ scaleNote:"Sized for a 23 × 23 cm (9 × 9 in) or 28 × 18 cm (11 × 7 in) pan. A double batch fits a 33 × 23 cm (13 × 9 in) pan with the same baking time.",
+ source:{name:"Ambitious Kitchen", url:"https://www.ambitiouskitchen.com/best-cinnamon-rolls/"},
+ groups:[
+  {name:"Dough", items:[
+   "[[v:0.75]] cup whole or 2% milk ([[g:180]])",
+   "[[v:2.25]] teaspoons instant or active dry yeast (Trockenhefe, [[g:7]])",
+   "[[v:0.25]] cup granulated sugar ([[g:50]])",
+   "[[v:4]] tablespoons salted butter, melted and cooled ([[g:57]])",
+   "[[n:1]] large egg plus [[n:1]] egg yolk, room temperature (about [[g:67]])",
+   "[[v:3]] cups bread flour ([[g:360]]), plus more as needed; in Germany Type 812, or Type 550",
+   "[[v:0.75]] teaspoon kosher salt ([[g:3]])",
+   "Olive oil, for greasing the bowl"
+  ]},
+  {name:"Filling", items:[
+   "[[v:4]] tablespoons salted butter, softened ([[g:57]])",
+   "[[v:0.667]] cup packed dark brown sugar ([[g:142]])",
+   "[[v:1.5]] tablespoons ground cinnamon ([[g:11]])"
+  ]},
+  {name:"Cream cheese frosting", items:[
+   "[[v:4]] ounces cream cheese, softened ([[g:112]])",
+   "[[v:0.75]] cup powdered sugar (Puderzucker, [[g:85]])",
+   "[[v:3]] tablespoons salted butter, softened ([[g:42]])",
+   "[[v:0.5]] teaspoon vanilla extract ([[g:2]])"
+  ]}
+ ],
+ steps:[
+  "Warm the milk to 115°F (46°C), about 45–60 seconds in the microwave. Pour into a stand mixer bowl and sprinkle on the yeast, then add the sugar, melted butter, egg and yolk. (Active dry yeast: first let it foam with the sugar in the warm milk for about 5 minutes.)",
+  "Mix on medium for 30 seconds, then stir in the flour and salt by hand until a dough forms.",
+  "Knead with the dough hook on medium for 8–10 minutes, until soft and slightly sticky. Too sticky? Add 1–3 tablespoons flour, one at a time. (Or knead by hand on a floured surface.)",
+  "First rise: put the dough in an oiled bowl, cover with cling film and a warm towel, and leave 1–1½ hours until doubled.",
+  "Roll the dough on a well-floured surface into a 25 × 35 cm (10 × 14 in) rectangle.",
+  "Spread the softened butter over it, leaving a 5 mm (¼ in) strip bare along the far short edge. Mix the brown sugar and cinnamon, sprinkle over the butter and rub it in.",
+  "Roll up tightly from the other short edge, pinch the seam closed and lay it seam-side down. Trim 1 cm (½ in) off each end, then cut into nine 2.5 cm (1 in) slices with dental floss or a serrated knife.",
+  "Second rise: line the pan with baking paper, arrange the rolls, cover and leave 45–60 minutes until doubled and touching. Preheat the oven now.",
+  "Bake 20–25 minutes, until golden at the edges. Cool 10 minutes.",
+  "Frosting: beat the cream cheese, powdered sugar, butter and vanilla on low for 30 seconds, then on medium-high for 1–2 minutes until smooth. Spread over the warm rolls."
+ ],
+ notes:[
+  "Milk temperature matters: keep it at 105–115°F (40–46°C), like warm bath water. Hotter milk can kill the yeast.",
+  "Overnight: after the first rise, shape the rolls, put them in the lined pan, cover and refrigerate up to 18 hours. In the morning leave them at room temperature 30–60 minutes, then bake as above.",
+  "Freeze before baking: freeze the shaped rolls in the pan after the first rise; thaw overnight in the fridge, then let rise 30–60 minutes in a warm spot and bake.",
+  "Freeze after baking: freeze cooled rolls (unfrosted if you like). Reheat at 350°F (175°C) for 10–15 minutes, or microwave a thawed roll 20–30 seconds.",
+  "Keep covered in the fridge up to 5 days; reheat in the microwave in 15-second bursts.",
+  "Readers find the 23 cm square pan a tight fit; rolls rolled too tightly or squeezed into a small pan can puff up in the centre.",
+  "Bread flour gives the softest rolls; all-purpose (Type 550) works but is a little less fluffy.",
+  "Grams for yeast, salt, egg, cinnamon, the frosting butter and vanilla are our conversions."
+ ]
 }
 ];
 
@@ -901,4 +953,12 @@ ART.dutchbaby = `<circle cx="60" cy="60" r="56" fill="#fcefd6"/>
 <ellipse cx="58" cy="78" rx="26" ry="9" fill="#f3d9a0"/>
 <g fill="#fffdf5"><circle cx="48" cy="76" r="1.3"/><circle cx="56" cy="80" r="1.2"/><circle cx="64" cy="76" r="1.3"/><circle cx="70" cy="80" r="1.1"/><circle cx="52" cy="72" r="1.1"/><circle cx="60" cy="74" r="1"/><circle cx="44" cy="80" r="1"/><circle cx="74" cy="75" r="1"/></g>
 <g transform="translate(30 30) rotate(-15)"><path d="M-14 0 A14 14 0 0 1 14 0 Z" fill="#f2c94c"/><path d="M-11 0 A11 11 0 0 1 11 0 Z" fill="#fbe58a"/><path d="M0 0 L0 -11 M0 0 L-8 -8 M0 0 L8 -8" stroke="#f2c94c" stroke-width="1.3"/></g>`;
+ART.cinroll = `<circle cx="60" cy="60" r="56" fill="#f6e7d6"/><ellipse cx="60" cy="102" rx="42" ry="7" fill="#e6cfb3"/><ellipse cx="60" cy="98" rx="38" ry="6" fill="#fff"/>
+<ellipse cx="60" cy="78" rx="34" ry="18" fill="#b86f33"/><ellipse cx="60" cy="72" rx="34" ry="20" fill="#e0a25e"/>
+<path d="M60 72 m0 0 a4 3 0 1 1 8 0 a10 7 0 1 1 -20 0 a16 11 0 1 1 32 0 a22 15 0 1 1 -44 0 a27 18 0 1 1 54 0" stroke="#8a4b25" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+<path d="M40 66 C46 58 56 60 60 64 C64 58 76 58 80 66 C84 70 80 76 76 74 C72 80 66 74 62 78 C58 82 52 76 48 78 C42 80 36 74 40 66 Z" fill="#fff7ea"/>
+<path d="M46 66 C50 62 56 64 58 66 M64 64 C68 62 74 63 76 66" stroke="#f0e2cc" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M44 78 C44 84 42 86 43 90 M78 78 C79 84 81 86 80 88" stroke="#fff7ea" stroke-width="3" stroke-linecap="round" fill="none"/>
+<g transform="translate(28 30) rotate(-25)"><rect x="-14" y="-3.5" width="28" height="7" rx="3.5" fill="#8a4b25"/><path d="M-10 0 H10" stroke="#b86d3c" stroke-width="1.4"/></g>
+<g transform="translate(94 32) rotate(15)"><rect x="-12" y="-3" width="24" height="6" rx="3" fill="#9c5a2e"/><path d="M-8 0 H8" stroke="#c07a44" stroke-width="1.2"/></g>`;
 const CAT_ART = {Cookies:"pb", Cakes:"marble", Bread:"biscuit", Frosting:"frosting", Sauces:"noodle", Sides:"geotjeori", Noodles:"kalguksu", Breakfast:"crepe"};
