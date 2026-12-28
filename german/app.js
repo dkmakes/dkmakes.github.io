@@ -48,18 +48,26 @@ const STEPS = () => [
   ...(day ? [["words", "새 단어", 10], ["rule", "오늘의 규칙", 5], ["read", "읽기", 10], ["listen", "듣기", 8], ["write", "쓰기", 7], ["speak", "말하기", 8]] : []), ["end", "마무리", 0]];
 const isDone = (k) => k === "review" ? S.review.date === today() : k === "end" ? !!(day && finished(day.n)) : !!rec().done[k];
 let step = null, keys = {};
+const PARTS = ["words", "rule", "read", "listen", "write", "speak"];
+const progress = (n) => finished(n) ? PARTS.length : PARTS.filter((k) => S.days[n]?.done[k]).length;
+const daysDone = () => PLAN.filter((_, i) => finished(i + 1)).length;
+const bar = (v, of, label) => `<div class="prog" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${v}"><i style="width:${100 * v / of}%"></i></div>`;
 function nav() {
-  $("#nav").innerHTML = `<h1>Deutsch A1</h1><p>${day ? `${day.n}일차: ${day.title}` : "복습하는 날"}</p>` + STEPS().map(([k, t, m]) => `<button data-s="${k}" class="${isDone(k) ? "done" : ""}" ${k === step ? 'aria-current="step"' : ""}><span class="dot">${isDone(k) ? "✓" : ""}</span>${t}${m ? `<small>${m}분</small>` : ""}</button>`).join("");
-  $$("#nav button").forEach((b) => b.onclick = () => go(b.dataset.s));
+  const p = day ? progress(day.n) : 0, all = daysDone();
+  $("#nav").innerHTML = `<h1>Deutsch A1</h1><button id="days" ${step === "plan" ? 'aria-current="page"' : ""}><span>${day ? `${day.n}일차` : "전체 일정"}<span class="t">${day ? day.title : ""}</span></span><small>${all} / ${PLAN.length}일</small></button>
+    ${day ? `<div class="today"><span>${finished(day.n) ? `${day.n}일차 완료` : `오늘 ${p} / ${PARTS.length}`}</span>${bar(p, PARTS.length, "오늘 진행")}</div>` : ""}`
+    + STEPS().map(([k, t, m]) => `<button data-s="${k}" class="${isDone(k) ? "done" : ""}" ${k === step ? 'aria-current="step"' : ""}><span class="dot">${isDone(k) ? "✓" : ""}</span>${t}${m ? `<small>${m}분</small>` : ""}</button>`).join("");
+  $$("#nav [data-s]").forEach((b) => b.onclick = () => go(b.dataset.s)); $("#days").onclick = () => go("plan");
   const c = $("#nav [aria-current]"), n = $("#nav"); if (c && n.scrollWidth > n.clientWidth) n.scrollLeft = c.offsetLeft - (n.clientWidth - c.offsetWidth) / 2;
 }
+const openDay = (n) => { day = DAYS.find((d) => d.n === n) || day; rec(); go((STEPS().find(([k]) => k !== "review" && !isDone(k)) || STEPS().find(([k]) => k !== "review"))[0]); };
 function view(html, k = {}) { $("#main").innerHTML = html; keys = k; }
 // Every screen worth returning to is a history entry, so the browser's Back shows the screen before it.
 let quiet = false;
-const mark = (st) => { if (!quiet) history.pushState(st, ""); };
+const mark = (st) => { if (!quiet) history.pushState({ ...st, d: day?.n }, ""); };
 function go(k, st) { stop(); stopRec(); step = k; if (!st) mark({ s: k }); nav(); VIEWS[k](st || {}); scrollTo(0, 0); }
-addEventListener("popstate", (e) => { const st = e.state; if (!st || !STEPS().some(([k]) => k === st.s)) return; quiet = true; try { go(st.s, st); } finally { quiet = false; } });
-function done(k, score) { if (k === "review") S.review = { date: today(), score }; else { rec().done[k] = true; if (score) rec().score[k] = score; } save(); const l = STEPS().map((s) => s[0]); go(l[l.indexOf(k) + 1]); }
+addEventListener("popstate", (e) => { const st = e.state; if (!st) return; if (st.d && st.d !== day?.n) day = DAYS.find((d) => d.n === st.d) || day; if (st.s !== "plan" && !STEPS().some(([k]) => k === st.s)) return; quiet = true; try { go(st.s, st); } finally { quiet = false; } });
+function done(k, score) { if (k === "review") S.review = { date: today(), score }; else { rec().done[k] = true; if (score) rec().score[k] = score; } save(); if (day && !finished(day.n) && progress(day.n) === PARTS.length) return go("end"); const l = STEPS().map((s) => s[0]); go(l[l.indexOf(k) + 1]); }
 const nextBtn = (t = "다음") => `<button class="btn" id="next">${t} <kbd>Enter</kbd></button>`;
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
@@ -112,6 +120,16 @@ const markWrong = (id) => { const r = rec(); if (!r.wrong.includes(id)) r.wrong.
 const pct = (o) => { const v = Object.values(o); return [v.filter(Boolean).length, v.length]; };
 
 const VIEWS = {
+  plan() {
+    const all = daysDone(), next = DAYS.find((d) => !finished(d.n)), wd = "일월화수목금토", weeks = [];
+    PLAN.forEach(([dt, t], i) => { const d = new Date(dt + "T12:00"); if (!i || d.getDay() === 1) weeks.push([]); weeks.at(-1).push({ n: i + 1, t, d }); });
+    view(`<h2>${all === PLAN.length ? "A1 과정을 모두 마쳤습니다" : "전체 일정"}</h2><p class="lead">${all === PLAN.length ? "모의시험 점수를 확인하고 A2로 넘어가세요." : `평일 ${PLAN.length}일 과정입니다. 주말은 쉽니다.`}</p>
+      <div class="allprog"><b>${all} / ${PLAN.length}일 완료</b><span>${Math.round(100 * all / PLAN.length)}%</span>${bar(all, PLAN.length, "전체 진행")}</div>
+      ${weeks.map((w, i) => `<h3>${i + 1}주</h3><div class="plan">${w.map(({ n, t, d }) => { const has = DAYS.some((x) => x.n === n), p = progress(n), fin = finished(n);
+        return `<button class="day${fin ? " fin" : ""}${next?.n === n ? " now" : ""}" data-n="${n}" ${has ? "" : "disabled"}><span class="dd">${d.getMonth() + 1}/${d.getDate()} ${wd[d.getDay()]}</span><b>${n}일차</b><span class="tt">${t}</span><span class="state">${fin ? "✓ 완료" : !has ? "준비 중" : p ? `${p} / ${PARTS.length} 진행 중` : "시작 전"}</span>${has && !fin && p ? bar(p, PARTS.length, `${n}일차 진행`) : ""}</button>`; }).join("")}</div>`).join("")}`);
+    $$(".day").forEach((b) => b.onclick = () => openDay(+b.dataset.n));
+  },
+
   review() {
     if (S.review.date === today() && !reviewSet.length) return view(`<h2>오늘 복습은 끝났습니다</h2><p class="lead">${S.review.score ? `${S.review.score[1]}개 중 ${S.review.score[0]}개를 바로 맞혔습니다.` : ""}</p>${nextBtn()}`), $("#next").onclick = () => go(day ? "words" : "end");
     view(`<h2>복습 ${reviewSet.length}개</h2><p class="lead">잊은 것이 있어도 괜찮습니다. 틀린 단어는 끝에 한 번 더 나오고, 내일 다시 나옵니다.</p>${nextBtn("시작")}`);
@@ -227,18 +245,20 @@ const VIEWS = {
     const card = () => { const c = day.speak[k]; let shown = false;
       view(`<div class="bar"><i style="width:${100 * k / (day.speak.length + 1)}%"></i></div><h2>말하기 1부: 자기소개</h2><p class="lead">시험장에서는 이런 단어만 보고 말합니다. 먼저 혼자 말해 보고, 답을 확인하세요.</p><div class="card"><span lang="de">${c.card}</span><div id="hint"></div><button class="btn alt" id="mean" aria-expanded="false">뜻 보기</button></div>
         <div class="row"><button class="btn alt" id="snd">질문 듣기 <kbd>Space</kbd></button><button class="btn alt" id="ans">답 보기</button><button class="btn" id="rec">녹음</button><button class="btn alt" id="mine" disabled>내 녹음 듣기</button></div>
-        <div class="fb" id="fb" aria-live="polite" style="margin-top:18px"></div>${nextBtn()}`, { space: () => play(shown ? c.id + "a" : c.id + "q") });
+        <div class="fb" id="fb" aria-live="polite" style="margin-top:18px"></div><div class="row">${k ? prevBtn : ""}${nextBtn()}</div>`, { space: () => play(shown ? c.id + "a" : c.id + "q") }); wirePrev();
       $("#snd").onclick = () => play(c.id + "q");
       let open = false;
       $("#mean").onclick = () => { open = !open; $("#hint").innerHTML = open ? `<p class="mean">${c.carden}</p><p class="ex" lang="de">${c.q}</p><p class="en">${c.qen}</p>` : ""; $("#mean").textContent = open ? "뜻 숨기기" : "뜻 보기"; $("#mean").setAttribute("aria-expanded", open); };
       $("#ans").onclick = () => { shown = !shown; $("#ans").textContent = shown ? "답 숨기기" : "답 보기"; if (!shown) { stop(); $("#fb").innerHTML = ""; return; } $("#fb").innerHTML = `<p class="ex">${c.a}</p><p class="en">${c.en}</p><div class="row" style="margin:10px 0 18px"><button class="btn alt" id="a1">듣기</button><button class="btn alt" id="a2">천천히</button></div>`; $("#a1").onclick = () => play(c.id + "a"); $("#a2").onclick = () => play(c.id + "s"); play(c.id + "a"); };
       $("#rec").onclick = () => record((u) => { takes[k] = u; const m = $("#mine"); if (m) m.disabled = false; });
       $("#mine").onclick = () => { stop(); player.src = takes[k]; player.play(); };
-      $("#next").onclick = () => { stop(); stopRec(); k++; mark({ s: "speak", k }); k < day.speak.length ? card() : extra(); };
+      $("#next").onclick = () => { stop(); stopRec(); k++; mark({ s: "speak", k, from: k - 1 }); k < day.speak.length ? card() : extra(); };
     };
+    const prevBtn = `<button class="btn alt" id="prev">이전 <kbd>←</kbd></button>`;
+    const wirePrev = () => { const p = $("#prev"); if (p) p.onclick = () => { stop(); stopRec(); if (history.state?.from === k - 1) return history.back(); k--; mark({ s: "speak", k }); card(); }; };
     const extra = () => {
       view(`<h2>숫자와 철자</h2><p class="lead">자기소개가 끝나면 시험관이 이름 철자나 전화번호를 물어봅니다. 눌러서 듣고 따라 하세요.</p><h3>0부터 20까지</h3><div class="nums">${day.numbers.map((n, i) => `<button data-n="${i}"><b>${i}</b>${n}</button>`).join("")}</div>
-        <h3>이름 철자: DONG</h3><div class="row"><button class="btn alt" id="sp">듣기</button><span>D (de), O (oh), N (enn), G (geh)</span></div><p class="note"><span lang="de">Können Sie Ihren Vornamen buchstabieren?</span><br><span class="en">Can you spell your first name?</span></p>${nextBtn("말하기 끝내기")}`);
+        <h3>이름 철자: DONG</h3><div class="row"><button class="btn alt" id="sp">듣기</button><span>D (de), O (oh), N (enn), G (geh)</span></div><p class="note"><span lang="de">Können Sie Ihren Vornamen buchstabieren?</span><br><span class="en">Can you spell your first name?</span></p><div class="row">${prevBtn}${nextBtn("말하기 끝내기")}</div>`); wirePrev();
       $$(".nums button").forEach((b) => b.onclick = () => play("n" + b.dataset.n)); $("#sp").onclick = () => play("spell"); $("#next").onclick = () => done("speak");
     };
     k < day.speak.length ? card() : extra();
@@ -251,7 +271,7 @@ const VIEWS = {
     const d = day || DAYS[DAYS.length - 1], url = new URL("listen/", location.href.split(/[?#]/)[0]).href + `#d=${d.n}${wr.length ? "&w=" + wr.join(",") : ""}`;
     const q = qrcode(0, "M"); q.addData(url); q.make();
     const names = { words: "단어", rule: "규칙", read: "읽기", listen: "듣기", write: "쓰기" }, tomorrow = Object.values(S.cards).filter((c) => c.due <= plus(1)).length;
-    view(`<h2>${left.length ? "아직 남은 순서가 있습니다" : day ? `${day.n}일차를 마쳤습니다` : "오늘은 복습만 하는 날입니다"}</h2><p class="lead">${left.length ? left.map((l) => l[1]).join(", ") : day ? `내일은 단어 ${tomorrow}개 복습부터 시작합니다.` : "다음 날 내용은 아직 준비 중입니다."}</p>
+    view(`<h2>${left.length ? "아직 남은 순서가 있습니다" : day ? `${day.n}일차 완료` : "오늘은 복습만 하는 날입니다"}</h2>${day && !left.length ? `<div class="allprog" style="margin-top:16px"><b>${daysDone()} / ${PLAN.length}일 완료</b><span>${Math.round(100 * daysDone() / PLAN.length)}%</span>${bar(daysDone(), PLAN.length, "전체 진행")}</div>` : ""}<p class="lead">${left.length ? left.map((l) => l[1]).join(", ") : day ? `내일은 단어 ${tomorrow}개 복습부터 시작합니다.` : "다음 날 내용은 아직 준비 중입니다."}</p>
       <div class="split"><div><h3 style="margin-top:0">집안일하며 듣기</h3><p class="mob"><a class="btn" style="display:inline-block;text-decoration:none" href="${url}">이 폰에서 듣기</a></p><div class="desk"><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div><p style="max-width:40ch">아이폰 카메라로 찍으면 오늘 문장${wr.length ? `과 틀린 단어 ${wr.length}개가` : "이"} 듣기 목록에 들어갑니다. 와이파이에서 한 번 열어 두면 지하실에서도 재생됩니다.</p><p><a href="${url}">이 기기에서 열기</a></p></div></div>
       <div><h3 style="margin-top:0">오늘 결과</h3><ul class="plain">${Object.entries(names).filter(([k]) => r.score[k]).map(([k, t]) => `<li>${t} <b>${r.score[k][0]} / ${r.score[k][1]}</b></li>`).join("") || "<li>아직 없습니다</li>"}</ul>
       ${wr.length ? `<h3>틀린 단어</h3><ul class="plain">${wr.map((id) => `<li>${art(WORDS[id].de)} <span class="en">${WORDS[id].en}</span></li>`).join("")}</ul>` : ""}
@@ -273,4 +293,4 @@ async function record(cb) {
   mr.start(); b.textContent = "녹음 멈추기"; b.classList.add("rec");
 }
 if (day) rec();
-{ const k = (STEPS().find(([k]) => !isDone(k)) || STEPS().at(-1))[0]; history.replaceState({ s: k }, ""); go(k, {}); }
+{ const k = (STEPS().find(([k]) => !isDone(k)) || STEPS().at(-1))[0]; history.replaceState({ s: k, d: day?.n }, ""); go(k, {}); }
