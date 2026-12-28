@@ -54,7 +54,11 @@ function nav() {
   const c = $("#nav [aria-current]"), n = $("#nav"); if (c && n.scrollWidth > n.clientWidth) n.scrollLeft = c.offsetLeft - (n.clientWidth - c.offsetWidth) / 2;
 }
 function view(html, k = {}) { $("#main").innerHTML = html; keys = k; }
-function go(k) { stop(); stopRec(); step = k; nav(); VIEWS[k](); scrollTo(0, 0); }
+// Every screen worth returning to is a history entry, so the browser's Back shows the screen before it.
+let quiet = false;
+const mark = (st) => { if (!quiet) history.pushState(st, ""); };
+function go(k, st) { stop(); stopRec(); step = k; if (!st) mark({ s: k }); nav(); VIEWS[k](st || {}); scrollTo(0, 0); }
+addEventListener("popstate", (e) => { const st = e.state; if (!st || !STEPS().some(([k]) => k === st.s)) return; quiet = true; try { go(st.s, st); } finally { quiet = false; } });
 function done(k, score) { if (k === "review") S.review = { date: today(), score }; else { rec().done[k] = true; if (score) rec().score[k] = score; } save(); const l = STEPS().map((s) => s[0]); go(l[l.indexOf(k) + 1]); }
 const nextBtn = (t = "다음") => `<button class="btn" id="next">${t} <kbd>Enter</kbd></button>`;
 document.addEventListener("keydown", (e) => {
@@ -122,29 +126,33 @@ const VIEWS = {
     });
   },
 
-  words() {
-    const ws = day.words, G = 5, total = ws.length * 2; let tested = 0;   // tested: how many words have had their check
+  words(st) {
+    const ws = day.words, G = 5, total = ws.length * 2, r = rec(); let tested = r.done.words ? ws.length : r.tested || 0;   // tested: how many words have had their check
     ws.forEach((w) => { clip(w.id); clip(w.id + "x"); });
     const learn = (i) => {
-      const w = ws[i], back = i < tested;
+      const w = ws[i], back = i < tested, from = history.state?.s === "words" ? history.state.i : null;
+      mark({ s: "words", i, from }); if (!r.done.words) { r.at = i; save(); }
       view(`<div class="bar"><i style="width:${100 * tested / total}%"></i></div><p class="lead">새 단어 ${i + 1} / ${ws.length}. ${back ? "이미 확인한 단어입니다." : "듣고 소리 내어 따라 하세요."}</p>
         <p class="word">${art(w.de)}</p><p class="mean">${w.en}</p><p class="ex">${w.ex}</p><p class="en">${w.exen}</p>
         <div class="row" style="margin-top:28px">${i ? `<button class="btn alt" id="prev">이전 <kbd>←</kbd></button>` : ""}${nextBtn()}<button class="btn alt" id="snd">다시 듣기 <kbd>Space</kbd></button><button class="btn alt" id="slow">예문 천천히</button></div>`, { space: () => play(w.id, w.id + "x") });
       $("#snd").onclick = keys.space; $("#slow").onclick = () => play(w.id + "s"); keys.space();
-      if (i) $("#prev").onclick = () => learn(i - 1);
+      if (i) $("#prev").onclick = () => history.state?.from === i - 1 ? history.back() : learn(i - 1);
       $("#next").onclick = () => {
         const end = i + 1;
         if (back || (end % G && end < ws.length)) return learn(end);
-        const from = i - i % G;
-        quiz(shuffle(ws.slice(from, end).map((x) => x.id)), { mode: "en", title: "방금 본 단어입니다. 뜻을 고르세요", offset: from, total, onFirst: (id, ok) => ok || markWrong(id), onEnd() { tested = end; end < ws.length ? learn(end) : final(); } });
+        const from = i - i % G; mark({ s: "words", i });
+        quiz(shuffle(ws.slice(from, end).map((x) => x.id)), { mode: "en", title: "방금 본 단어입니다. 뜻을 고르세요", offset: from, total, onFirst: (id, ok) => ok || markWrong(id), onEnd() { tested = r.tested = end; save(); end < ws.length ? learn(end) : final(); } });
       };
     };
-    const final = () => { view(`<h2>이제 거꾸로 해 봅니다</h2><p class="lead">영어를 보고 독일어를 고릅니다. 명사는 der, die, das까지 맞아야 합니다.</p>${nextBtn("시작")}`);
+    const final = () => { mark({ s: "words", final: true }); view(`<h2>이제 거꾸로 해 봅니다</h2><p class="lead">영어를 보고 독일어를 고릅니다. 명사는 der, die, das까지 맞아야 합니다.</p>${nextBtn("시작")}`);
       $("#next").onclick = () => quiz(shuffle(ws.map((w) => w.id)), { mode: "de", title: "독일어로 고르세요", offset: ws.length, total,
         onFirst: (id, ok) => { if (!ok) markWrong(id); S.cards[id] ||= { box: 0, due: plus(1), last: today() }; save(); }, onEnd: (f) => done("words", pct(f)) }); };
+    if (st.final && tested >= ws.length) return final();
+    if (st.i != null) return learn(Math.min(st.i, tested + G - 1, ws.length - 1));
+    const at = r.done.words ? 0 : r.at || 0;
     view(`<h2>새 단어 ${ws.length}개</h2><p class="lead">다섯 개씩 보고 바로 확인합니다. 오늘 다 외우지 못해도 내일 복습에 다시 나옵니다.</p>
-      <p class="note">명사는 색으로 구분합니다. <b class="der">der</b> 남성, <b class="die">die</b> 여성, <b class="das">das</b> 중성. 관사까지 한 단어로 외우세요.</p>${nextBtn("시작")}`);
-    $("#next").onclick = () => learn(0);
+      <p class="note">명사는 색으로 구분합니다. <b class="der">der</b> 남성, <b class="die">die</b> 여성, <b class="das">das</b> 중성. 관사까지 한 단어로 외우세요.</p>${nextBtn(at || st.final ? "이어서 하기" : "시작")}`);
+    $("#next").onclick = () => !r.done.words && tested >= ws.length ? final() : learn(at);
   },
 
   rule() {
@@ -154,7 +162,7 @@ const VIEWS = {
       view(`<div class="bar"><i style="width:${100 * k / r.drill.length}%"></i></div><p class="word" style="font-size:34px">${d.q}</p><p class="en">${d.en}</p><div class="opts">${d.o.map((o, n) => `<button class="opt"><kbd>${n + 1}</kbd><span>${o}</span></button>`).join("")}</div><div class="fb" id="fb" aria-live="polite"></div><button class="btn" id="next" disabled>다음 <kbd>Enter</kbd></button>`);
       const pick = (n) => { if (a || n >= d.o.length) return; a = true; if (n === d.a) ok++; $$(".opt").forEach((b, m) => { b.disabled = true; if (m === d.a) b.classList.add("ok"); else if (m === n) b.classList.add("no"); }); $("#fb").innerHTML = `<span class="${n === d.a ? "good" : "bad"}">${d.q.replace("___", d.o[d.a])}</span>`; $("#next").disabled = false; };
       keys = { pick }; $$(".opt").forEach((b, n) => b.onclick = () => pick(n)); $("#next").onclick = () => ++k < r.drill.length ? ask() : done("rule", [ok, r.drill.length]); };
-    $("#next").onclick = ask;
+    $("#next").onclick = () => { mark({ s: "rule", sub: 1 }); ask(); };
   },
 
   read() {
@@ -190,7 +198,7 @@ const VIEWS = {
         $("#fb").innerHTML = `<p class="${n === d.a ? "good" : "bad"}">${n === d.a ? "맞았습니다." : "정답: " + d.o[d.a]}</p><p>${d.why}</p><ul class="plain" style="margin-bottom:20px">${d.script.map((s) => `<li><b>${s[0]}:</b> ${s[1]} <span class="en">${s[2]}</span></li>`).join("")}</ul>`; $("#next").disabled = false; lab(); };
       keys = { pick, space: snd }; $("#snd").onclick = snd; lab(); $$(".opt").forEach((b, n) => b.onclick = () => pick(n));
       $("#next").onclick = () => { stop(); ++k < day.listen.length ? ask() : done("listen", [ok, day.listen.length]); }; };
-    $("#next").onclick = ask;
+    $("#next").onclick = () => { mark({ s: "listen", sub: 1 }); ask(); };
   },
 
   write() {
@@ -199,7 +207,7 @@ const VIEWS = {
     const wire = () => { let last = $("input[type=text]"); $$("input[type=text]").forEach((i) => i.onfocus = () => last = i); $$(".uml button").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { const s = last.selectionStart, e = last.selectionEnd; last.setRangeText(b.textContent, s, e, "end"); last.focus(); }; }); if (!touch) last.focus(); };
     view(`<h2>쓰기 1부: 서식 채우기</h2><p class="lead">친구를 대신해 어학원 등록 서식을 채웁니다. 필요한 정보는 모두 아래 글에 있습니다.</p><div class="split"><div class="mail" lang="de">${w.info.map((p) => `<p>${p}</p>`).join("")}<details style="margin-top:12px"><summary>영어로 보기</summary><p class="en">${w.infoen}</p></details></div>
       <div><b>Anmeldung Deutschkurs</b><label class="f"><span>${w.given[0]}</span><input type="text" value="${w.given[1]}" disabled></label>${w.f.map((f, i) => `<label class="f"><span>${f[0]}<small>${f[1]}</small></span><input type="text" id="f${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div>${nextBtn("채점")}</div></div>`); wire();
-    $("#next").onclick = () => { if (checked) return memory();
+    $("#next").onclick = () => { if (checked) { mark({ s: "write", sub: 1 }); return memory(); }
       checked = true; n = 0; w.f.forEach((f, i) => { const e = $("#f" + i), ok = f[2].some((x) => norm(x) === norm(e.value)); e.classList.add(ok ? "ok" : "no"); e.disabled = true; if (ok) n++; else e.closest("label").insertAdjacentHTML("afterend", `<p class="bad" style="margin:0">정답: ${f[2][0]}</p>`); });
       $("#fb").innerHTML = `<b>${n} / ${w.f.length}</b>`; $("#next").innerHTML = "다음 <kbd>Enter</kbd>"; };
     const memory = () => { const s = day.speak; let shown = true, ck = false;
@@ -214,8 +222,8 @@ const VIEWS = {
       }; };
   },
 
-  speak() {
-    let k = 0; const takes = {};
+  speak(st) {
+    let k = st.k || 0; const takes = {};
     const card = () => { const c = day.speak[k]; let shown = false;
       view(`<div class="bar"><i style="width:${100 * k / (day.speak.length + 1)}%"></i></div><h2>말하기 1부: 자기소개</h2><p class="lead">시험장에서는 이런 단어만 보고 말합니다. 먼저 혼자 말해 보고, 답을 확인하세요.</p><div class="card" lang="de">${c.card}</div>
         <div class="row"><button class="btn alt" id="snd">질문 듣기 <kbd>Space</kbd></button><button class="btn alt" id="ans">답 보기</button><button class="btn" id="rec">녹음</button><button class="btn alt" id="mine" disabled>내 녹음 듣기</button></div>
@@ -224,14 +232,14 @@ const VIEWS = {
       $("#ans").onclick = () => { shown = true; $("#fb").innerHTML = `<p class="ex">${c.a}</p><p class="en">${c.en}</p><div class="row" style="margin:10px 0 18px"><button class="btn alt" id="a1">듣기</button><button class="btn alt" id="a2">천천히</button></div>`; $("#a1").onclick = () => play(c.id + "a"); $("#a2").onclick = () => play(c.id + "s"); play(c.id + "a"); };
       $("#rec").onclick = () => record((u) => { takes[k] = u; const m = $("#mine"); if (m) m.disabled = false; });
       $("#mine").onclick = () => { stop(); player.src = takes[k]; player.play(); };
-      $("#next").onclick = () => { stop(); stopRec(); ++k < day.speak.length ? card() : extra(); };
+      $("#next").onclick = () => { stop(); stopRec(); k++; mark({ s: "speak", k }); k < day.speak.length ? card() : extra(); };
     };
     const extra = () => {
       view(`<h2>숫자와 철자</h2><p class="lead">자기소개가 끝나면 시험관이 이름 철자나 전화번호를 물어봅니다. 눌러서 듣고 따라 하세요.</p><h3>0부터 20까지</h3><div class="nums">${day.numbers.map((n, i) => `<button data-n="${i}"><b>${i}</b>${n}</button>`).join("")}</div>
         <h3>이름 철자: DONG</h3><div class="row"><button class="btn alt" id="sp">듣기</button><span>D (de), O (oh), N (enn), G (geh)</span></div><p class="note"><span lang="de">Können Sie Ihren Vornamen buchstabieren?</span><br><span class="en">Can you spell your first name?</span></p>${nextBtn("말하기 끝내기")}`);
       $$(".nums button").forEach((b) => b.onclick = () => play("n" + b.dataset.n)); $("#sp").onclick = () => play("spell"); $("#next").onclick = () => done("speak");
     };
-    card();
+    k < day.speak.length ? card() : extra();
   },
 
   end() {
@@ -262,4 +270,5 @@ async function record(cb) {
   mr.onstop = () => { st.getTracks().forEach((t) => t.stop()); cb(URL.createObjectURL(new Blob(parts, { type: mr.mimeType }))); if (b.isConnected) { b.textContent = "다시 녹음"; b.classList.remove("rec"); } };
   mr.start(); b.textContent = "녹음 멈추기"; b.classList.add("rec");
 }
-if (day) rec(); go((STEPS().find(([k]) => !isDone(k)) || STEPS().at(-1))[0]);
+if (day) rec();
+{ const k = (STEPS().find(([k]) => !isDone(k)) || STEPS().at(-1))[0]; history.replaceState({ s: k }, ""); go(k, {}); }
