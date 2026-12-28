@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Deutsch A1</title><link rel="icon" href="listen/icon.svg">
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Deutsch A1</title><meta name="theme-color" content="#F6F4EF"><link rel="apple-touch-icon" href="listen/icon.png"><link rel="icon" href="listen/icon.svg">
 <style>
 :root{--bg:#F6F4EF;--ink:#1C1B19;--sub:#5C5A55;--line:#DDD8CC;--teal:#0F766E;--paper:#fff;--ok:#0F766E;--no:#B42318;--der:#1D4ED8;--die:#BE123C;--das:#15803D;--amber:#F59E0B}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
@@ -35,7 +35,19 @@ input[type=text]{width:100%;border:1.5px solid #A8A396;border-radius:10px;paddin
 .qr{background:#fff;padding:14px;border:1px solid var(--line);width:212px;border-radius:8px}.qr svg{display:block;width:100%;height:auto}
 .note{border-left:3px solid var(--amber);padding:2px 0 2px 14px;margin:18px 0;max-width:62ch}
 ul.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:7px 0;border-bottom:1px solid var(--line)}
-@media(max-width:860px){.app{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px}main{padding:24px 18px 60px}.split{grid-template-columns:minmax(0,1fr)}.word{font-size:36px}label.f{grid-template-columns:1fr;gap:4px}}
+@media(hover:none){kbd{display:none}}
+@media(max-width:860px){.app{display:block}
+nav{position:sticky;top:0;z-index:2;height:auto;border-right:0;border-bottom:1px solid var(--line);background:var(--bg);padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
+nav h1,nav p,nav small{display:none}nav button{width:auto;flex:none;min-height:44px;padding:8px 12px;border:1px solid var(--line);font-size:15px;gap:7px}nav .dot{display:none}nav .done .dot{display:block}
+main{padding:20px 18px calc(env(safe-area-inset-bottom) + 120px)}h2{font-size:23px}.lead{margin-bottom:18px}.bar{margin-bottom:18px}
+.split{grid-template-columns:minmax(0,1fr);gap:18px}.word{font-size:38px}.opts{margin:16px 0}.opt{min-height:52px}.rf .opt{min-height:46px;flex:1;justify-content:center}
+label.f{grid-template-columns:1fr;gap:4px}.uml button{width:48px;height:46px}.card{font-size:32px;padding:32px 16px}
+th,td{padding:9px 8px}table{font-size:16px}th{font-size:12px;vertical-align:bottom}.mail{padding:16px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr)}.nums button{min-width:0;padding:8px 10px}
+#next,#prev{position:fixed;z-index:3;bottom:calc(env(safe-area-inset-bottom) + 14px);min-height:54px}#next{left:18px;right:18px}#prev{left:18px;width:104px;background:var(--bg)}body:has(#prev) #next{left:134px}
+body:has(#next)::after{content:"";position:fixed;inset:auto 0 0;height:calc(env(safe-area-inset-bottom) + 82px);background:var(--bg);border-top:1px solid var(--line);z-index:2}
+.desk{display:none}}
+@media(min-width:861px){.mob{display:none}}
 </style></head><body>
 <div class="app"><nav id="nav" aria-label="오늘 순서"></nav><main id="main"></main></div>
 <script src="qrcode.js"></script><script src="days.js"></script><script src="app.js"></script></body></html>
