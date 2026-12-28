@@ -185,10 +185,15 @@ const VIEWS = {
 
   read() {
     const r = day.read, ans = Array(r.items.length).fill(null); let checked = false;
-    view(`<h2>읽기 1부: 이메일</h2><p class="lead">시험과 같은 형식입니다. 두 글을 읽고 문장이 맞으면 Richtig, 틀리면 Falsch를 고르세요. 모든 단어를 알 필요는 없습니다.</p>
-      ${r.texts.map((t, i) => `<div class="split" style="margin-bottom:24px"><article class="mail">${`<header>${t.head}</header>`}${t.lines.map((l, k) => `<p id="t${i}l${k}" lang="de"><span>${l[0]}</span></p>`).join("")}</article><div>${r.items.map((q, n) => q.t !== i ? "" : `<div class="item" id="q${n}"><p>${n + 1}. <span lang="de">${q.q}</span></p><div class="rf"><button class="opt" data-i="${n}" data-v="0">Richtig</button><button class="opt" data-i="${n}" data-v="1">Falsch</button></div><div class="why"></div></div>`).join("")}</div></div>`).join("")}
+    view(`<h2>읽기 1부: 이메일</h2><p class="lead">시험과 같은 형식입니다. 두 글을 읽고 문장이 맞으면 Richtig, 틀리면 Falsch를 고르세요. 모르는 문장은 누르면 뜻이 나오고, 다시 누르면 숨겨집니다.</p><div class="row" style="margin:-8px 0 20px"><button class="btn alt" id="all">전체 뜻 보기</button></div>
+      ${r.texts.map((t, i) => `<div class="split" style="margin-bottom:24px"><article class="mail">${`<header>${t.head}</header>`}${t.lines.map((l, k) => `<p id="t${i}l${k}" class="tap" role="button" tabindex="0" aria-expanded="false"><span lang="de">${l[0]}</span><span class="en tr" lang="en" hidden>${l[1]}</span></p>`).join("")}</article><div>${r.items.map((q, n) => q.t !== i ? "" : `<div class="item" id="q${n}"><p class="tap" role="button" tabindex="0" aria-expanded="false"><span lang="de">${n + 1}. ${q.q}</span><span class="en tr" lang="en" hidden>${q.en}</span></p><div class="rf"><button class="opt" data-i="${n}" data-v="0">Richtig</button><button class="opt" data-i="${n}" data-v="1">Falsch</button></div><div class="why"></div></div>`).join("")}</div></div>`).join("")}
       <details><summary>모르는 단어 보기</summary><ul class="plain">${r.help.map((h) => `<li>${h[0]}: ${h[1]}</li>`).join("")}</ul></details>
       <div class="row" style="margin-top:20px"><button class="btn" id="next" disabled>채점 <kbd>Enter</kbd></button><span id="sc" aria-live="polite"></span></div>`);
+    const tr = (p, on) => { $(".tr", p).hidden = !on; p.setAttribute("aria-expanded", on); };
+    const label = () => { $("#all").textContent = $$(".tap").every((p) => !$(".tr", p).hidden) ? "전체 뜻 숨기기" : "전체 뜻 보기"; };
+    const showAll = (on) => { $$(".tap").forEach((p) => tr(p, on)); label(); };
+    $$(".tap").forEach((p) => { p.onclick = () => { if (String(getSelection())) return; tr(p, $(".tr", p).hidden); label(); }; p.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); p.click(); } }; });
+    $("#all").onclick = () => showAll($$(".tap").some((p) => $(".tr", p).hidden));
     const set = (i, v) => { if (checked) return; ans[i] = v; $$(`#q${i} .opt`).forEach((b) => { b.classList.toggle("sel", +b.dataset.v === v); b.setAttribute("aria-pressed", +b.dataset.v === v); }); $("#next").disabled = ans.includes(null); };
     $$(".rf .opt").forEach((b) => b.onclick = () => set(+b.dataset.i, +b.dataset.v));
     keys = { pick: (n) => { const i = ans.indexOf(null); if (i >= 0 && n < 2) set(i, n); } };
@@ -196,9 +201,9 @@ const VIEWS = {
       const n = r.items.filter((q, i) => ans[i] === q.a).length;
       if (checked) return done("read", [n, r.items.length]);
       checked = true;
-      r.texts.forEach((t, i) => t.lines.forEach((l, j) => $(`#t${i}l${j}`).insertAdjacentHTML("beforeend", `<span class="en" style="display:block;font-size:14px">${l[1]}</span>`)));
+      showAll(true);
       r.items.forEach((q, i) => { $$(`#q${i} .opt`).forEach((b) => { b.disabled = true; b.classList.remove("sel"); if (+b.dataset.v === q.a) b.classList.add("ok"); else if (+b.dataset.v === ans[i]) b.classList.add("no"); });
-        $(`#q${i} .why`).innerHTML = `<p class="en">${q.en}</p><p>${q.why}</p>`; const s = $(`#t${q.t}l${q.l} span`); s.innerHTML = `<mark>${s.innerHTML}</mark>`; });
+        $(`#q${i} .why`).innerHTML = `<p>${q.why}</p>`; const s = $(`#t${q.t}l${q.l} span`); s.innerHTML = `<mark>${s.innerHTML}</mark>`; });
       $("#sc").innerHTML = `<b>${n} / ${r.items.length}</b> 노란색이 답의 근거입니다.`; if (touch) scrollTo({ top: 0, behavior: "smooth" }); $("#next").innerHTML = "다음 <kbd>Enter</kbd>";
     };
   },
