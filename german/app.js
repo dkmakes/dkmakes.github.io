@@ -224,25 +224,49 @@ const VIEWS = {
     $("#next").onclick = () => { mark({ s: "listen", sub: 1 }); ask(); };
   },
 
-  write() {
-    const w = day.write, norm = (s) => s.toLowerCase().replace(/ß/g, "ss").replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim(); let checked = false, n = 0;
+  // Two separate exercises, each repeatable. st.sub: "form" or "intro"
+  write(st) {
+    const forms = day.write.forms, s = day.speak, r = rec(), W = r.w ||= {};
+    const norm = (x) => x.toLowerCase().replace(/ß/g, "ss").replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim(), tight = (x) => norm(x).replace(/ /g, "");
     const uml = `<div class="row uml" style="margin:14px 0">${[..."äöüß"].map((c) => `<button type="button" aria-label="${c} 입력">${c}</button>`).join("")}<span class="en">자판에 없는 글자는 눌러서 넣으세요</span></div>`;
-    const wire = () => { let last = $("input[type=text]"); $$("input[type=text]").forEach((i) => i.onfocus = () => last = i); $$(".uml button").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { const s = last.selectionStart, e = last.selectionEnd; last.setRangeText(b.textContent, s, e, "end"); last.focus(); }; }); if (!touch) last.focus(); };
-    view(`<h2>쓰기 1부: 서식 채우기</h2><p class="lead">친구를 대신해 어학원 등록 서식을 채웁니다. 필요한 정보는 모두 아래 글에 있습니다.</p><div class="split"><div class="mail" lang="de">${w.info.map((p) => `<p>${p}</p>`).join("")}<details style="margin-top:12px"><summary>영어로 보기</summary><p class="en">${w.infoen}</p></details></div>
-      <div><b>Anmeldung Deutschkurs</b><label class="f"><span>${w.given[0]}</span><input type="text" value="${w.given[1]}" disabled></label>${w.f.map((f, i) => `<label class="f"><span>${f[0]}<small>${f[1]}</small></span><input type="text" id="f${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div>${nextBtn("채점")}</div></div>`); wire();
-    $("#next").onclick = () => { if (checked) { mark({ s: "write", sub: 1 }); return memory(); }
-      checked = true; n = 0; w.f.forEach((f, i) => { const e = $("#f" + i), ok = f[2].some((x) => norm(x) === norm(e.value)); e.classList.add(ok ? "ok" : "no"); e.disabled = true; if (ok) n++; else e.closest("label").insertAdjacentHTML("afterend", `<p class="bad" style="margin:0">정답: ${f[2][0]}</p>`); });
-      $("#fb").innerHTML = `<b>${n} / ${w.f.length}</b>`; $("#next").innerHTML = "다음 <kbd>Enter</kbd>"; };
-    const memory = () => { const s = day.speak; let shown = true, ck = false;
-      view(`<h2>자기소개 외워 쓰기</h2><p class="lead">여섯 문장을 한 번 읽고, 가린 뒤에 영어를 보고 써 보세요. 말하기 시험 1부에 그대로 쓰입니다.</p><ul class="plain" id="list">${s.map((x) => `<li><span class="ex">${x.a}</span> <span class="en">${x.en}</span></li>`).join("")}</ul><div class="row" style="margin-top:20px">${nextBtn("가리고 쓰기")}</div>`);
+    const field = (id) => `<input type="text" id="${id}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`;
+    const wire = () => { const all = $$("input[type=text]:not(:disabled)"); let last = all[0]; all.forEach((i) => i.onfocus = () => last = i); $$(".uml button").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { last.setRangeText(b.textContent, last.selectionStart, last.selectionEnd, "end"); last.focus(); }; }); if (!touch) last.focus(); };
+    const open = (sub) => { mark({ s: "write", sub }); sub === "form" ? form() : intro(); scrollTo(0, 0); };
+    const saveTry = (k, n, of) => { const x = W[k] ||= { tries: 0, best: [0, of] }; x.tries++; if (n / of >= x.best[0] / x.best[1]) x.best = [n, of]; if (W.form && W.intro) { r.done.write = true; r.score.write = [W.form.best[0] + W.intro.best[0], W.form.best[1] + W.intro.best[1]]; } save(); nav(); };
+    const after = (k, extra = "") => { // buttons once an exercise is checked
+      const other = k === "form" ? "intro" : "form", end = W[other];
+      $("#acts").innerHTML = `<button class="btn alt" id="again">${k === "form" ? "다른 문제로 다시" : "처음부터 다시"}</button>${extra}${nextBtn(end ? "쓰기 끝내기" : other === "intro" ? "자기소개 쓰기로" : "서식 채우기로")}`;
+      $("#again").onclick = () => open(k); $("#next").onclick = () => end ? done("write", r.score.write) : open(other);
+    };
+    const menu = () => {
+      const info = [["form", "서식 채우기", "글을 읽고 필요한 정보를 찾아 서식에 씁니다. 시험 쓰기 1부입니다. 할 때마다 다른 사람의 문제가 나옵니다."], ["intro", "자기소개 외워 쓰기", "영어를 보고 내 소개 여섯 문장을 독일어로 씁니다. 말하기 1부에도 쓰입니다."]];
+      view(`<h2>쓰기</h2><p class="lead">두 가지를 따로, 원하는 만큼 여러 번 할 수 있습니다.</p><div class="two">${info.map(([k, t, d]) => `<button class="ex2" data-w="${k}"><b>${t}</b><span>${d}</span><span class="state">${W[k] ? `✓ ${W[k].tries}번 했습니다. 최고 ${W[k].best[0]} / ${W[k].best[1]}` : "아직 안 했습니다"}</span><span class="go">${W[k] ? "다시 하기" : "시작"}</span></button>`).join("")}</div>${W.form && W.intro ? nextBtn("쓰기 끝내기") : ""}`);
+      $$(".ex2").forEach((b) => b.onclick = () => open(b.dataset.w)); if ($("#next")) $("#next").onclick = () => done("write", r.score.write);
+    };
+    const form = () => {
+      const w = forms[(W.form?.tries || 0) % forms.length];
+      view(`<h2>서식 채우기</h2><p class="lead">대신 어학원 등록 서식을 채워 주세요. 필요한 정보는 모두 아래 글에 있습니다.</p><div class="split"><div class="mail" lang="de">${w.info.map((p) => `<p>${p}</p>`).join("")}<details style="margin-top:12px"><summary>영어로 보기</summary><p class="en">${w.infoen}</p></details></div>
+        <div><b>Anmeldung Deutschkurs</b><label class="f"><span>${w.given[0]}</span><input type="text" value="${w.given[1]}" disabled></label>${w.f.map((f, i) => `<label class="f"><span>${f[0]}<small>${f[1]}</small></span>${field("f" + i)}</label>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div><div class="row" id="acts">${nextBtn("채점")}</div></div></div>`); wire();
       $("#next").onclick = () => {
-        view(`<h2>자기소개 외워 쓰기</h2><p class="lead">숫자는 47처럼 써도 됩니다. 생각이 안 나면 비워 두세요.</p>${s.map((x, i) => `<label class="f"><span>${x.en}</span><input type="text" id="m${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div id="r${i}"></div>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div>${nextBtn("확인")}`); wire();
-        $("#next").onclick = () => { if (ck) return done("write", [n, w.f.length]); ck = true; let g = 0;
-          s.forEach((x, i) => { const e = $("#m" + i), v = norm(e.value).replace(/\b47\b/, "siebenundvierzig"), mine = v.split(" "), ok = v === norm(x.a); e.disabled = true; e.classList.add(ok ? "ok" : "no"); if (ok) g++;
-            else $("#r" + i).innerHTML = `<p style="margin:0 0 6px">${x.a.split(" ").map((t) => mine.includes(norm(t)) ? t : `<b class="bad">${t}</b>`).join(" ")}</p>`; });
-          (rec().text = s.map((x, i) => $("#m" + i).value).filter(Boolean).join("\n")); save();
-          $("#fb").innerHTML = `<b>${g} / ${s.length}</b> ${g < s.length ? "빨간 단어가 빠졌거나 다른 부분입니다." : "모두 맞았습니다."}`; $("#next").innerHTML = "다음 <kbd>Enter</kbd>"; };
-      }; };
+        let n = 0; w.f.forEach((f, i) => { const e = $("#f" + i), ok = f[2].some((x) => tight(x) === tight(e.value)); e.classList.add(ok ? "ok" : "no"); e.disabled = true; if (ok) n++; else e.closest("label").insertAdjacentHTML("afterend", `<p class="bad" style="margin:0">정답: ${f[2][0]}</p>`); });
+        saveTry("form", n, w.f.length); $("#fb").innerHTML = `<b>${n} / ${w.f.length}</b>`; after("form");
+      };
+    };
+    const intro = () => {
+      view(`<h2>자기소개 외워 쓰기</h2><p class="lead">여섯 문장을 읽고 들은 뒤, 가리고 써 보세요. 문장을 누르면 소리가 나옵니다.</p><ul class="plain">${s.map((x) => `<li class="tap" role="button" tabindex="0" data-a="${x.id}"><span class="ex">${x.a}</span> <span class="en">${x.en}</span></li>`).join("")}</ul><div class="row" style="margin-top:20px">${nextBtn("가리고 쓰기")}</div>`);
+      $$("[data-a]").forEach((l) => l.onclick = () => play(l.dataset.a + "a")); $("#next").onclick = () => { stop(); hide(s); };
+    };
+    const hide = (list) => {
+      view(`<h2>자기소개 외워 쓰기</h2><p class="lead">숫자는 47처럼 써도 됩니다. 생각이 안 나면 비워 두세요.</p>${list.map((x, i) => `<label class="f"><span>${x.en}</span>${field("m" + i)}</label><div id="r${i}"></div>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div><div class="row" id="acts">${nextBtn("확인")}</div>`); wire(); scrollTo(0, 0);
+      $("#next").onclick = () => {
+        const bad = []; list.forEach((x, i) => { const e = $("#m" + i), v = norm(e.value).replace(/\b47\b/, "siebenundvierzig"), mine = v.split(" "), ok = v === norm(x.a); e.disabled = true; e.classList.add(ok ? "ok" : "no");
+          if (!ok) { bad.push(x); $("#r" + i).innerHTML = `<p style="margin:0 0 6px">${x.a.split(" ").map((t) => mine.includes(norm(t)) ? t : `<b class="bad">${t}</b>`).join(" ")}</p>`; } });
+        const g = list.length - bad.length; if (list.length === s.length) saveTry("intro", g, s.length);
+        $("#fb").innerHTML = `<b>${g} / ${list.length}</b> ${bad.length ? "빨간 단어가 빠졌거나 다른 부분입니다." : "모두 맞았습니다."}`;
+        after("intro", bad.length ? `<button class="btn alt" id="only">틀린 ${bad.length}문장만 다시</button>` : ""); if (bad.length) $("#only").onclick = () => hide(bad);
+      };
+    };
+    st.sub === "form" ? form() : st.sub === "intro" ? intro() : menu();
   },
 
   speak(st) {

@@ -149,8 +149,8 @@ self.DAYS=[
    {
     "id": "s1",
     "card": "Name?",
-     "carden": "name",
-     "qen": "What is your name?",
+    "carden": "name",
+    "qen": "What is your name?",
     "q": "Wie heißen Sie?",
     "a": "Ich heiße Dong Kyu.",
     "en": "My name is Dong Kyu."
@@ -158,8 +158,8 @@ self.DAYS=[
    {
     "id": "s2",
     "card": "Alter?",
-     "carden": "age",
-     "qen": "How old are you?",
+    "carden": "age",
+    "qen": "How old are you?",
     "q": "Wie alt sind Sie?",
     "a": "Ich bin siebenundvierzig Jahre alt.",
     "en": "I am forty-seven years old."
@@ -167,8 +167,8 @@ self.DAYS=[
    {
     "id": "s3",
     "card": "Land?",
-     "carden": "country",
-     "qen": "Where do you come from?",
+    "carden": "country",
+    "qen": "Where do you come from?",
     "q": "Woher kommen Sie?",
     "a": "Ich komme aus Südkorea.",
     "en": "I come from South Korea."
@@ -176,8 +176,8 @@ self.DAYS=[
    {
     "id": "s4",
     "card": "Wohnort?",
-     "carden": "place where you live",
-     "qen": "Where do you live?",
+    "carden": "place where you live",
+    "qen": "Where do you live?",
     "q": "Wo wohnen Sie?",
     "a": "Ich wohne in Starnberg.",
     "en": "I live in Starnberg."
@@ -185,8 +185,8 @@ self.DAYS=[
    {
     "id": "s5",
     "card": "Sprachen?",
-     "carden": "languages",
-     "qen": "Which languages do you speak?",
+    "carden": "languages",
+    "qen": "Which languages do you speak?",
     "q": "Welche Sprachen sprechen Sie?",
     "a": "Ich spreche Koreanisch und Englisch.",
     "en": "I speak Korean and English."
@@ -194,8 +194,8 @@ self.DAYS=[
    {
     "id": "s6",
     "card": "Beruf?",
-     "carden": "job, profession",
-     "qen": "What do you do for a living?",
+    "carden": "job, profession",
+    "qen": "What do you do for a living?",
     "q": "Was sind Sie von Beruf?",
     "a": "Ich bin Designer von Beruf.",
     "en": "I am a designer by profession."
@@ -592,55 +592,166 @@ self.DAYS=[
    }
   ],
   "write": {
-   "info": [
-    "Ihre Freundin <b>Elena Rossi</b> möchte Deutsch lernen.",
-    "Sie kommt aus Italien. Sie ist Köchin.",
-    "Elena wohnt in der Gartenstraße 12 in München.",
-    "Sie hat am Abend Zeit."
-   ],
-   "infoen": "Your friend Elena Rossi wants to learn German. She comes from Italy. She is a cook. Elena lives at Gartenstraße 12 in Munich. She has time in the evening.",
-   "given": [
-    "Familienname",
-    "Rossi"
-   ],
-   "f": [
-    [
-     "Vorname",
-     "first name",
-     [
-      "Elena"
+   "forms": [
+    {
+     "info": [
+      "Ihre Freundin <b>Elena Rossi</b> möchte Deutsch lernen.",
+      "Sie kommt aus Italien. Sie ist Köchin.",
+      "Elena wohnt in der Gartenstraße 12 in München.",
+      "Sie hat am Abend Zeit."
+     ],
+     "infoen": "Your friend Elena Rossi wants to learn German. She comes from Italy. She is a cook. Elena lives at Gartenstraße 12 in Munich. She has time in the evening.",
+     "given": [
+      "Familienname",
+      "Rossi"
+     ],
+     "f": [
+      [
+       "Vorname",
+       "first name",
+       [
+        "Elena"
+       ]
+      ],
+      [
+       "Land",
+       "country",
+       [
+        "Italien"
+       ]
+      ],
+      [
+       "Straße, Hausnummer",
+       "street, house number",
+       [
+        "Gartenstraße 12",
+        "Gartenstrasse 12",
+        "Gartenstr 12"
+       ]
+      ],
+      [
+       "Wohnort",
+       "town you live in",
+       [
+        "München"
+       ]
+      ],
+      [
+       "Beruf",
+       "job",
+       [
+        "Köchin"
+       ]
+      ]
      ]
-    ],
-    [
-     "Land",
-     "country",
-     [
-      "Italien"
+    },
+    {
+     "info": [
+      "Ihr Freund <b>Tomás Silva</b> sucht einen Deutschkurs.",
+      "Er kommt aus Portugal. Er ist 35 Jahre alt.",
+      "Tomás wohnt in der Schulstraße 8 in Starnberg.",
+      "Er arbeitet am Abend."
+     ],
+     "infoen": "Your friend Tomás Silva is looking for a German course. He comes from Portugal. He is 35 years old. Tomás lives at Schulstraße 8 in Starnberg. He works in the evening.",
+     "given": [
+      "Familienname",
+      "Silva"
+     ],
+     "f": [
+      [
+       "Vorname",
+       "first name",
+       [
+        "Tomás",
+        "Tomas"
+       ]
+      ],
+      [
+       "Alter",
+       "age",
+       [
+        "35",
+        "fünfunddreißig",
+        "35 Jahre",
+        "35 Jahre alt"
+       ]
+      ],
+      [
+       "Land",
+       "country",
+       [
+        "Portugal"
+       ]
+      ],
+      [
+       "Straße, Hausnummer",
+       "street, house number",
+       [
+        "Schulstraße 8",
+        "Schulstr 8"
+       ]
+      ],
+      [
+       "Wohnort",
+       "town you live in",
+       [
+        "Starnberg"
+       ]
+      ]
      ]
-    ],
-    [
-     "Straße, Hausnummer",
-     "street, house number",
-     [
-      "Gartenstraße 12",
-      "Gartenstrasse 12",
-     "Gartenstr 12"
+    },
+    {
+     "info": [
+      "Ihre Nachbarin <b>Yuna Park</b> möchte Deutsch lernen.",
+      "Sie kommt aus Südkorea. Sie ist Lehrerin.",
+      "Yuna wohnt in der Bahnhofstraße 21 in Augsburg.",
+      "Die Telefonnummer von Yuna ist 0821 555 012."
+     ],
+     "infoen": "Your neighbour Yuna Park wants to learn German. She comes from South Korea. She is a teacher. Yuna lives at Bahnhofstraße 21 in Augsburg. Yuna's telephone number is 0821 555 012.",
+     "given": [
+      "Familienname",
+      "Park"
+     ],
+     "f": [
+      [
+       "Land",
+       "country",
+       [
+        "Südkorea",
+        "Korea"
+       ]
+      ],
+      [
+       "Beruf",
+       "job",
+       [
+        "Lehrerin"
+       ]
+      ],
+      [
+       "Straße, Hausnummer",
+       "street, house number",
+       [
+        "Bahnhofstraße 21",
+        "Bahnhofstr 21"
+       ]
+      ],
+      [
+       "Wohnort",
+       "town you live in",
+       [
+        "Augsburg"
+       ]
+      ],
+      [
+       "Telefonnummer",
+       "telephone number",
+       [
+        "0821 555 012"
+       ]
+      ]
      ]
-    ],
-    [
-     "Wohnort",
-     "town you live in",
-     [
-      "München"
-     ]
-    ],
-    [
-     "Beruf",
-     "job",
-     [
-      "Köchin"
-     ]
-    ]
+    }
    ]
   },
   "track": [
