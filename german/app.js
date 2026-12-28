@@ -225,12 +225,13 @@ const VIEWS = {
   speak(st) {
     let k = st.k || 0; const takes = {};
     const card = () => { const c = day.speak[k]; let shown = false;
-      view(`<div class="bar"><i style="width:${100 * k / (day.speak.length + 1)}%"></i></div><h2>말하기 1부: 자기소개</h2><p class="lead">시험장에서는 이런 단어만 보고 말합니다. 먼저 혼자 말해 보고, 답을 확인하세요.</p><div class="card"><span lang="de">${c.card}</span><div id="hint"><button class="btn alt" id="mean">뜻 보기</button></div></div>
+      view(`<div class="bar"><i style="width:${100 * k / (day.speak.length + 1)}%"></i></div><h2>말하기 1부: 자기소개</h2><p class="lead">시험장에서는 이런 단어만 보고 말합니다. 먼저 혼자 말해 보고, 답을 확인하세요.</p><div class="card"><span lang="de">${c.card}</span><div id="hint"></div><button class="btn alt" id="mean" aria-expanded="false">뜻 보기</button></div>
         <div class="row"><button class="btn alt" id="snd">질문 듣기 <kbd>Space</kbd></button><button class="btn alt" id="ans">답 보기</button><button class="btn" id="rec">녹음</button><button class="btn alt" id="mine" disabled>내 녹음 듣기</button></div>
         <div class="fb" id="fb" aria-live="polite" style="margin-top:18px"></div>${nextBtn()}`, { space: () => play(shown ? c.id + "a" : c.id + "q") });
       $("#snd").onclick = () => play(c.id + "q");
-      $("#mean").onclick = () => { $("#hint").innerHTML = `<p class="mean">${c.carden}</p><p class="ex" lang="de">${c.q}</p><p class="en">${c.qen}</p>`; };
-      $("#ans").onclick = () => { shown = true; $("#fb").innerHTML = `<p class="ex">${c.a}</p><p class="en">${c.en}</p><div class="row" style="margin:10px 0 18px"><button class="btn alt" id="a1">듣기</button><button class="btn alt" id="a2">천천히</button></div>`; $("#a1").onclick = () => play(c.id + "a"); $("#a2").onclick = () => play(c.id + "s"); play(c.id + "a"); };
+      let open = false;
+      $("#mean").onclick = () => { open = !open; $("#hint").innerHTML = open ? `<p class="mean">${c.carden}</p><p class="ex" lang="de">${c.q}</p><p class="en">${c.qen}</p>` : ""; $("#mean").textContent = open ? "뜻 숨기기" : "뜻 보기"; $("#mean").setAttribute("aria-expanded", open); };
+      $("#ans").onclick = () => { shown = !shown; $("#ans").textContent = shown ? "답 숨기기" : "답 보기"; if (!shown) { stop(); $("#fb").innerHTML = ""; return; } $("#fb").innerHTML = `<p class="ex">${c.a}</p><p class="en">${c.en}</p><div class="row" style="margin:10px 0 18px"><button class="btn alt" id="a1">듣기</button><button class="btn alt" id="a2">천천히</button></div>`; $("#a1").onclick = () => play(c.id + "a"); $("#a2").onclick = () => play(c.id + "s"); play(c.id + "a"); };
       $("#rec").onclick = () => record((u) => { takes[k] = u; const m = $("#mine"); if (m) m.disabled = false; });
       $("#mine").onclick = () => { stop(); player.src = takes[k]; player.play(); };
       $("#next").onclick = () => { stop(); stopRec(); k++; mark({ s: "speak", k }); k < day.speak.length ? card() : extra(); };
