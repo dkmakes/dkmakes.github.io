@@ -1,0 +1,255 @@
+// Deutsch A1: one study day on the Mac. Progress lives in this browser (localStorage).
+"use strict";
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const KEY = "deutsch-a1-v1", STEPDAYS = [1, 3, 7, 14], MAXREVIEW = 40;
+const fake = new URLSearchParams(location.search).get("date"); // ?date=2026-12-30 previews another day
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const today = () => fake || iso(new Date());
+const plus = (n) => { const d = new Date(today() + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
+let mem = null;
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const S = load() || { cards: {}, days: {}, review: {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { mem = S; } };
+const WORDS = Object.fromEntries(DAYS.flatMap((d) => d.words).map((w) => [w.id, w]));
+const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const art = (de) => { const m = /^(der|die|das) (.+)/.exec(de); return m ? `<span class="${m[1]}">${m[1]}</span> ${m[2]}` : de; };
+
+// ---- sound: clips are fetched once and kept in memory
+const clips = {}, player = new Audio(); let seq = 0;
+const clip = (id) => clips[id] ||= fetch(`audio/${id}.mp3`).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => URL.createObjectURL(b)).catch(() => { delete clips[id]; return null; });
+async function play(...ids) {
+  const me = ++seq; player.pause();
+  for (const id of ids) {
+    const u = await clip(id); if (me !== seq) return; if (!u) continue;
+    player.src = u;
+    try { await player.play(); } catch { return; }
+    await new Promise((r) => { player.onended = r; player.onpause = () => player.ended || r(); });
+    if (me !== seq) return;
+  }
+}
+const stop = () => { seq++; player.pause(); };
+
+// ---- which day is it
+const finished = (n) => !!S.days[n]?.finished;
+function current() {
+  const next = DAYS.find((d) => !finished(d.n));
+  const last = [...DAYS].reverse().find((d) => finished(d.n));
+  if (last && S.days[last.n].finished === today()) return last;          // finished today: stay on it
+  return next || null;                                                    // null: only reviews are left
+}
+const due = () => Object.entries(S.cards).filter(([id, c]) => WORDS[id] && c.due <= today() && c.last !== today()).sort((a, b) => a[1].box - b[1].box || (a[1].due < b[1].due ? -1 : 1)).map(([id]) => id);
+let day = current(), reviewSet = due().slice(0, MAXREVIEW);
+const rec = () => day ? (S.days[day.n] ||= { done: {}, score: {}, wrong: [] }) : { done: {}, score: {}, wrong: [] };
+const STEPS = () => [
+  ...(reviewSet.length || S.review.date === today() ? [["review", "복습", 12]] : []),
+  ...(day ? [["words", "새 단어", 10], ["rule", "오늘의 규칙", 5], ["read", "읽기", 10], ["listen", "듣기", 8], ["write", "쓰기", 7], ["speak", "말하기", 8]] : []), ["end", "마무리", 0]];
+const isDone = (k) => k === "review" ? S.review.date === today() : k === "end" ? !!(day && finished(day.n)) : !!rec().done[k];
+let step = null, keys = {};
+function nav() {
+  $("#nav").innerHTML = `<h1>Deutsch A1</h1><p>${day ? `${day.n}일차: ${day.title}` : "복습하는 날"}</p>` + STEPS().map(([k, t, m]) => `<button data-s="${k}" class="${isDone(k) ? "done" : ""}" ${k === step ? 'aria-current="step"' : ""}><span class="dot">${isDone(k) ? "✓" : ""}</span>${t}${m ? `<small>${m}분</small>` : ""}</button>`).join("");
+  $$("#nav button").forEach((b) => b.onclick = () => go(b.dataset.s));
+}
+function view(html, k = {}) { $("#main").innerHTML = html; keys = k; }
+function go(k) { stop(); stopRec(); step = k; nav(); VIEWS[k](); scrollTo(0, 0); }
+function done(k, score) { if (k === "review") S.review = { date: today(), score }; else { rec().done[k] = true; if (score) rec().score[k] = score; } save(); const l = STEPS().map((s) => s[0]); go(l[l.indexOf(k) + 1]); }
+const nextBtn = (t = "다음") => `<button class="btn" id="next">${t} <kbd>Enter</kbd></button>`;
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const typing = e.target.matches?.("input,textarea");
+  if (e.key === "Enter") { const n = $("#next"); if (n && !n.disabled) { e.preventDefault(); n.click(); } return; }
+  if (typing) return;
+  if (e.key === " " && keys.space) { e.preventDefault(); if (!e.repeat) keys.space(); }
+  else if (/^[1-9]$/.test(e.key) && keys.pick) keys.pick(+e.key - 1);
+});
+
+// ---- quiz engine: a wrong card comes back at the end until it is right
+function quiz(ids, { mode, title, onFirst, onEnd, offset = 0, total = 0 }) {
+  const queue = ids.map((id) => ({ id, first: true })), first = {}; let i = 0;
+  const pool = Object.values(WORDS);
+  const ask = () => {
+    if (i >= queue.length) return onEnd(first);
+    const { id, first: isFirst } = queue[i], w = WORDS[id], toDe = (typeof mode === "function" ? mode(id) : mode) === "de";
+    let opts;
+    if (toDe) {
+      const m = /^(der|die|das) (.+)/.exec(w.de), o = [w.de];
+      if (m) o.push(shuffle(["der", "die", "das"].filter((a) => a !== m[1]))[0] + " " + m[2]);   // article trap
+      const like = shuffle(pool.filter((x) => x.id !== id && /^(der|die|das) /.test(x.de) === !!m));
+      for (const x of [...like, ...shuffle(pool)]) if (o.length < 4 && !o.includes(x.de)) o.push(x.de);
+      opts = shuffle(o);
+    } else opts = shuffle([w.en, ...shuffle(pool.filter((x) => x.id !== id && x.en !== w.en)).slice(0, 3).map((x) => x.en)]);
+    const right = toDe ? w.de : w.en;
+    let answered = false;
+    view(`<div class="bar"><i style="width:${100 * (offset + Math.min(i, ids.length)) / (total || ids.length)}%"></i></div><p class="lead">${title}${isFirst ? "" : " (틀린 단어 다시)"}</p>
+      <p class="word">${toDe ? w.en : art(w.de)}</p>
+      <div class="opts">${opts.map((o, n) => `<button class="opt"><kbd>${n + 1}</kbd><span>${o}</span></button>`).join("")}</div>
+      <div class="fb" id="fb" aria-live="polite"></div><div class="row"><button class="btn" id="next" disabled>다음 <kbd>Enter</kbd></button>${toDe ? "" : `<button class="btn alt" id="snd">다시 듣기 <kbd>Space</kbd></button>`}</div>`);
+    const pick = (n) => {
+      if (answered || n >= opts.length) return; answered = true;
+      const ok = opts[n] === right;
+      $$(".opt").forEach((b, m) => { b.disabled = true; if (opts[m] === right) b.classList.add("ok"); else if (m === n) b.classList.add("no"); });
+      if (isFirst) { first[id] = ok; onFirst?.(id, ok); }
+      if (!ok) queue.push({ id, first: false });
+      $("#fb").innerHTML = `<span class="${ok ? "good" : "bad"}">${ok ? "맞았습니다." : "정답: " + (toDe ? art(w.de) : w.en)}</span> ${w.ex} <span class="en">${w.exen}</span>`;
+      $("#next").disabled = false; play(id, id + "x");
+    };
+    keys = { pick, space: () => play(id) };
+    $$(".opt").forEach((b, n) => b.onclick = () => pick(n));
+    $("#next").onclick = () => { i++; ask(); };
+    if (!toDe) { $("#snd").onclick = keys.space; play(id); } else stop();
+  };
+  ask();
+}
+const markWrong = (id) => { const r = rec(); if (!r.wrong.includes(id)) r.wrong.push(id); save(); };
+const pct = (o) => { const v = Object.values(o); return [v.filter(Boolean).length, v.length]; };
+
+const VIEWS = {
+  review() {
+    if (S.review.date === today() && !reviewSet.length) return view(`<h2>오늘 복습은 끝났습니다</h2><p class="lead">${S.review.score ? `${S.review.score[1]}개 중 ${S.review.score[0]}개를 바로 맞혔습니다.` : ""}</p>${nextBtn()}`), $("#next").onclick = () => go(day ? "words" : "end");
+    view(`<h2>복습 ${reviewSet.length}개</h2><p class="lead">잊은 것이 있어도 괜찮습니다. 틀린 단어는 끝에 한 번 더 나오고, 내일 다시 나옵니다.</p>${nextBtn("시작")}`);
+    $("#next").onclick = () => quiz(shuffle(reviewSet), {
+      mode: (id) => (S.cards[id].box % 2 ? "de" : "en"), title: "뜻이 맞는 것을 고르세요",
+      onFirst(id, ok) {
+        const c = S.cards[id]; c.box = ok ? Math.min(c.box + 1, STEPDAYS.length - 1) : 0; c.due = plus(STEPDAYS[c.box]); c.last = today(); if (!ok) c.miss = (c.miss || 0) + 1;
+        if (!ok) { S.review.wrong = [...new Set([...(S.review.wrongDate === today() ? S.review.wrong || [] : []), id])]; S.review.wrongDate = today(); }
+        save();
+      },
+      onEnd(f) { const w = S.review.wrongDate === today() ? S.review.wrong : []; reviewSet = []; const sc = pct(f); S.review = { date: today(), score: sc, wrong: w, wrongDate: today() }; save(); const l = STEPS().map((s) => s[0]); go(l[l.indexOf("review") + 1]); },
+    });
+  },
+
+  words() {
+    const ws = day.words, G = 5, groups = []; for (let i = 0; i < ws.length; i += G) groups.push(ws.slice(i, i + G));
+    const total = ws.length * 2; let g = 0;
+    const learn = (k) => {
+      const w = groups[g][k];
+      view(`<div class="bar"><i style="width:${100 * g * G / total}%"></i></div><p class="lead">새 단어 ${g * G + k + 1} / ${ws.length}. 듣고 소리 내어 따라 하세요.</p>
+        <p class="word">${art(w.de)}</p><p class="mean">${w.en}</p><p class="ex">${w.ex}</p><p class="en">${w.exen}</p>
+        <div class="row" style="margin-top:28px">${nextBtn()}<button class="btn alt" id="snd">다시 듣기 <kbd>Space</kbd></button><button class="btn alt" id="slow">예문 천천히</button></div>`, { space: () => play(w.id, w.id + "x") });
+      $("#snd").onclick = keys.space; $("#slow").onclick = () => play(w.id + "s"); keys.space();
+      $("#next").onclick = () => k + 1 < groups[g].length ? learn(k + 1) : quiz(shuffle(groups[g].map((x) => x.id)), { mode: "en", title: "방금 본 단어입니다. 뜻을 고르세요", offset: g * G, total, onFirst: (id, ok) => ok || markWrong(id), onEnd() { g++; g < groups.length ? learn(0) : final(); } });
+    };
+    const final = () => { view(`<h2>이제 거꾸로 해 봅니다</h2><p class="lead">영어를 보고 독일어를 고릅니다. 명사는 der, die, das까지 맞아야 합니다.</p>${nextBtn("시작")}`);
+      $("#next").onclick = () => quiz(shuffle(ws.map((w) => w.id)), { mode: "de", title: "독일어로 고르세요", offset: ws.length, total,
+        onFirst: (id, ok) => { if (!ok) markWrong(id); S.cards[id] ||= { box: 0, due: plus(1), last: today() }; save(); }, onEnd: (f) => done("words", pct(f)) }); };
+    view(`<h2>새 단어 ${ws.length}개</h2><p class="lead">다섯 개씩 보고 바로 확인합니다. 오늘 다 외우지 못해도 내일 복습에 다시 나옵니다.</p>
+      <p class="note">명사는 색으로 구분합니다. <b class="der">der</b> 남성, <b class="die">die</b> 여성, <b class="das">das</b> 중성. 관사까지 한 단어로 외우세요.</p>${nextBtn("시작")}`);
+    $("#next").onclick = () => learn(0);
+  },
+
+  rule() {
+    const r = day.rule; let k = 0, ok = 0;
+    view(`<h2>${r.title}</h2><p class="lead">${r.note}</p><table><tr>${r.head.map((h) => `<th>${h}</th>`).join("")}</tr>${r.rows.map((x) => `<tr>${x.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table><div style="margin-top:28px">${nextBtn("확인 문제 4개")}</div>`);
+    const ask = () => { const d = r.drill[k]; let a = false;
+      view(`<div class="bar"><i style="width:${100 * k / r.drill.length}%"></i></div><p class="word" style="font-size:34px">${d.q}</p><p class="en">${d.en}</p><div class="opts">${d.o.map((o, n) => `<button class="opt"><kbd>${n + 1}</kbd><span>${o}</span></button>`).join("")}</div><div class="fb" id="fb" aria-live="polite"></div><button class="btn" id="next" disabled>다음 <kbd>Enter</kbd></button>`);
+      const pick = (n) => { if (a || n >= d.o.length) return; a = true; if (n === d.a) ok++; $$(".opt").forEach((b, m) => { b.disabled = true; if (m === d.a) b.classList.add("ok"); else if (m === n) b.classList.add("no"); }); $("#fb").innerHTML = `<span class="${n === d.a ? "good" : "bad"}">${d.q.replace("___", d.o[d.a])}</span>`; $("#next").disabled = false; };
+      keys = { pick }; $$(".opt").forEach((b, n) => b.onclick = () => pick(n)); $("#next").onclick = () => ++k < r.drill.length ? ask() : done("rule", [ok, r.drill.length]); };
+    $("#next").onclick = ask;
+  },
+
+  read() {
+    const r = day.read, ans = Array(r.items.length).fill(null); let checked = false;
+    view(`<h2>읽기 1부: 이메일</h2><p class="lead">시험과 같은 형식입니다. 두 글을 읽고 문장이 맞으면 Richtig, 틀리면 Falsch를 고르세요. 모든 단어를 알 필요는 없습니다.</p>
+      <div class="split"><div>${r.texts.map((t, i) => `<article class="mail"><header>${t.head}</header>${t.lines.map((l, j) => `<p id="t${i}l${j}" lang="de"><span>${l[0]}</span></p>`).join("")}</article>`).join("")}
+      <details><summary>모르는 단어 보기</summary><ul class="plain">${r.help.map((h) => `<li>${h[0]}: ${h[1]}</li>`).join("")}</ul></details></div>
+      <div>${r.items.map((q, i) => `<div class="item" id="q${i}"><p>${i + 1}. <span lang="de">${q.q}</span></p><div class="rf"><button class="opt" data-i="${i}" data-v="0">Richtig</button><button class="opt" data-i="${i}" data-v="1">Falsch</button></div><div class="why"></div></div>`).join("")}
+      <div class="row" style="margin-top:20px"><button class="btn" id="next" disabled>채점 <kbd>Enter</kbd></button><span id="sc" aria-live="polite"></span></div></div></div>`);
+    const set = (i, v) => { if (checked) return; ans[i] = v; $$(`#q${i} .opt`).forEach((b) => { b.classList.toggle("sel", +b.dataset.v === v); b.setAttribute("aria-pressed", +b.dataset.v === v); }); $("#next").disabled = ans.includes(null); };
+    $$(".rf .opt").forEach((b) => b.onclick = () => set(+b.dataset.i, +b.dataset.v));
+    keys = { pick: (n) => { const i = ans.indexOf(null); if (i >= 0 && n < 2) set(i, n); } };
+    $("#next").onclick = () => {
+      const n = r.items.filter((q, i) => ans[i] === q.a).length;
+      if (checked) return done("read", [n, r.items.length]);
+      checked = true;
+      r.texts.forEach((t, i) => t.lines.forEach((l, j) => $(`#t${i}l${j}`).insertAdjacentHTML("beforeend", `<span class="en" style="display:block;font-size:14px">${l[1]}</span>`)));
+      r.items.forEach((q, i) => { $$(`#q${i} .opt`).forEach((b) => { b.disabled = true; b.classList.remove("sel"); if (+b.dataset.v === q.a) b.classList.add("ok"); else if (+b.dataset.v === ans[i]) b.classList.add("no"); });
+        $(`#q${i} .why`).innerHTML = `<p class="en">${q.en}</p><p>${q.why}</p>`; const s = $(`#t${q.t}l${q.l} span`); s.innerHTML = `<mark>${s.innerHTML}</mark>`; });
+      $("#sc").innerHTML = `<b>${n} / ${r.items.length}</b> 노란색이 답의 근거입니다.`; $("#next").innerHTML = "다음 <kbd>Enter</kbd>";
+    };
+  },
+
+  listen() {
+    let k = 0, ok = 0;
+    view(`<h2>듣기 1부: 짧은 대화</h2><p class="lead">시험처럼 한 대화를 두 번까지 들을 수 있습니다. 먼저 질문을 읽고 재생하세요.</p>${nextBtn("시작")}`);
+    const ask = () => { const d = day.listen[k]; let left = 2, a = false;
+      view(`<div class="bar"><i style="width:${100 * k / day.listen.length}%"></i></div><p class="word" style="font-size:32px">${d.q}</p><p class="en">${d.en}</p><div class="row" style="margin-top:20px"><button class="btn alt" id="snd"></button></div>
+        <div class="opts">${d.o.map((o, n) => `<button class="opt"><kbd>${n + 1}</kbd><span>${o}</span></button>`).join("")}</div><div id="fb" aria-live="polite"></div><button class="btn" id="next" disabled>다음 <kbd>Enter</kbd></button>`);
+      const lab = () => { $("#snd").innerHTML = a ? "다시 듣기 <kbd>Space</kbd>" : `재생 (${left}번 남음) <kbd>Space</kbd>`; $("#snd").disabled = !a && !left; };
+      const snd = () => { if (!a) { if (!left) return; left--; } play(d.id); lab(); };
+      const pick = (n) => { if (a || n >= d.o.length) return; if (left === 2) { $("#fb").innerHTML = "<p>먼저 대화를 들어 보세요.</p>"; return; } a = true; if (n === d.a) ok++;
+        $$(".opt").forEach((b, m) => { b.disabled = true; if (m === d.a) b.classList.add("ok"); else if (m === n) b.classList.add("no"); });
+        $("#fb").innerHTML = `<p class="${n === d.a ? "good" : "bad"}">${n === d.a ? "맞았습니다." : "정답: " + d.o[d.a]}</p><p>${d.why}</p><ul class="plain" style="margin-bottom:20px">${d.script.map((s) => `<li><b>${s[0]}:</b> ${s[1]} <span class="en">${s[2]}</span></li>`).join("")}</ul>`; $("#next").disabled = false; lab(); };
+      keys = { pick, space: snd }; $("#snd").onclick = snd; lab(); $$(".opt").forEach((b, n) => b.onclick = () => pick(n));
+      $("#next").onclick = () => { stop(); ++k < day.listen.length ? ask() : done("listen", [ok, day.listen.length]); }; };
+    $("#next").onclick = ask;
+  },
+
+  write() {
+    const w = day.write, norm = (s) => s.toLowerCase().replace(/ß/g, "ss").replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim(); let checked = false, n = 0;
+    const uml = `<div class="row uml" style="margin:14px 0">${[..."äöüß"].map((c) => `<button type="button" aria-label="${c} 입력">${c}</button>`).join("")}<span class="en">자판에 없는 글자는 눌러서 넣으세요</span></div>`;
+    const wire = () => { let last = $("input[type=text]"); $$("input[type=text]").forEach((i) => i.onfocus = () => last = i); $$(".uml button").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { const s = last.selectionStart, e = last.selectionEnd; last.setRangeText(b.textContent, s, e, "end"); last.focus(); }; }); last.focus(); };
+    view(`<h2>쓰기 1부: 서식 채우기</h2><p class="lead">친구를 대신해 어학원 등록 서식을 채웁니다. 필요한 정보는 모두 왼쪽 글에 있습니다.</p><div class="split"><div class="mail" lang="de">${w.info.map((p) => `<p>${p}</p>`).join("")}<details style="margin-top:12px"><summary>영어로 보기</summary><p class="en">${w.infoen}</p></details></div>
+      <div><b>Anmeldung Deutschkurs</b><label class="f"><span>${w.given[0]}</span><input type="text" value="${w.given[1]}" disabled></label>${w.f.map((f, i) => `<label class="f"><span>${f[0]}<small>${f[1]}</small></span><input type="text" id="f${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div>${nextBtn("채점")}</div></div>`); wire();
+    $("#next").onclick = () => { if (checked) return memory();
+      checked = true; n = 0; w.f.forEach((f, i) => { const e = $("#f" + i), ok = f[2].some((x) => norm(x) === norm(e.value)); e.classList.add(ok ? "ok" : "no"); e.disabled = true; if (ok) n++; else e.closest("label").insertAdjacentHTML("afterend", `<p class="bad" style="margin:0">정답: ${f[2][0]}</p>`); });
+      $("#fb").innerHTML = `<b>${n} / ${w.f.length}</b>`; $("#next").innerHTML = "다음 <kbd>Enter</kbd>"; };
+    const memory = () => { const s = day.speak; let shown = true, ck = false;
+      view(`<h2>자기소개 외워 쓰기</h2><p class="lead">여섯 문장을 한 번 읽고, 가린 뒤에 영어를 보고 써 보세요. 말하기 시험 1부에 그대로 쓰입니다.</p><ul class="plain" id="list">${s.map((x) => `<li><span class="ex">${x.a}</span> <span class="en">${x.en}</span></li>`).join("")}</ul><div class="row" style="margin-top:20px">${nextBtn("가리고 쓰기")}</div>`);
+      $("#next").onclick = () => {
+        view(`<h2>자기소개 외워 쓰기</h2><p class="lead">숫자는 47처럼 써도 됩니다. 생각이 안 나면 비워 두세요.</p>${s.map((x, i) => `<label class="f"><span>${x.en}</span><input type="text" id="m${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div id="r${i}"></div>`).join("")}${uml}<div id="fb" class="fb" aria-live="polite"></div>${nextBtn("확인")}`); wire();
+        $("#next").onclick = () => { if (ck) return done("write", [n, w.f.length]); ck = true; let g = 0;
+          s.forEach((x, i) => { const e = $("#m" + i), v = norm(e.value).replace(/\b47\b/, "siebenundvierzig"), mine = v.split(" "), ok = v === norm(x.a); e.disabled = true; e.classList.add(ok ? "ok" : "no"); if (ok) g++;
+            else $("#r" + i).innerHTML = `<p style="margin:0 0 6px">${x.a.split(" ").map((t) => mine.includes(norm(t)) ? t : `<b class="bad">${t}</b>`).join(" ")}</p>`; });
+          (rec().text = s.map((x, i) => $("#m" + i).value).filter(Boolean).join("\n")); save();
+          $("#fb").innerHTML = `<b>${g} / ${s.length}</b> ${g < s.length ? "빨간 단어가 빠졌거나 다른 부분입니다." : "모두 맞았습니다."}`; $("#next").innerHTML = "다음 <kbd>Enter</kbd>"; };
+      }; };
+  },
+
+  speak() {
+    let k = 0; const takes = {};
+    const card = () => { const c = day.speak[k]; let shown = false;
+      view(`<div class="bar"><i style="width:${100 * k / (day.speak.length + 1)}%"></i></div><h2>말하기 1부: 자기소개</h2><p class="lead">시험장에서는 이런 단어만 보고 말합니다. 먼저 혼자 말해 보고, 답을 확인하세요.</p><div class="card" lang="de">${c.card}</div>
+        <div class="row"><button class="btn alt" id="snd">질문 듣기 <kbd>Space</kbd></button><button class="btn alt" id="ans">답 보기</button><button class="btn" id="rec">녹음</button><button class="btn alt" id="mine" disabled>내 녹음 듣기</button></div>
+        <div class="fb" id="fb" aria-live="polite" style="margin-top:18px"></div>${nextBtn()}`, { space: () => play(shown ? c.id + "a" : c.id + "q") });
+      $("#snd").onclick = () => play(c.id + "q");
+      $("#ans").onclick = () => { shown = true; $("#fb").innerHTML = `<p class="ex">${c.a}</p><p class="en">${c.en}</p><div class="row" style="margin:10px 0 18px"><button class="btn alt" id="a1">듣기</button><button class="btn alt" id="a2">천천히</button></div>`; $("#a1").onclick = () => play(c.id + "a"); $("#a2").onclick = () => play(c.id + "s"); play(c.id + "a"); };
+      $("#rec").onclick = () => record((u) => { takes[k] = u; const m = $("#mine"); if (m) m.disabled = false; });
+      $("#mine").onclick = () => { stop(); player.src = takes[k]; player.play(); };
+      $("#next").onclick = () => { stop(); stopRec(); ++k < day.speak.length ? card() : extra(); };
+    };
+    const extra = () => {
+      view(`<h2>숫자와 철자</h2><p class="lead">자기소개가 끝나면 시험관이 이름 철자나 전화번호를 물어봅니다. 눌러서 듣고 따라 하세요.</p><h3>0부터 20까지</h3><div class="nums">${day.numbers.map((n, i) => `<button data-n="${i}"><b>${i}</b>${n}</button>`).join("")}</div>
+        <h3>이름 철자: DONG</h3><div class="row"><button class="btn alt" id="sp">듣기</button><span>D (de), O (oh), N (enn), G (geh)</span></div><p class="note"><span lang="de">Können Sie Ihren Vornamen buchstabieren?</span><br><span class="en">Can you spell your first name?</span></p>${nextBtn("말하기 끝내기")}`);
+      $$(".nums button").forEach((b) => b.onclick = () => play("n" + b.dataset.n)); $("#sp").onclick = () => play("spell"); $("#next").onclick = () => done("speak");
+    };
+    card();
+  },
+
+  end() {
+    const r = rec(), left = day ? STEPS().filter(([k]) => k !== "end" && !isDone(k)) : [];
+    if (day && !left.length && !r.finished) { r.finished = today(); save(); nav(); }
+    const wr = [...new Set([...r.wrong, ...(S.review.wrongDate === today() ? S.review.wrong || [] : [])])];
+    const d = day || DAYS[DAYS.length - 1], url = new URL("listen/", location.href.split(/[?#]/)[0]).href + `#d=${d.n}${wr.length ? "&w=" + wr.join(",") : ""}`;
+    const q = qrcode(0, "M"); q.addData(url); q.make();
+    const names = { words: "단어", rule: "규칙", read: "읽기", listen: "듣기", write: "쓰기" }, tomorrow = Object.values(S.cards).filter((c) => c.due <= plus(1)).length;
+    view(`<h2>${left.length ? "아직 남은 순서가 있습니다" : day ? `${day.n}일차를 마쳤습니다` : "오늘은 복습만 하는 날입니다"}</h2><p class="lead">${left.length ? left.map((l) => l[1]).join(", ") : day ? `내일은 단어 ${tomorrow}개 복습부터 시작합니다.` : "다음 날 내용은 아직 준비 중입니다."}</p>
+      <div class="split"><div><h3 style="margin-top:0">집안일하며 듣기</h3><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div><p style="max-width:40ch">아이폰 카메라로 찍으면 오늘 문장${wr.length ? `과 틀린 단어 ${wr.length}개가` : "이"} 듣기 목록에 들어갑니다. 와이파이에서 한 번 열어 두면 지하실에서도 재생됩니다.</p><p><a href="${url}">이 기기에서 열기</a></p></div>
+      <div><h3 style="margin-top:0">오늘 결과</h3><ul class="plain">${Object.entries(names).filter(([k]) => r.score[k]).map(([k, t]) => `<li>${t} <b>${r.score[k][0]} / ${r.score[k][1]}</b></li>`).join("") || "<li>아직 없습니다</li>"}</ul>
+      ${wr.length ? `<h3>틀린 단어</h3><ul class="plain">${wr.map((id) => `<li>${art(WORDS[id].de)} <span class="en">${WORDS[id].en}</span></li>`).join("")}</ul>` : ""}
+      <h3>기록</h3><p class="en">기록은 이 브라우저에만 저장됩니다. 가끔 백업해 두세요.</p><div class="row"><button class="btn alt" id="bk">백업 파일 받기</button><label class="btn alt" style="cursor:pointer">백업 불러오기<input type="file" id="imp" accept=".json" hidden></label></div><p id="msg" aria-live="polite"></p></div></div>`);
+    $("#bk").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = `deutsch-a1-${today()}.json`; a.click(); };
+    $("#imp").onchange = async (e) => { try { const o = JSON.parse(await e.target.files[0].text()); if (!o.cards || !o.days) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); location.reload(); } catch { $("#msg").textContent = "이 파일은 읽을 수 없습니다. 이 페이지에서 받은 백업 파일인지 확인해 주세요."; } };
+  },
+};
+
+// ---- microphone: the recording stays in this tab
+let mr = null;
+function stopRec() { if (mr && mr.state !== "inactive") mr.stop(); }
+async function record(cb) {
+  const b = $("#rec"); if (mr && mr.state === "recording") return stopRec();
+  stop();
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { $("#fb").innerHTML = "<p>마이크를 쓸 수 없습니다. 브라우저 주소창에서 마이크를 허용한 뒤 다시 눌러 주세요.</p>"; return; }
+  const parts = []; mr = new MediaRecorder(st); mr.ondataavailable = (e) => parts.push(e.data);
+  mr.onstop = () => { st.getTracks().forEach((t) => t.stop()); cb(URL.createObjectURL(new Blob(parts, { type: mr.mimeType }))); if (b.isConnected) { b.textContent = "다시 녹음"; b.classList.remove("rec"); } };
+  mr.start(); b.textContent = "녹음 멈추기"; b.classList.add("rec");
+}
+if (day) rec(); go((STEPS().find(([k]) => !isDone(k)) || STEPS().at(-1))[0]);
