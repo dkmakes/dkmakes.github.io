@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="robots" content="noindex">
+<title>Neon Beat</title>
+<link rel="stylesheet" href="./neon.css?v=3">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas><canvas id="top"></canvas>
+
+<section class="scr" id="title"><h1 class="logo mid">Neon<i>Beat</i></h1>
+  <div class="foot"><div class="how"><span><b>1</b>Mirror to your TV</span><span><b>2</b>Tap Start</span><span><b>3</b>Stand the phone by the TV</span></div>
+  <button class="go" id="go" disabled>Loading…</button><p class="fine" id="msg">No video. Never recorded, never sent.</p></div></section>
+
+<section class="scr" id="place" hidden><div class="ask mid"><b class="x"></b><span></span></div></section>
+<section class="scr" id="home" hidden><h1 class="logo mid" style="top:calc(var(--t) + 2vh)">Neon<i>Beat</i></h1></section>
+<section class="scr" id="player" hidden><h2 class="head mid">Who is dancing?</h2><div class="card mid"><div class="dot x"></div><button class="nm x"></button><div class="st"></div><button class="ed">Rename</button></div></section>
+<section class="scr" id="dancer" hidden><h2 class="head mid">Pick your dancer</h2></section>
+<section class="scr" id="songs" hidden><h2 class="head mid sg" style="">Pick a song</h2><div class="pips"></div>
+  <div class="box"><div class="cover"></div><div class="tx"><h2 class="ti"></h2><div class="lv"></div><div class="my"></div></div></div></section>
+<section class="scr" id="still" hidden><div class="ask mid"><b class="x">Stand still</b><span>arms down, facing the screen</span></div></section>
+<section class="scr" id="dance" hidden><div class="top"><div class="stars"></div><div class="bar"><i></i></div></div><div id="name" class="x"></div>
+  <div id="next"><span>NEXT</span><canvas width="260" height="260"></canvas><b></b></div><div id="say" class="x"></div><div id="note" hidden></div></section>
+<section class="scr" id="pause" hidden><div class="veil"></div><div class="ask mid"><b class="x">Paused</b><span></span></div></section>
+<section class="scr" id="end" hidden><div class="veil"></div><div class="in"><div class="stars"></div><div id="pts" class="x"></div><div id="best"></div></div><div id="mv"></div><button id="save">Save test data</button></section>
+
+<div class="chip" id="chip" style="position:fixed;z-index:3" hidden></div>
+<div id="big" class="x" hidden></div><canvas id="you" width="240" height="320" hidden></canvas>
+<button id="pz" hidden aria-label="Pause"><svg viewBox="0 0 18 18" fill="#fff"><rect x="3" y="2" width="4" height="14" rx="1"/><rect x="11" y="2" width="4" height="14" rx="1"/></svg></button>
+<button class="hb" id="bL" hidden></button><button class="hb" id="bR" hidden></button>
+<button id="up" hidden><svg viewBox="0 0 60 60"><path d="M9 6l12 22v26h18V28L51 6M21 30h18"/><circle cx="30" cy="13" r="7"/></svg><span></span></button>
+<div id="zz" hidden><div class="x">Step in<br>to wake me up</div></div>
+<div id="edit" hidden><h2>Your name</h2><input maxlength="12" enterkeyhint="done" autocomplete="off"><button class="go">OK</button></div>
+
+<script type="module">
+import { createStage, MBONES } from "./stage3d.js?v=13"; import { MOVES, DANCE, DANCES, setDance, motionAt, loadMoves } from "./mocap2.js?v=2"; import { createCast, idle } from "./cast.js?v=3"; import { Tracker } from "./tracker.js?v=2"; import { jointsOf, songReference, Player, Judge, BEAT } from "./score.js?v=3";
+const VERSION=1,$=(i)=>document.getElementById(i),qs=(s)=>document.querySelector(s),g=$("top").getContext("2d"),COL={L:"#2fb0ee",R:"#a8e62e"},Q=new URLSearchParams(location.search),DEMO=Q.has("demo");
+const store={get(k,d){try{return JSON.parse(localStorage.getItem("nb-"+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem("nb-"+k,JSON.stringify(v))}catch(e){}}};
+/* One tap on the phone, then hands only:
+   title -(tap)-> place -> [player -> dancer] -> home / songs -> still -> count -> dance <-> pause -> end */
+const SONGS=[{id:"easy",title:"Follow Me",audio:"test-easy.mp3",level:1,name:"Easy",hue:28,c:"#ff7a3c",d:"#ffb52e",show:["open","roof"],chorus:[[84,116],[116,146]]},
+ {id:"medium",title:"Light Up the Night",audio:"light-up-the-night.mp3",level:2,name:"Medium",hue:300,c:"#ff3fa4",d:"#7a5cff",show:["groove","elbow"],chorus:[[84,112],[116,146]]},
+ {id:"hard",title:"Can\u2019t Stop the Bounce",audio:"test-hard.mp3",level:3,name:"Hard",hue:172,c:"#12c9a7",d:"#2f7bff",show:["uprock","shuffle"],chorus:[[68,100],[116,146]]}];
+const FACES=["#ffd84a","#5fd4ff","#ff8fc7","#a8e62e","#c3a5ff","#ffa35c"];
+let people=store.get("people",null)||[1,2,3,4].map(i=>({name:"Player "+i,who:i%2?"f":"m",best:{}})),me=Math.min(store.get("me",0),people.length-1),si=Math.min(store.get("song",0),SONGS.length-1);
+const who=()=>people[me].who,song=()=>SONGS[si],keep=()=>{store.set("people",people);store.set("me",me);store.set("song",si)};
+let mode="title",stage=null,ac=null,rest=null,cast={},P=null,raw=[],res=[],queue=[],J=null,pts=0,combo=0,last=0,doneSaid=0,glow=0,voices={},busy=0,lastSaid="",thumb={},draws=[],buf={},base={},src=null,t0=0,ref={},SECT=[],MAX=1,sessions=[],since=0;
+const T=new Tracker();T.onerror=e=>console.warn(e);const show=(ids,on)=>{for(const i of ids)$(i).hidden=!on},set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+function size(){const d=Math.min(devicePixelRatio||1,2);$("top").width=innerWidth*d;$("top").height=innerHeight*d;for(const c of[$("top"),$("gl")]){c.style.width=innerWidth+"px";c.style.height=innerHeight+"px"}g.setTransform(d,0,0,d,0,0);spots()}addEventListener("resize",size);
+const songT=()=>ac.currentTime-(ac.outputLatency||0)-t0,beat=()=>songT()/BEAT,NAME=Object.fromEntries(MOVES.map(m=>[m.id,m.name]));
+// ---- sound
+function audio(){if(ac)return;try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)()}
+const decode=async(u)=>{const ab=await(await fetch(u)).arrayBuffer();return new Promise((o,n)=>ac.decodeAudioData(ab,o,n))};
+async function loadSong(){if(buf)return;const i=await(await fetch("./songs/light-up-the-night.json?v=31")).json(),b=await decode("./songs/"+i.audio+"?v=31"),d=b.getChannelData(0);let k=0;for(let j=1;j<b.sampleRate*.3;j++)if(Math.abs(d[j])>Math.abs(d[k]))k=j;base=k/b.sampleRate+i.beat0;buf=b}
+async function loadVoices(){for(const k of["perfect","awesome","amazing","great","wow","good","nice","letsgo","welldone"])if(!voices[k])try{voices[k]=await decode("./voice/f_"+k+".mp3?v=31")}catch(e){}}
+function speak(list){const L=list.filter(k=>voices[k]&&k!==lastSaid);if(!L.length||ac.currentTime<busy)return;const k=L[Math.floor(Math.random()*L.length)],s=ac.createBufferSource(),v=ac.createGain();v.gain.value=1;s.buffer=voices[k];s.connect(v);v.connect(ac.destination);s.start();busy=ac.currentTime+voices[k].duration;lastSaid=k}
+function chime(n){const t=ac.currentTime;for(let i=0;i<n;i++){const o=ac.createOscillator(),v=ac.createGain();o.type="triangle";o.frequency.value=[784,988,1319][i];v.gain.setValueAtTime(.0001,t+i*.07);v.gain.exponentialRampToValueAtTime(.16,t+i*.07+.01);v.gain.exponentialRampToValueAtTime(.0001,t+i*.07+.35);o.connect(v);v.connect(ac.destination);o.start(t+i*.07);o.stop(t+i*.07+.4)}}
+
+async function load(s){if(buf[s.id])return;const b=await decode("./songs/"+s.audio+(s.id==="medium"?"?v=31":"?v=1")),d=b.getChannelData(0);let k=0;for(let j=1;j<b.sampleRate*.3;j++)if(Math.abs(d[j])>Math.abs(d[k]))k=j;base[s.id]=k/b.sampleRate+.42;buf[s.id]=b}
+function tick(){const t=ac.currentTime,o=ac.createOscillator(),v=ac.createGain();o.type="sine";o.frequency.value=520;v.gain.setValueAtTime(.12,t);v.gain.exponentialRampToValueAtTime(.0001,t+.09);o.connect(v);v.connect(ac.destination);o.start(t);o.stop(t+.1)}
+// music of the menus: the chorus of the chosen song, round and round
+let pre=null;function hush(f=.35){if(!pre)return;const p=pre;pre=null;p.v.gain.setTargetAtTime(0,ac.currentTime,f/3);setTimeout(()=>{try{p.s.stop()}catch(e){}},f*1500)}
+async function preview(vol){const s=song();if(pre&&pre.id===s.id){pre.v.gain.setTargetAtTime(vol,ac.currentTime,.2);return}hush();const my=since;await load(s);if(my!==since||song()!==s||pre)return;const n=ac.createBufferSource(),v=ac.createGain(),[a,b]=s.chorus[0];n.buffer=buf[s.id];n.loop=true;n.loopStart=base[s.id]+a*BEAT;n.loopEnd=base[s.id]+b*BEAT;v.gain.value=0;v.gain.setTargetAtTime(vol,ac.currentTime+.05,.25);n.connect(v);v.connect(ac.destination);const t=ac.currentTime+.05;n.start(t,n.loopStart);pre={id:s.id,s:n,v,t,a}}
+const menuBeat=(now)=>pre?(ac.currentTime-(ac.outputLatency||0)-pre.t)/BEAT:now/500;
+// ---- the screens. L, R: the two hand buttons; up: both hands raised
+const IC={prev:"M38 10 18 30l20 20",next:"M22 10l20 20-20 20",home:"M8 30 30 10l22 20M15 26v24h30V26",songs:"M20 46V14l28-6v32",who:"M12 52c0-22 36-22 36 0M30 8a10 10 0 100 20 10 10 0 000-20",play:"M18 10l30 20-30 20z",girl:"M20 24c0-20 20-20 20 0v18M20 24v18M23 26a7 7 0 1014 0",boy:"M19 22c0-16 22-16 22 0zM22 26a8 8 0 1016 0"};
+const nav=(d,f)=>({ic:d<0?"prev":"next",label:"",go:()=>{f(d);enter(mode,true)},again:true});
+const step=(d)=>{si=(si+d+SONGS.length)%SONGS.length;keep()},person=(d)=>{me=(me+d+people.length)%people.length;keep()};
+const SCR={
+ home:()=>({L:{ic:"who",label:"Players",go:()=>enter("player")},R:{ic:"songs",label:"Songs",go:()=>enter("songs")},up:{label:"Dance: "+song().title,go:()=>enter("still")}}),
+ player:()=>({L:nav(-1,person),R:nav(1,person),up:{label:"That\u2019s me",go:()=>enter("dancer")}}),
+ dancer:()=>({L:{ic:"girl",label:"Girl",go:()=>pick("f")},R:{ic:"boy",label:"Boy",go:()=>pick("m")}}),
+ songs:()=>({L:nav(-1,step),R:nav(1,step),up:{label:"Dance",go:()=>enter("still")}}),
+ pause:()=>({L:{ic:"home",label:"Home",go:()=>{if(res.length>2)finish();else enter("home")}},R:{ic:"play",label:"Continue",go:resume}}),
+ end:()=>({L:{ic:"home",label:"Home",go:()=>enter("home")},R:{ic:"next",label:"Next song",go:()=>{step(1);enter("songs")}},up:{label:"Again",go:()=>enter("still")}})};
+let acts={};
+async function pick(k){people[me].who=k;keep();store.set("known",1);await need(k);enter("songs")}
+async function need(k){if(!cast[k])cast[k]=await createCast(k);return cast[k]}
+function enter(m,same){mode=m;since++;const S=song(),r=document.documentElement.style;r.setProperty("--c",m==="player"?FACES[me%6]:S.c);r.setProperty("--d",S.d);
+  for(const i of["title","place","home","player","dancer","songs","still","dance","pause","end"])$(i).hidden=i!==m&&!(i==="dance"&&(m==="count"||m==="back"));
+  show(["big"],m==="count"||m==="back");show(["pz"],m==="dance");show(["you"],m==="dance"||m==="back"||m==="still");$("chip").hidden=!["home","songs"].includes(m);if(!$("chip").hidden)$("chip").innerHTML=`<span class="dot" style="background:${FACES[me%6]}">${me+1}</span>`+esc(people[me].name);
+  acts=SCR[m]?SCR[m]():{};spots();if(m==="count")$("next").hidden=true;hold.lock=performance.now()+(same?250:m==="end"?2200:700);hold.key="";hold.f=0;if(!same)hold.free={L:false,R:false,up:false};buttons();for(const k in cast)cast[k].place(m==="dancer"?(k==="f"?-.52:.52):m==="songs"&&innerWidth>innerHeight?.62:0);
+  if(m==="home")preview(.35);else if(m==="songs"){preview(.7);songCard()}else if(m==="player"||m==="dancer"){preview(.25);playerCard()}else if(m!=="end"&&m!=="pause")hush();
+  if(m==="place"){placeAt=performance.now();okAt=0}
+  if(m==="still"){stillAt=performance.now();T.recalibrate();prepare()}
+  if(m==="dancer")["f","m"].forEach(need);if(m==="end")preview(.25)}
+const esc=(t)=>t.replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
+function playerCard(){const p=people[me],n=Object.values(p.best).reduce((a,b)=>a+b.stars,0),d=qs("#player .dot");d.style.background=d.style.color=FACES[me%6];d.innerHTML=`<span style="color:#14082e">${me+1}</span>`;set(qs("#player .nm"),p.name);set(qs("#player .st"),n?n+(n===1?" star":" stars"):"No stars yet")}
+const STAR='<i class="star"></i>',row=(e,n)=>{if(e.children.length!==5)e.innerHTML=STAR.repeat(5);[...e.children].forEach((c,i)=>c.classList.toggle("on",i<n))};
+function songCard(){const S=song(),b=people[me].best[S.id];qs("#songs .cover").innerHTML=cover(S);set(qs("#songs .ti"),S.title);qs("#songs .lv").innerHTML=[1,2,3].map(i=>`<i class="${i<=S.level?"on":""}"></i>`).join("")+S.name;qs("#songs .my").innerHTML=b?'<div class="stars" style="font-size:1.2em"></div>'+b.pts.toLocaleString("en-GB"):"Not danced yet";if(b)row(qs("#songs .my .stars"),b.stars);qs(".pips").innerHTML=SONGS.map((_,i)=>`<i class="${i===si?"on":""}"></i>`).join("")}
+// covers: one simple picture for each song, drawn from its own idea (follow the arrows / light / bouncing)
+function cover(S){const id="c"+S.id,G=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${S.d}"/><stop offset="1" stop-color="${S.c}"/></linearGradient></defs><rect width="100" height="100" fill="url(#${id})"/>`;let a="";
+  if(S.id==="easy")for(let i=0;i<4;i++)a+=`<path d="M${14+i*18} 24l18 26-18 26" fill="none" stroke="#fff" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" opacity="${.3+i*.23}"/>`;
+  if(S.id==="medium"){for(let i=0;i<14;i++)a+=`<path d="M50 58L${50+90*Math.cos(i*.4488)} ${58+90*Math.sin(i*.4488)}L${50+90*Math.cos(i*.4488+.2)} ${58+90*Math.sin(i*.4488+.2)}z" fill="#fff" opacity=".2"/>`;a+='<circle cx="50" cy="58" r="21" fill="#ffd84a"/><path d="M50 58m-30 0a30 30 0 0160 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>'}
+  if(S.id==="hard")a+='<path d="M8 78Q20 6 34 78Q46 26 58 78Q68 46 78 78Q85 62 92 78" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><circle cx="20" cy="30" r="13" fill="#ffd84a"/><path d="M6 88h88" stroke="#fff" stroke-width="7" stroke-linecap="round"/>';
+  return`<svg viewBox="0 0 100 100" aria-hidden="true">${G}${a}</svg>`}
+// ---- hand buttons. Where a hand is counts from the body (in back lengths), so tall and small people reach them the same way
+const hold={key:"",f:0,lock:0,free:{L:false,R:false,up:false}},spot={L:[0,0],R:[0,0],d:80};
+function spots(){const W=innerWidth,H=innerHeight,land=W>H;spot.d=land?Math.min(H*.3,W*.17):Math.min(W*.27,H*.16);const y=land?(mode==="dancer"?H*.56:H*.5):mode==="dancer"?H*.83:mode==="player"?H*.6:H*.56,m=spot.d*.5+(land?W*.025+10:10);spot.L=[m,y];spot.R=[W-m,y];for(const k of["L","R"]){const e=$("b"+k);e.style.left=spot[k][0]+"px";e.style.top=spot[k][1]+"px";e.style.width=e.style.height=spot.d+"px"}}
+function buttons(){for(const k of["L","R"]){const a=acts[k],e=$("b"+k);e.hidden=!a;if(a){e.setAttribute("aria-label",a.label||(k==="L"?"Previous":"Next"));e.innerHTML=`<svg class="ring" viewBox="0 0 100 100"><circle class="a" cx="50" cy="50" r="46"/><circle class="p" cx="50" cy="50" r="46"/></svg><svg class="ic" viewBox="0 0 60 60"><path d="${IC[a.ic]}"/></svg>${a.label?`<em>${a.label}</em>`:""}`;e.classList.remove("hit","on")}}
+  $("up").hidden=!acts.up;if(acts.up)set($("up").lastElementChild,acts.up.label);$("up").style.setProperty("--f",0);$("up").classList.remove("dark")}
+const seen=()=>T.P&&performance.now()-T.lastSeen<500,live=()=>seen()&&T.calib&&T.out;
+function hand(i){const J=T.out.J,s=T.calib.spine||.5;return[J[i][0]/s,J[i][1]/s]}                // i: 16 = the hand on the left of the screen, 15 = on the right
+const inZone=(p,sg,was)=>p[0]*sg>(was?.58:.7)&&p[1]>(was?.2:.36)&&p[1]<(was?1.75:1.55);
+function fire(k){const a=acts[k];if(!a)return;chime(2);const e=k==="up"?$("up"):$("b"+k);e.classList.add("hit");hold.lock=performance.now()+400;hold.f=0;hold.key="";hold.free[k]=!!a.again;setTimeout(()=>a.go(),a.again?60:220)}
+function hands(now,dt){if(!acts.L&&!acts.up)return;let k="";
+  if(live()){const l=hand(16),r=hand(15),u=handsUp(),zl=inZone(l,-1,hold.key==="L"),zr=inZone(r,1,hold.key==="R");k=u?"up":zl&&!zr?"L":zr&&!zl?"R":"";for(const q of["L","R","up"])if(q!==k&&!(q==="L"&&zl)&&!(q==="R"&&zr))hold.free[q]=true}
+  if(k&&now>hold.lock+1800)hold.free[k]=true;if(!acts[k]||now<hold.lock||k&&!hold.free[k])k="";   // a hand that is already there counts only after a while
+  if(k&&k!==hold.key){if(hold.f<.15)tick();hold.key=k;hold.f=0}
+  if(k)hold.f+=dt/(k==="up"?1:acts[k].again?1.1:1.5);else hold.f=Math.max(0,hold.f-dt*2.5);if(!hold.f)hold.key="";
+  for(const q of["L","R"])if(acts[q]){const e=$("b"+q),f=hold.key===q?Math.min(1,hold.f):0;e.classList.toggle("on",f>0);e.querySelector(".p").style.strokeDashoffset=289*(1-f)}if(acts.up){const f=hold.key==="up"?Math.min(1,hold.f):0;$("up").style.setProperty("--f",f);$("up").classList.toggle("dark",f>.5)}
+  if(k&&hold.f>=1)fire(k)}
+for(const k of["L","R"])$("b"+k).onclick=()=>acts[k]&&fire(k);$("up").onclick=()=>acts.up&&fire("up");
+// gloves in the colours of the dancer's gloves, where the player's hands are
+const glove={L:null,R:null};function gloves(dt){if(!acts.L||!live())return;const W=innerWidth,H=innerHeight;for(const[k,i,sg]of[["L",16,-1],["R",15,1]]){const p=hand(i),on=hold.key===k,x=W/2+p[0]*(spot.R[0]-W/2)*1.02,y=spot.R[1]-(p[1]-.92)*H*.3,tx=on?spot[k][0]:Math.max(24,Math.min(W-24,x)),ty=on?spot[k][1]+spot.d*.1:Math.max(24,Math.min(H-24,y)),q=glove[k]||(glove[k]=[tx,ty]),f=1-Math.exp(-dt*18);q[0]+=(tx-q[0])*f;q[1]+=(ty-q[1])*f;const rest=on?1:Math.max(0,Math.min(1,(p[1]-.15)/.3));g.globalAlpha=.3+.7*rest;mitt(q[0],q[1],spot.d*(.36+.14*rest),COL[k],sg);g.globalAlpha=1}}
+function mitt(x,y,s,c,sg){g.save();g.translate(x,y);g.scale(s/100*-sg,s/100);g.lineJoin=g.lineCap="round";const path=()=>{g.beginPath();g.moveTo(-26,34);g.lineTo(-30,-2);for(const[a,b]of[[-30,-30],[-12,-44],[7,-42],[25,-28]]){g.lineTo(a-2,b);g.arc(a+6,b,8,Math.PI,0);g.lineTo(a+14,-6)}g.lineTo(38,-2);g.arc(48,-6,9,-2.4,1);g.lineTo(28,34);g.closePath()};path();g.shadowColor="rgba(0,0,0,.5)";g.shadowBlur=14;g.strokeStyle="#12083a";g.lineWidth=11;g.stroke();g.shadowBlur=0;g.fillStyle=c;g.fill();g.fillStyle="#fff";g.beginPath();g.roundRect(-30,32,62,15,7);g.fill();g.restore()}
+// ---- distance: is the whole reach of this body inside the picture?
+function fit(){const L=T.P;if(!seen())return["Step in","so I can see you"];const w=T.video.videoWidth||(innerWidth>innerHeight?640:480),h=T.video.videoHeight||(innerWidth>innerHeight?480:640),sy=(L[11].y+L[12].y)/2,hy=(L[23].y+L[24].y)/2,x=1-(L[11].x+L[12].x+L[23].x+L[24].x)/4,t=hy-sy,r=1.45*t*h/w;
+  if(!T.torso||hy>1.02)return["Step back","until I can see your hips"];if(sy<1.2*t)return["Step back","your raised hands must fit too"];if(t<.115)return["Come closer","you are a little far away"];
+  if(x-r<-.06&&x+r>1.06)return["Step back","your arms must fit too"];if(x-r<-.06)return["Move right",""];if(x+r>1.06)return["Move left",""];return null}
+let placeAt=0,okAt=0,stillAt=0,offAt=0,goneAt=0;
+function place(now){const A=qs("#place b"),B=qs("#place span"),f=fit();picture(now,f);if(f&&!(T.torso&&now-placeAt>9000)){okAt=0;set(A,f[0]);set(B,f[1]);return}if(!okAt)okAt=now;set(A,T.calib?"Perfect!":"Stand still");set(B,T.calib?"":"arms down, facing the screen");if(T.calib&&now-okAt>900){chime(3);store.get("known",0)?enter("home"):enter("player")}}
+// what the camera understands: only a stick figure, in a frame as large as the camera's picture
+function picture(now,bad){const W=innerWidth,H=innerHeight,land=W>H,w0=T.video.videoWidth||(land?640:480),h0=T.video.videoHeight||(land?480:640),k=land?Math.min(W*.46/w0,H*.82/h0):Math.min(W*.82/w0,H*.62/h0),w=w0*k,h=h0*k,x=land?W*.95-w:(W-w)/2,y=land?(H-h)/2:H*.95-h,c=bad?"#ff5d7a":"#a8e62e";g.save();g.fillStyle="rgba(18,9,48,.72)";g.strokeStyle=c;g.lineWidth=5;g.beginPath();g.roundRect(x,y,w,h,22);g.fill();g.stroke();g.clip();
+  g.globalAlpha=.28;g.strokeStyle="#fff";g.lineWidth=h*.012;g.setLineDash([h*.03,h*.025]);man(x+w/2,y+h*.38,h*.21,1);g.setLineDash([]);g.globalAlpha=1;
+  if(seen()){const X=(i)=>x+(1-T.P[i].x)*w,Y=(i)=>y+T.P[i].y*h,t=Math.abs((T.P[23].y-T.P[11].y)*h);g.lineCap=g.lineJoin="round";for(const[l,col]of[[[11,13,15],"#a8e62e"],[[12,14,16],"#2fb0ee"],[[23,25,27],"#fff"],[[24,26,28],"#fff"],[[11,12,24,23,11],"#fff"]]){g.strokeStyle=l[0]===11&&l.length===3?COL.L:l[0]===12?COL.R:col;g.lineWidth=t*.2;g.beginPath();l.forEach((i,n)=>n?g.lineTo(X(i),Y(i)):g.moveTo(X(i),Y(i)));g.stroke()}g.fillStyle="#fff";g.beginPath();g.arc((X(7)+X(8))/2,(Y(7)+Y(8))/2,t*.24,0,7);g.fill()}g.restore();
+  if(bad&&/Move/.test(bad[0])){const s=bad[0]==="Move right"?1:-1,cx=x+w/2+s*(w*.3+Math.sin(now/160)*8);g.strokeStyle="#ffd84a";g.lineWidth=14;g.lineCap=g.lineJoin="round";g.beginPath();g.moveTo(cx-s*18,y+h*.5-34);g.lineTo(cx+s*18,y+h*.5);g.lineTo(cx-s*18,y+h*.5+34);g.stroke()}}
+function man(x,y,t){const l=(a)=>{g.beginPath();a.forEach(([p,q],i)=>i?g.lineTo(x+p*t,y+q*t):g.moveTo(x+p*t,y+q*t));g.stroke()};l([[-.36,0],[.36,0],[.24,1],[-.24,1],[-.36,0]]);l([[-.36,0],[-.62,.5],[-.6,1.05]]);l([[.36,0],[.62,.5],[.6,1.05]]);l([[-.2,1],[-.24,1.85],[-.26,2.6]]);l([[.2,1],[.24,1.85],[.26,2.6]]);g.beginPath();g.arc(x,y-.5*t,.27*t,0,7);g.stroke()}
+// ---- a song from start to end
+async function prepare(){const S=song();setDance(S.id);SECT=DANCE.parts.filter(p=>p[0]<DANCE.hold-4).map(([b,id],i,A)=>({b,id,i,fresh:A.findIndex(q=>q[1]===id)===i}));MAX=SECT.length*1000+1000;if(!ref[S.id])ref[S.id]=songReference(b=>jointsOf(motionAt("full",b).q,rest),DANCE.from,DANCE.to);await load(S);thumbs()}
+function begin(){P=new Player();raw=[];res=[];draws=[];pts=combo=0;queue=SECT.map(s=>({...s}));J=new Judge(ref[song().id],P,DANCE.from);looked=0;doneSaid=0;glow=0;offAt=goneAt=0;const t=ac.currentTime+.08;t0=t;src=ac.createBufferSource();const v=ac.createGain();v.gain.value=.85;src.buffer=buf[song().id];src.connect(v);v.connect(ac.destination);src.start(t,base[song().id]);enter("dance");stars();$("say").classList.remove("go2")}
+function halt(){if(src){try{src.stop()}catch(e){}src=null}}
+let cd=0;function count(m){enter(m);cd=performance.now();if(m==="count")speak(["letsgo"])}
+let away=false;function pause(gone){if(mode!=="dance")return;away=gone;ac.suspend();enter("pause");set(qs("#pause b"),gone?"Come back!":"Paused");set(qs("#pause span"),gone?"The song waits for you":"")}
+function resume(){count("back")}
+function finish(){halt();if(ac.state!=="running")ac.resume();enter("end");result()}
+const starsOf=(p)=>{const r=p/MAX;return[.12,.3,.5,.7,.88].filter(x=>r>=x).length};
+function stars(){row(qs("#dance .stars"),starsOf(pts));qs(".bar i").style.width=Math.min(100,pts/MAX/.88*100)+"%"}
+function result(){const n=starsOf(pts),S=song(),b=people[me].best,old=b[S.id]?.pts||0,E=qs("#end .stars");row(E,0);for(let i=1;i<=n;i++)setTimeout(()=>{if(mode==="end"){row(E,i);chime(1)}},380*i);set($("pts"),pts.toLocaleString("en-GB"));set($("best"),!pts?"Move your arms with the dancer":pts>old?(old?"New best, "+people[me].name+"!":"First score, "+people[me].name+"!"):"Best: "+old.toLocaleString("en-GB"));if(pts>old){b[S.id]={pts,stars:n};keep()}
+  const by={};for(const r of res)if(r.arms!==undefined)(by[r.move]=by[r.move]||[]).push(r.arms);const L=Object.entries(by).map(([k,v])=>[k,v.reduce((a,c)=>a+c)/v.length]).sort((a,c)=>c[1]-a[1]),E2=$("mv");E2.innerHTML="";const add=(k,t)=>{const d=document.createElement("div");d.className="m";const c=document.createElement("canvas");c.width=c.height=200;if(thumb[k])c.getContext("2d").drawImage(thumb[k],0,0,200,200);const s=document.createElement("div");s.innerHTML=`<small>${t}</small>${NAME[k]}`;d.append(c,s);E2.append(d)};if(L.length&&L[0][1]>.28)add(L[0][0],"Your best move");if(L.length>1&&L.at(-1)[1]<.42)add(L.at(-1)[0],"Try again");
+  sessions.push({song:S.id,player:people[me].name,who:who(),pts,stars:n,res,smooth:smooth(),spine:+(T.calib?.spine||0).toFixed(3),frames:raw});while(sessions.length>8)sessions.shift();if(n>=2)setTimeout(()=>mode==="end"&&speak(["welldone"]),400)}
+// ---- judging: a move is judged when it is over, as late as this player (or this TV) runs behind
+let looked=0;function judge(b){while(queue.length&&b>=queue[0].b+8+J.lag/BEAT+.5){const s=queue[0],e=s.b+8;if(looked!==e){looked=e;J.delay(e);if(b<e+J.lag/BEAT+.5)return}queue.shift();
+    const a=J.move(s.b,e,s.fresh),f=a.legs,q=a.score,word=!a.seen?"":q>=.55?"PERFECT":q>=.42?"GREAT":q>=.28?"GOOD":"KEEP GOING",step=s.id==="groove"||s.id==="open"||["uprock","knee","shuffle","run"].includes(s.id),low=!P.legsSeen(s.b*BEAT,e*BEAT+a.lag),foot=step&&!low&&q>=.28&&f>=.2,arm=step&&low&&q>=.42;
+    const p=word==="PERFECT"?1000:word==="GREAT"?750:word==="GOOD"?450:0;pts+=p+(foot||arm?150:0);combo=p?combo+1:0;res.push({move:s.id,beat:s.b,arms:+q.toFixed(3),legs:+f.toFixed(3),feet:!low,lag:+a.lag.toFixed(2),used:+J.lag.toFixed(2),flipped:a.flipped,word});
+    if(!a.seen)tell("","Step into view");else if(p){tell(word+"!",foot?"Great footwork!":arm?"Strong arms!":combo>=3?combo+" in a row":"");glow=p/1000;chime(p===1000?3:p===750?2:1);speak(word==="PERFECT"?["perfect","awesome","amazing","wow"]:word==="GREAT"?["great","nice"]:["good","nice"])}else tell("Keep going!",s.fresh?"You will get it next time":"Follow the arms");stars()}}
+function tell(a,b){const e=$("say");e.textContent=a;if(b){const s=document.createElement("small");s.textContent=b;e.append(s)}e.classList.remove("go2");void e.offsetWidth;e.classList.add("go2")}
+
+const handsUp=()=>{if(!T.out||performance.now()-T.lastSeen>500)return 0;const J=T.out.J,L=T.P;if(J[15][1]<J[0][1]+.02||J[16][1]<J[0][1]+.02)return 0;return[15,16,19,20].some(i=>L[i].y<.02)?-1:1};
+function finale(b){if(doneSaid||b<DANCE.hold+1.5)return;const u=handsUp();if(u||b>DANCE.to+J.lag/BEAT){doneSaid=1;if(u){pts+=1000;res.push({move:"finish",word:"PERFECT"});tell("HEY!","What a finish!");glow=1;chime(3);speak(["amazing","awesome"])}stars()}}
+
+// ---- drawing
+function you(){const c=$("you").getContext("2d");c.clearRect(0,0,240,320);if(!T.out||performance.now()-T.lastSeen>600)return;const J=T.out.J,X=(i)=>120+J[i][0]*122,Y=(i)=>150-J[i][1]*146,ok=(i)=>J[i][3]>.4||i<25;c.lineCap=c.lineJoin="round";
+  const limb=(L,w,col,gl)=>{if(!L.every(ok))return;c.beginPath();L.forEach((i,k)=>k?c.lineTo(X(i),Y(i)):c.moveTo(X(i),Y(i)));c.shadowColor=col;c.shadowBlur=gl?14:0;c.strokeStyle=col;c.lineWidth=w;c.stroke()},body=(o,col,gl)=>{c.beginPath();[11,12,24,23].forEach((i,k)=>k?c.lineTo(X(i),Y(i)):c.moveTo(X(i),Y(i)));c.closePath();c.shadowColor=col;c.shadowBlur=gl?14:0;c.strokeStyle=c.fillStyle=col;c.lineWidth=16+o;c.stroke();c.fill();c.beginPath();c.arc((X(7)+X(8))/2,(Y(7)+Y(8))/2,17+o/2,0,7);c.fill()};
+  const A=[[[11,13,15],15,"#ff2bd6"],[[12,14,16],15,"#00f0ff"],[[23,25,27],20,"#ff2bd6"],[[24,26,28],20,"#00f0ff"]];for(const[L,w,k]of A)limb(L,w+7,k,1);body(7,"#a58bff",1);for(const[L,w]of A)limb(L,w,"#0d0820",0);body(0,"#0d0820",0)}
+
+// the footwork of a move, shown while it is being learnt: [arrow, word] for each count
+const STEPS={groove:[["\u25C0","LEFT"],["","TOGETHER"],["\u25B6","RIGHT"],["","TOGETHER"]]};
+function steps(b){const s=SECT.find(s=>STEPS[s.id]&&b>=s.b-4&&b<s.b+8&&SECT.filter(q=>q.id===s.id&&q.i<s.i).length<2);if(!s)return false;const A=STEPS[s.id],on=b>=s.b?Math.floor(b-s.b)%4:-1,W=innerWidth,H=innerHeight,you=$("you").offsetLeft+$("you").offsetWidth+8,land=W>H,x0=land?W*.27:you,w=(land?W*.46:W-you-14)/4,h=land?H*.105:Math.min(H*.075,64),y=H-h-(land?5:12);
+  g.textAlign="center";A.forEach(([a,t],i)=>{const k=i===on,x=x0+i*w,c=a==="\u25C0"?COL.L:a?COL.R:"#ffffff";g.globalAlpha=on<0?.55:k?1:.4;g.fillStyle=k?c:"rgba(26,20,51,.9)";g.strokeStyle=c;g.lineWidth=2;g.beginPath();g.roundRect(x+3,y,w-6,h,10);g.fill();g.stroke();g.fillStyle=k?"#0a0618":"#fff";g.textBaseline="middle";
+    if(a){g.font=`900 ${h*.42}px Kanit,sans-serif`;g.fillText(a,x+w/2,y+h*.36)}else{g.beginPath();g.arc(x+w/2-h*.1,y+h*.36,h*.085,0,7);g.arc(x+w/2+h*.1,y+h*.36,h*.085,0,7);g.fill()}g.font=`800 ${Math.min(h*.24,w*.155)}px Kanit,sans-serif`;g.fillText(t,x+w/2,y+h*.78)});g.globalAlpha=1;return true}
+function counts(b){ // eight counts under the dancer's feet
+  const n=Math.floor(((b-4)%8+8)%8),W=innerWidth,y=innerHeight-22-parseFloat(getComputedStyle($("you")).bottom)*.4,s=Math.min(26,W*.045);for(let i=0;i<8;i++){g.globalAlpha=i===n?1:.28;g.fillStyle=i===n?"#ffe14a":"#fff";g.beginPath();g.arc(W/2+(i-3.5)*s,y,i===n?s*.3:s*.18,0,7);g.fill()}g.globalAlpha=1}
+
+const title=(s)=>NAME[s.id];function hud(b){const i=SECT.findLastIndex(s=>s.b<=b),s=SECT[i],n=SECT[i+1];set($("name"),b<4?"Get ready":b>=140?"Hands up!":title(s));
+  const N=$("next"),q=b<4?SECT[0]:n||{id:"roof",b:140},x=n||b<4?title(q):"Hands up!";N.hidden=b>=140;if(N.dataset.k!==q.id+x){N.dataset.k=q.id+x;N.lastElementChild.textContent=x;const c=N.children[1].getContext("2d");c.clearRect(0,0,260,260);if(thumb[q.id])c.drawImage(thumb[q.id],0,0,260,260)}N.classList.toggle("soon",q.b-b<=3)}
+
+// how smooth the picture was: pictures per second for every 10 seconds, and how many were late
+function smooth(){const s=[];let t=0,n=0;for(const x of draws){t+=x;n++;if(t>=10){s.push(+(n/t).toFixed(1));t=n=0}}return{fps:s,late:draws.filter(x=>x>.05).length,of:draws.length,sharp:stage.q,camera:T.dims,ms:+T.inferMs.toFixed(1),screen:[innerWidth,innerHeight]}}
+
+// while dancing: a quiet word when the player drifts out of the picture for two seconds, and a break when nobody is there
+function watch(now){if(now-T.lastSeen>2600&&beat()>2){pause(true);return}const f=seen()&&fit();if(f&&f[0]!=="Step in"){if(!offAt)offAt=now}else offAt=0;const n=$("note"),on=offAt&&now-offAt>2000;n.hidden=!on;if(on)set(n,f[0])}
+// ---- saving power: between songs the phone draws and looks less, and nearly sleeps when nobody is there
+const RATE={title:[30,0],place:[30,15],home:[30,12],player:[30,12],dancer:[30,12],songs:[30,12],pause:[12,12],end:[20,12]},ZZ=25000;let drawn=0,looked2=0,asleep=false,emptyAt=0;
+function sleepy(now){const menu=["home","player","dancer","songs","end","pause","place"].includes(mode);if(!menu||seen()||!T.engine&&!DEMO||!$("edit").hidden)emptyAt=now;const z=now-emptyAt>ZZ;if(z!==asleep){asleep=z;$("zz").hidden=!z;if(z)hush(1);else{chime(2);if(mode!=="pause"){T.recalibrate();enter("place")}}}}
+let seq=0,scene2="";
+function loop(now){requestAnimationFrame(loop);if(!stage||window.HOLD)return;const full=!RATE[mode],[rd,rc]=asleep?[3,2]:RATE[mode]||[0,0];
+  if(mode!=="title"&&(full||now-looked2>=1000/rc-4)){looked2=now;if(DEMO)demo(now);else T.tick(now)}
+  if(!full&&now-drawn<1000/rd-4)return;const dt=last?Math.min(.1,(now-last)/1000):.016;last=drawn=now;if(mode==="dance")draws.push(dt);sleepy(now);if(asleep)return;
+  if(T.out&&T.seq!==seq){seq=T.seq;if(mode==="dance"){const t=songT()-(performance.now()-T.lastSeen)/1000,j=T.out.J;P.add(t,j);raw.push([+t.toFixed(3),...K.flatMap(i=>j[i].map(v=>+v.toFixed(3)))])}}if(!$("you").hidden)you();
+  const W=innerWidth,H=innerHeight,land=W>H;g.clearRect(0,0,W,H);
+  if(mode==="count"||mode==="back"){const k=3-Math.floor((now-cd)/(mode==="back"?1000:700));if(k<=0){if(mode==="count")begin();else{enter("dance");ac.resume()}}else set($("big"),String(k))}
+  if(mode==="still"){const ok=buf[song().id]&&ref[song().id]&&thumb.roof;if(ok&&(T.calib&&now-stillAt>600||now-stillAt>9000&&T.out))count("count");else if(!seen())set(qs("#still b"),"Step in");else set(qs("#still b"),"Stand still")}
+  const S=song();let b=0,m=null,name="still";
+  if(["dance","back"].includes(mode)||mode==="pause"){b=Math.max(0,beat());m=motionAt("full",b);name="full"}
+  if(mode==="dance"){if(ac.state==="interrupted"||document.hidden)pause(false);else{judge(b);finale(b);hud(b);watch(now);if(b>DANCE.to+J.lag/BEAT+2)finish()}}
+  const menu=["title","home","player","songs","dancer","end"].includes(mode),mb=menu?menuBeat(now):0;if(mode==="title"||mode==="home"||mode==="player"||mode==="songs"||mode==="end"){const sh=mode==="player"?["wave"]:S.show;name=sh[Math.floor(mb/8)%sh.length];m=motionAt(name,mb);name+=S.id}
+  glow=Math.max(0,glow-dt*.8);const on=name==="full",cho=on&&S.chorus.some(([x,y])=>b>=x&&b<y),pul=(on||menu)?Math.exp(-((on?b:mb)%1)*5)*(cho?1.7:1):0,hue=cho?S.hue+40*Math.sin(b*Math.PI/8):S.hue+glow*10,joy=cho||glow>.25||mode==="end"||mode==="home"||b>=140?1:.3,D=cast[who()]||cast.f||cast.m;
+  // where the dancer stands on each screen: [floor, top, width]
+  const F=mode==="title"?(land?[.95,.06]:[.72,.24]):mode==="home"?(land?[.9,.2]:[.86,.34]):mode==="player"?[1.5,1.05]:mode==="dancer"?(land?[.9,.16,3]:[.72,.2,2.05]):mode==="songs"?(land?[.86,.12]:[.87,.36]):mode==="end"?[.95,.2]:land?[.855,.03]:[.9,.2];
+  stage.layout(W,H,H*F[0],H*F[1],F[2]);
+  const two=mode==="dancer",cast2=two?["f","m"].map(k=>cast[k]).filter(Boolean):D?[D]:[];if(two){for(const k of["f","m"])if(cast[k]){const hot=hold.key?hold.key===(k==="f"?"L":"R"):who()===k;cast[k].dance(hot?motionAt(k==="f"?"open":"elbow",mb):idle(now+(k==="f"?0:400)),hot?"hot":"idle",dt,{joy:hot?1:.3,hue,pulse:pul})}}else if(D)D.dance(m||idle(now),name,dt,{joy,hue,pulse:pul+glow});
+  const hide=mode==="place"||mode==="player";stage.frame({stageOnly:true,over:hide?null:(r,c)=>{for(const d of cast2)d.over(r,c)},at:two||hide?0:D?D.hipX():0,fix:mode==="songs",dt,now,pulse:pul,scroll:on?b%1:mb%1,hue,flash:glow,rings:[]});
+  if(mode==="place")place(now);if(mode==="dance"&&b>=4&&!steps(b))counts(b);hands(now,dt);gloves(dt)}
+const K=[0,11,12,13,14,15,16,23,24,25,26,27,28];
+function thumbs(){const D=cast[who()];if(!D||thumb.by===who())return;const W=innerWidth,H=innerHeight;for(const m of MOVES){stage.layout(W,H,H*.8,H*.2);const mo=motionAt(m.id,m.show);D.still(mo);stage.frame({stageOnly:true,over:D.over,centre:true,at:D.hipX(),dt:.016,now:0,pulse:0,scroll:0,hue:265,flash:0,rings:[]});const k=$("gl").width/W,u=stage.scale,s=u*2.35,x0=W/2-s/2,y0=H*.8-u*2.25,c=document.createElement("canvas");c.width=c.height=260;c.getContext("2d").drawImage($("gl"),x0*k,y0*k,s*k,s*k,0,0,260,260);thumb[m.id]=c}thumb.by=who();D.fresh();$("next").dataset.k=""}
+// ---- the phone itself
+$("pz").onclick=()=>pause(false);document.addEventListener("visibilitychange",()=>{if(document.hidden)pause(false);else{if(ac&&mode!=="pause"&&ac.state!=="running")ac.resume();navigator.wakeLock?.request("screen").catch(()=>{})}});
+$("save").onclick=async()=>{const f=new File([JSON.stringify({game:"neon-beat",v:VERSION,joints:K,sessions})],"neon-beat-test.json",{type:"application/json"});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==="AbortError")return}const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
+const rename=()=>{$("edit").hidden=false;const i=qs("#edit input");i.value=people[me].name;i.focus();i.select()};qs("#player .nm").onclick=qs("#player .ed").onclick=rename;const named=()=>{const v=qs("#edit input").value.trim();if(v)people[me].name=v;keep();$("edit").hidden=true;playerCard()};qs("#edit .go").onclick=named;qs("#edit input").onkeydown=e=>{if(e.key==="Enter")named()};
+$("go").onclick=async()=>{const m=$("msg");$("go").disabled=true;try{audio();ac.resume();if(!DEMO&&!T.engine){if(!navigator.mediaDevices?.getUserMedia)throw new Error("NO_MEDIA");await T.start(t=>m.textContent=t)}m.textContent="Loading the music…";await load(song());loadVoices();m.textContent="";navigator.wakeLock?.request("screen").catch(()=>{});T.recalibrate();enter("place");SONGS.reduce((p,s)=>p.then(()=>load(s)).catch(()=>{}),Promise.resolve())}
+  catch(e){m.textContent=e.name==="NotAllowedError"?"The camera is blocked. Allow it in your browser settings, then tap Start again.":e.name==="NotFoundError"?"No camera found on this device.":e.message==="NO_MEDIA"?"This browser cannot use the camera. Please open the page in Safari or Chrome.":"Could not start. Please reload the page. ("+(e.message||e)+")"}$("go").disabled=false};
+// ---- a make-believe player for testing without a camera (?demo): BOT.pose down | L | R | up | dance | gone, BOT.size 1 = tall, .75 = child, BOT.zoom, BOT.x
+const BOT=window.BOT={pose:"down",size:1,zoom:.36,x:.5};let dm=null;function demo(now){if(BOT.pose==="gone")return;const st=dm.down;let j=st;if(BOT.pose==="dance"&&mode==="dance"){const b=beat()-.45/BEAT;if(b>4)j=b>142?dm.up:jointsOf(motionAt("full",b).q,rest);for(const i of[0,7,8])j[i]=st[i]}else if(dm[BOT.pose])j=dm[BOT.pose];
+  j=j.map(q=>q.slice());for(const i of[7,11,13,15,19,23,25,27]){const t=j[i];j[i]=j[i+1];j[i+1]=t}const n=()=>(Math.random()-.5)*.03,land=innerWidth>innerHeight,ar=land?640/480:480/640,w=j.map(q=>({x:(-q[0])*BOT.size+n(),y:-q[1]*BOT.size+n(),z:-q[2]*BOT.size+n()*2}));T.apply({landmarks:w.map(p=>({x:1-BOT.x+p.x*BOT.zoom/ar,y:.5+p.y*BOT.zoom,v:.95})),world:w,ms:10},now)}
+(async()=>{size();enter("title");try{await Promise.all([document.fonts.load("900 italic 20px Kanit"),document.fonts.load("600 20px Kanit")]);await loadMoves("./moves2.bin?v=1");stage=await createStage($("gl"),"f",{aa:true});const R=stage.d.R;rest=MBONES.map(n=>[R[n].x,R[n].y,R[n].z]);
+  const q=new Float32Array(88);for(let i=0;i<22;i++)q[i*4+3]=1;const st=jointsOf(q,rest),pose=(o)=>{const p=st.map(j=>j.slice());for(const[i,x,y,z]of[[0,0,.68,.12],[7,.07,.7],[8,-.07,.7],...o])p[i]=[x,y,z||0,1];return p},D=[[13,.24,.22],[15,.26,-.02],[19,.26,-.1]],E=[[14,-.24,.22],[16,-.26,-.02],[20,-.26,-.1]];dm={down:pose([...D,...E]),R:pose([[13,.38,.42],[15,.6,.45],[19,.68,.45],...E]),L:pose([...D,[14,-.38,.42],[16,-.6,.45],[20,-.68,.45]]),up:pose([[13,.3,.72],[14,-.3,.72],[15,.28,.96],[16,-.28,.96],[19,.28,1.04],[20,-.28,1.04]])};
+  requestAnimationFrame(loop);await need(who());$("go").disabled=false;$("go").textContent="Start";need(who()==="f"?"m":"f").catch(()=>{})}catch(e){$("go").textContent="Could not load";$("msg").textContent=e.message;console.error(e)}})();
+window.G={get mode(){return mode},get res(){return res},get pts(){return pts},beat:()=>beat(),get song(){return song().id},get me(){return people[me]},hold,T,enter,sessions,get asleep(){return asleep}};
+</script>
+</body>
+</html>

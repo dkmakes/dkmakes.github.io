@@ -34,8 +34,8 @@ const cs=new THREE.Scene(),cast={};let D=null,sm=null,S=1,W=1,H=1,q=Math.min(dev
 async function use(k){if(!cast[k]){cast[k]=await createDancer("./models/Xbot.glb",k==="f");cs.add(cast[k].root)}D=cast[k];for(const i in cast)cast[i].root.visible=i===k;D.resetFollow()}
 await use(who);
 // W,H: screen; floor: where the feet stand (px); top: highest point a raised arm may use (px)
-function layout(w,h,floor,top){if(geo[0]===w&&geo[1]===h&&Math.abs(geo[2]-floor)<2&&Math.abs(geo[3]-top)<2&&geo[4]===q)return;geo=[w,h,floor,top,q];W=w;H=h;
- S=Math.min((floor-top)/2.42,w/1.98);const d=5.2,cy=1.1;cam.fov=2*Math.atan(h/S/2/d)*180/Math.PI;cam.aspect=w/h;cam.position.set(0,cy,d);cam.lookAt(0,cy,0);cam.setViewOffset(w,h,0,h/2+cy*S-floor,w,h);cam.updateProjectionMatrix();
+function layout(w,h,floor,top,span=1.98){if(geo[5]===span&&geo[0]===w&&geo[1]===h&&Math.abs(geo[2]-floor)<2&&Math.abs(geo[3]-top)<2&&geo[4]===q)return;geo=[w,h,floor,top,q,span];W=w;H=h;
+ S=Math.min((floor-top)/2.42,w/span);const d=5.2,cy=1.1;cam.fov=2*Math.atan(h/S/2/d)*180/Math.PI;cam.aspect=w/h;cam.position.set(0,cy,d);cam.lookAt(0,cy,0);cam.setViewOffset(w,h,0,h/2+cy*S-floor,w,h);cam.updateProjectionMatrix();
  r.setPixelRatio(q);r.setSize(w,h,false);const X=Math.round(w*q),Y=Math.round(h*q);rm.setSize(X,Y);rx.setSize(X,Y);ra.setSize(X>>2,Y>>2);rb.setSize(X>>2,Y>>2);comp.u.px.value.set(q/X*1.1,q/Y*1.1);comp.u.sc.value=W/S*2.1}
 const px=(v)=>{const p=v.clone().project(cam);return[(p.x*.5+.5)*W,(.5-p.y*.5)*H]};
 const IDLE={hip:[0,-.03,0],yaw:0,roll:0,cyaw:0,croll:0,lean:.03,head:0,hroll:0,nod:.03,hl:[.33,1.08,.12],hr:[-.33,1.08,.12],fl:[.19,0],fr:[-.19,0]};
@@ -47,7 +47,7 @@ function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
  else{sm=null;D.resetFollow();const b=Math.sin(o.now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b}))}
  D.colour(!!o.colour);D.hair(dt,o.now/1000);const hx=D.hipX();pan(hx,o.centre);U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;comp.u.ar.value=o.colour?2:o.limbs?1:0;
  rings.forEach((m,i)=>{const g=o.rings[i];m.visible=!!g;if(g){m.position.z=-g.z*13;m.material.opacity=g.a;m.material.color.setHSL((o.hue-(g.bar?60:0))/360,1,.7)}});
- if(o.stageOnly){pan(o.at||0,o.centre);U.sx.value=o.at||0;r.setRenderTarget(null);r.clear();r.render(bg,cam);if(o.over)o.over(r,cam);ease(o.dt);return null}
+ if(o.stageOnly){pan(o.fix?0:o.at||0,o.centre);U.sx.value=o.at||0;r.setRenderTarget(null);r.clear();r.render(bg,cam);if(o.over)o.over(r,cam);ease(o.dt);return null}
  r.setRenderTarget(rm);r.setClearColor(0,0);r.clear();r.render(cs,cam);if(o.limbs||o.colour){D.only.value=o.colour?2:1;r.setRenderTarget(rx);r.clear();r.render(cs,cam);D.only.value=0}
  const w=ra.width,h=ra.height,pass=(a,b,x,y)=>{blur.u.m.value=a.texture;blur.u.d.value.set(x/w,y/h);r.setRenderTarget(b);r.render(blur,cam)};pass(rm,rb,1,0);pass(rb,ra,0,1);pass(ra,rb,1.6,0);pass(rb,ra,0,1.6);
  r.setRenderTarget(null);r.clear();r.render(bg,cam);r.render(comp,cam);

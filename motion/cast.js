@@ -12,4 +12,4 @@ export async function createCast(kind,progress){const[u,o]=WHO[kind],D=await cre
   return Object.assign(D,{
     // scene: a name for what is going on; when it changes the dancer glides over instead of jumping
     dance(m,scene,dt,o){if(scene!==was){from=shown;t=from?0:1;was=scene}if(t<1){t=Math.min(1,t+dt/.35);m=mix(from,m,t*t*(3-2*t))}shown=m;D.update(m,dt,o)},
-    still(m){D.reset();for(let i=0;i<20;i++)D.update(m,.05,{joy:1})},fresh(){was=from=shown=null;t=1;D.reset()}})}
+    still(m){D.reset();for(let i=0;i<20;i++)D.update(m,.05,{joy:1})},place(x){if(D.scene.position.x!==x){D.scene.position.x=x;D.scene.updateMatrixWorld(true);D.reset()}},fresh(){was=from=shown=null;t=1;D.reset()}})}
