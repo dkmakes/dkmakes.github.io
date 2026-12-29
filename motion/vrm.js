@@ -45,13 +45,15 @@ export async function createVRM(url,{height=1.72,progress,dress,style={}}={}){
     // both feet must move by the same amount, or one would hang in the air: bend the leg that reaches lower a little more
     let b=feet();for(let n=0;n<5;n++){const d=(b[0]-a[0])-(b[1]-a[1]);if(Math.abs(d)<.002)break;const S=d<0?"left":"right",e=.03;bend(S,e);const c=feet(),i=d<0?0:1,g=(c[i]-b[i])/e;if(g<.02){bend(S,-e);break}bend(S,Math.max(-e,Math.min(.25,Math.abs(d)/g-e)));b=feet()}
     bones[0].position.y+=Math.min(a[0]-b[0],a[1]-b[1])}
+  // his own smile: mouth and eyebrows only, so the eyes stay open (calm in the verse, wide in the chorus)
+  let grin=0;const face=[];if(style.calm)root.traverse(o=>{const d=o.morphTargetDictionary;if(d){const l=[...new Set([...Object.keys(style.calm),...Object.keys(style.wild)])].filter(n=>d["Fcl_"+n]!==undefined).map(n=>[d["Fcl_"+n],style.calm[n]||0,style.wild[n]||0]);if(l.length)face.push([o,l])}});
   function pose(m){bones.forEach((b,i)=>b&&b.quaternion.set(m.q[i*4]*old,m.q[i*4+1],m.q[i*4+2]*old,m.q[i*4+3]));for(const[b,q]of fing)b.quaternion.set(q.x,q.y,q.z*old,q.w);
     const s=rest.leg/m.leg;bones[0].position.set(rest.hip.x+m.h[0]*s*old,rest.hip.y+(m.h[1]-m.rest)*s,rest.hip.z+m.h[2]*s*old);if(style.on)manner();H.update();root.updateMatrixWorld(true);
     let low=0;for(const S of["left","right"])low=Math.min(low,y(S+"Foot")/k-rest.foot,y(S+"Toes")/k-rest.toe);if(low<0){bones[0].position.y-=low;H.update()}root.updateMatrixWorld(true)}
   // joy: how wide the smile is; the eyes close now and then
   function update(m,dt,{joy=.5,hue=265,pulse=0}={}){pose(m);T+=dt;if(T>next){blink=1;next=T+1.8+Math.random()*2.6}blink=Math.max(0,blink-dt*7);
-    if(E){E.setValue("happy",Math.min(style.smile||.75,joy));if(style.brow)E.setValue("angry",style.brow);E.setValue("blink",joy>.6?0:Math.sin(Math.min(1,blink)*Math.PI))}
+    if(E){E.setValue("happy",style.calm?0:Math.min(.75,joy));E.setValue("blink",joy>.6&&!style.calm?0:Math.sin(Math.min(1,blink)*Math.PI))}
     amb.color.setHSL(hue/360,.5,.8);amb.intensity=.55+pulse*.12;
-    if(first){vrm.springBoneManager&&vrm.springBoneManager.reset();first=false}vrm.update(Math.min(dt,.05))}
+    if(first){vrm.springBoneManager&&vrm.springBoneManager.reset();first=false}vrm.update(Math.min(dt,.05));if(style.calm){grin+=((joy>.6?1:0)-grin)*Math.min(1,dt*6);for(const[o,l]of face)for(const[i,a,c]of l)o.morphTargetInfluences[i]=a+(c-a)*grin}}
   return{vrm,scene,feet,update,reset(){first=true},over:(r,cam)=>{r.clearDepth();r.render(scene,cam)},hipX:()=>raw("hips").getWorldPosition(V()).x,bone:n=>raw(n).getWorldPosition(V())}
 }

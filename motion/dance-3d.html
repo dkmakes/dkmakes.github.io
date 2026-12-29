@@ -33,10 +33,10 @@ canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
 </div>
 <div id="load"><h1>3D character test</h1><p>Sample characters dance our moves. No camera needed. © pixiv Inc. (VRoid samples)</p><button id="go" disabled>Loading…</button></div>
 <script type="module">
-import { createStage } from "./stage3d.js?v=9"; import { createVRM } from "./vrm.js?v=3"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=5";
+import { createStage } from "./stage3d.js?v=9"; import { createVRM } from "./vrm.js?v=4"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=5";
 const $=(i)=>document.getElementById(i),top2=$("top"),g=top2.getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},BEAT=.5;
 let vrm=null;const CAST={},WHO={f:["./models/sample-vroid.vrm?v=1",{height:1.72,dress:{hair:0x22b8b0,top:0xf0387f,legs:0x9a78d6,left:0xa8e62e,right:0x2fb0ee}}],
-  m:["./models/dancer-boy.vrm?v=1",{height:1.88,style:{on:1,wide:.09,knee:.12,hips:.15,elbow:.1,fist:3,smile:.6,brow:.06},dress:{baked:true,bareLegs:true,legs:0x4a5ed6,left:0xa8e62e,right:0x2fb0ee}}]};
+  m:["./models/dancer-boy.vrm?v=2",{height:1.88,style:{on:1,wide:.09,knee:.12,hips:.15,elbow:.1,fist:3,calm:{MTH_Fun:1,BRW_Fun:.6},wild:{MTH_Joy:.75,MTH_Up:.3,BRW_Fun:1,EYE_Spread:.3}},dress:{baked:true,bareLegs:true,legs:0x4a5ed6,left:0xa8e62e,right:0x2fb0ee}}]};
 async function cast(k){if(!CAST[k]){const[u,o]=WHO[k];CAST[k]=await createVRM(u,{...o,progress:p=>{const t=Math.round(p*100)+"%";$("go").textContent="Loading… "+t;if(!$("bar").hidden)$("who").textContent=t}})}vrm=CAST[k];vrm.reset()}let look=(()=>{try{return new URLSearchParams(location.search).get("look")||localStorage.getItem("dance-look")||"colour"}catch(e){return"colour"}})();let who=new URLSearchParams(location.search).get("who")==="boy"?"m":"f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
 const BEATS=()=>what==="full"?[DANCE.from,DANCE.to]:[0,1e9];
 function size(){const d=Math.min(devicePixelRatio||1,2);top2.width=innerWidth*d;top2.height=innerHeight*d;for(const c of[top2,$("gl")]){c.style.width=innerWidth+"px";c.style.height=innerHeight+"px"}g.setTransform(d,0,0,d,0,0)}addEventListener("resize",size);size();
