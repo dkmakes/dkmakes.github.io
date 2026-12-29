@@ -3,16 +3,17 @@ import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders
 const MAP=["hips","spine","chest","upperChest","neck","head","leftShoulder","leftUpperArm","leftLowerArm","leftHand","rightShoulder","rightUpperArm","rightLowerArm","rightHand","leftUpperLeg","leftLowerLeg","leftFoot","leftToes","rightUpperLeg","rightLowerLeg","rightFoot","rightToes"];
 const V=()=>new THREE.Vector3();
 // new colours for a finished character: hair, clothes, gloves (character's left hand lime, right hand blue) and long leggings
-function tint(tex,hex,gain){const i=tex.image,c=document.createElement("canvas");c.width=Math.min(i.width,1024);c.height=Math.round(i.height*c.width/i.width);const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(i,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height),a=d.data,h=[hex>>16,hex>>8&255,hex&255];
-  for(let p=0;p<a.length;p+=4){const l=(a[p]*.3+a[p+1]*.59+a[p+2]*.11)/255*gain;for(let k=0;k<3;k++)a[p+k]=l<1?h[k]*l:h[k]+(255-h[k])*Math.min(1,l-1)}g.putImageData(d,0,0);const t=tex.clone();t.source=new THREE.Source(c);t.needsUpdate=true;return t}
+function tint(tex,hex,gain,gam=1){const i=tex.image,c=document.createElement("canvas");c.width=Math.min(i.width,1024);c.height=Math.round(i.height*c.width/i.width);const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(i,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height),a=d.data,h=[hex>>16,hex>>8&255,hex&255];
+  for(let p=0;p<a.length;p+=4){const l=((a[p]*.3+a[p+1]*.59+a[p+2]*.11)/255)**gam*gain;for(let k=0;k<3;k++)a[p+k]=l<1?h[k]*l:h[k]+(255-h[k])*Math.min(1,l-1)}g.putImageData(d,0,0);const t=tex.clone();t.source=new THREE.Source(c);t.needsUpdate=true;return t}
 function recolour(root,D){const list=[];root.traverse(o=>o.isSkinnedMesh&&list.push(o));
-  const each=(o,f)=>(Array.isArray(o.material)?o.material:[o.material]).forEach(f),paint=(m,hex,gain)=>{if(!m.map)return;const t=tint(m.map,hex,gain);m.map=t;if(m.shadeMultiplyTexture)m.shadeMultiplyTexture=t;m.needsUpdate=true};
+  const each=(o,f)=>(Array.isArray(o.material)?o.material:[o.material]).forEach(f),paint=(m,hex,gain,gam)=>{if(!m.map||D.baked)return;const t=tint(m.map,hex,gain,gam);m.map=t;if(m.shadeMultiplyTexture)m.shadeMultiplyTexture=t;m.needsUpdate=true};
   const flat=(m,hex)=>{const c=m.clone();c.color.set(hex);c.shadeColorFactor.set(hex).multiplyScalar(.55);c.map=null;c.shadeMultiplyTexture=null;c.normalMap=null;c.needsUpdate=true;return c};
   for(const o of list){const n=(Array.isArray(o.material)?o.material[0]:o.material).name;
-    if(/HAIR/.test(n))each(o,m=>{paint(m,D.hair,/Back/.test(n)?2.9:3.0);m.shadeColorFactor.setRGB(.62,.6,.85)});
+    if(/HAIR/.test(n))each(o,m=>{paint(m,D.hair,D.hairGain||(/Back/.test(n)?2.9:3));m.shadeColorFactor.setRGB(.62,.6,.85)});
     if(/Brow/.test(n))each(o,m=>paint(m,D.hair,1.6));
-    if(/Tops/.test(n))each(o,m=>{paint(m,D.top,1);m.shadeColorFactor.setRGB(.55,.38,.62)});
-    if(/Bottoms/.test(n))each(o,m=>{m.map=null;m.shadeMultiplyTexture=null;if(!m.isOutline){m.color.set(D.legs).multiplyScalar(.82);m.shadeColorFactor.set(D.legs).multiplyScalar(.5)}m.needsUpdate=true});
+    if(/Tops/.test(n))each(o,m=>{paint(m,D.top,D.topGain||1,D.gamma);m.shadeColorFactor.setRGB(.55,.38,.62)});
+    if(/Shoes/.test(n)&&D.shoes)each(o,m=>paint(m,D.shoes,D.shoeGain||1,D.gamma));
+    if(/Bottoms/.test(n)&&D.legGain)each(o,m=>paint(m,D.legs,D.legGain,D.gamma));else if(/Bottoms/.test(n))each(o,m=>{m.map=null;m.shadeMultiplyTexture=null;if(!m.isOutline){m.color.set(D.legs).multiplyScalar(.82);m.shadeColorFactor.set(D.legs).multiplyScalar(.5)}m.needsUpdate=true});
     if(/Body.*SKIN/.test(n)){const g=o.geometry,ix=g.index.array,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,B=o.skeleton.bones,part=new Uint8Array(si.count);
       const kind=b=>/_L_(Hand|Thumb|Index|Middle|Ring|Little)/.test(b)?1:/_R_(Hand|Thumb|Index|Middle|Ring|Little)/.test(b)?2:/_(UpperLeg|LowerLeg|Foot|ToeBase|Hips)/.test(b)?3:0;
       for(let v=0;v<si.count;v++){const w=[0,0,0,0];for(let k=0;k<4;k++)w[kind(B[si.getComponent(v,k)].name)]+=sw.getComponent(v,k);part[v]=w.indexOf(Math.max(...w))}
@@ -34,9 +35,10 @@ export async function createVRM(url,{height=1.72,progress,dress}={}){
   if(dress)recolour(root,dress);
   // calmer hair and sleeves: they swing, but do not fly in front of the face
   if(vrm.springBoneManager)for(const j of vrm.springBoneManager.joints){const s=j.settings,hair=/Hair/.test(j.bone.name);s.dragForce=hair?.72:.6;s.stiffness*=hair?1.9:2.2;if(hair)s.gravityPower=Math.max(s.gravityPower,.35)}
-  const E=vrm.expressionManager;let blink=0,next=1.5,T=0,first=true;
-  function pose(m){bones.forEach((b,i)=>b&&b.quaternion.fromArray(m.q,i*4));for(const[b,q]of fing)b.quaternion.copy(q);
-    const s=rest.leg/m.leg;bones[0].position.set(rest.hip.x+m.h[0]*s,rest.hip.y+(m.h[1]-m.rest)*s,rest.hip.z+m.h[2]*s);H.update();root.updateMatrixWorld(true);
+  const E=vrm.expressionManager,old=vrm.meta&&vrm.meta.metaVersion==="0"?-1:1;   // files of the first VRM kind face the other way
+ let blink=0,next=1.5,T=0,first=true;
+  function pose(m){bones.forEach((b,i)=>b&&b.quaternion.set(m.q[i*4]*old,m.q[i*4+1],m.q[i*4+2]*old,m.q[i*4+3]));for(const[b,q]of fing)b.quaternion.set(q.x,q.y,q.z*old,q.w);
+    const s=rest.leg/m.leg;bones[0].position.set(rest.hip.x+m.h[0]*s*old,rest.hip.y+(m.h[1]-m.rest)*s,rest.hip.z+m.h[2]*s*old);H.update();root.updateMatrixWorld(true);
     let low=0;for(const S of["left","right"])low=Math.min(low,y(S+"Foot")/k-rest.foot,y(S+"Toes")/k-rest.toe);if(low<0){bones[0].position.y-=low;H.update()}root.updateMatrixWorld(true)}
   // joy: how wide the smile is; the eyes close now and then
   function update(m,dt,{joy=.5,hue=265,pulse=0}={}){pose(m);T+=dt;if(T>next){blink=1;next=T+1.8+Math.random()*2.6}blink=Math.max(0,blink-dt*7);

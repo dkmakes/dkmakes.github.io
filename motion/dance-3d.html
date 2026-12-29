@@ -31,11 +31,13 @@ canvas#gl,canvas#top{position:fixed;left:0;top:0;display:block}
   <div id="moves"></div>
   <div class="row"><button id="play">Pause</button><button id="speed">Speed 100%</button><button id="who">Boy</button></div>
 </div>
-<div id="load"><h1>3D character test</h1><p>A sample character dances our moves. No camera needed. © 2022 pixiv Inc. (VRoid sample)</p><button id="go" disabled>Loading…</button></div>
+<div id="load"><h1>3D character test</h1><p>Sample characters dance our moves. No camera needed. © pixiv Inc. (VRoid samples)</p><button id="go" disabled>Loading…</button></div>
 <script type="module">
-import { createStage } from "./stage3d.js?v=9"; import { createVRM } from "./vrm.js?v=1"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=5";
+import { createStage } from "./stage3d.js?v=9"; import { createVRM } from "./vrm.js?v=2"; import { MOVES, DANCE, motionAt, moveAt, nextMove, loadMoves } from "./mocap.js?v=5";
 const $=(i)=>document.getElementById(i),top2=$("top"),g=top2.getContext("2d"),COL={L:"#00f0ff",R:"#ff2bd6"},BEAT=.5;
-let vrm=null;let look=(()=>{try{return new URLSearchParams(location.search).get("look")||localStorage.getItem("dance-look")||"colour"}catch(e){return"colour"}})();let who="f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
+let vrm=null;const CAST={},WHO={f:["./models/sample-vroid.vrm?v=1",{height:1.72,dress:{hair:0x22b8b0,top:0xf0387f,legs:0x9a78d6,left:0xa8e62e,right:0x2fb0ee}}],
+  m:["./models/test-boy.vrm?v=1",{height:1.8,dress:{baked:true,hair:0xf08a3c,hairGain:3.6,gamma:.4,top:0xffc21a,topGain:1.75,legs:0x4a5ed6,legGain:2,shoes:0xffffff,shoeGain:1.7,left:0xa8e62e,right:0x2fb0ee}}]};
+async function cast(k){if(!CAST[k]){const[u,o]=WHO[k];CAST[k]=await createVRM(u,{...o,progress:p=>{const t=Math.round(p*100)+"%";$("go").textContent="Loading… "+t;if(!$("bar").hidden)$("who").textContent=t}})}vrm=CAST[k];vrm.reset()}let look=(()=>{try{return new URLSearchParams(location.search).get("look")||localStorage.getItem("dance-look")||"colour"}catch(e){return"colour"}})();let who=new URLSearchParams(location.search).get("who")==="boy"?"m":"f",what="full",speed=1,playing=false,ac=null,buf=null,info=null,base=0,src=null,gain=null,t0=0,held=0,nextClick=0,stage=null,last=0;
 const BEATS=()=>what==="full"?[DANCE.from,DANCE.to]:[0,1e9];
 function size(){const d=Math.min(devicePixelRatio||1,2);top2.width=innerWidth*d;top2.height=innerHeight*d;for(const c of[top2,$("gl")]){c.style.width=innerWidth+"px";c.style.height=innerHeight+"px"}g.setTransform(d,0,0,d,0,0)}addEventListener("resize",size);size();
 // position in beats of the song (full dance) or of the move
@@ -59,13 +61,13 @@ async function thumbs(){ // cards show the real dancer in the key pose of each m
   const W=innerWidth,H=innerHeight;for(const m of MOVES){const c=document.createElement("button");c.className="card";c.dataset.k=m.id;const v=document.createElement("canvas");v.width=164;v.height=156;c.append(v,m.name);c.onclick=()=>choose(m.id);$("moves").append(c);
     stage.layout(W,H,H*.8,H*.2);const mo=motionAt(m.id,m.show);if(vrm){vrm.reset();for(let i=0;i<20;i++)vrm.update(mo,.05,{joy:.6})}stage.frame({stageOnly:!!vrm,over:vrm&&vrm.over,motion:mo,dt:.016,now:0,pulse:0,scroll:0,hue:265,flash:0,limbs:look==="neon",colour:look!=="neon",rings:[]});const k=$("gl").width/W,u=stage.scale,cx=W/2,y0=H*.8-u*2.3,s=u*2.42;v.getContext("2d").drawImage($("gl"),(cx-s*.525)*k,y0*k,s*1.05*k,s*k,0,0,164,156)}
   const f=document.createElement("button");f.className="card on";f.dataset.k="full";const v=document.createElement("canvas");v.width=164;v.height=156;const q=v.getContext("2d");q.fillStyle="#00f0ff";q.font="900 74px -apple-system,sans-serif";q.textAlign="center";q.textBaseline="middle";q.fillText("♪",82,82);f.append(v,"Full dance");f.onclick=()=>choose("full");$("moves").prepend(f)}
-(async()=>{ try{await loadMoves("./moves.bin?v=1");stage=await createStage($("gl"),who,{aa:true});vrm=await createVRM("./models/sample-vroid.vrm?v=1",{dress:new URLSearchParams(location.search).get("dress")==="plain"?null:{hair:0x22b8b0,top:0xf0387f,legs:0x9a78d6,left:0xa8e62e,right:0x2fb0ee},progress:p=>$("go").textContent="Loading… "+Math.round(p*100)+"%"});$("who").hidden=true;await thumbs();$("go").disabled=false;$("go").textContent="Start";requestAnimationFrame(loop)}catch(e){$("go").textContent="Could not load: "+e.message} })();
+(async()=>{ try{await loadMoves("./moves.bin?v=1");stage=await createStage($("gl"),who,{aa:true});await cast(who);$("who").textContent=who==="f"?"Boy":"Girl";await thumbs();$("go").disabled=false;$("go").textContent="Start";requestAnimationFrame(loop)}catch(e){$("go").textContent="Could not load: "+e.message} })();
 $("go").onclick=async()=>{ $("go").disabled=true;$("go").textContent="Loading the song…";try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
   try{info=await(await fetch("./songs/light-up-the-night.json?v=31")).json();const ab=await(await fetch("./songs/"+info.audio+"?v=31")).arrayBuffer(),b=await new Promise((o,n)=>ac.decodeAudioData(ab,o,n)),d=b.getChannelData(0);let at=0;for(let i=1;i<b.sampleRate*.3;i++)if(Math.abs(d[i])>Math.abs(d[at]))at=i;base=at/b.sampleRate+info.beat0;buf=b}catch(e){console.warn(e)}
   $("load").hidden=true;$("head").hidden=$("bar").hidden=false;choose("full")};
 $("play").onclick=()=>playing?pause():start();
 $("speed").onclick=()=>{const b=pos(),was=playing;speed=speed===1?.75:speed===.75?.5:1;$("speed").textContent="Speed "+speed*100+"%";held=b;if(was)start()};
-$("who").onclick=async()=>{who=who==="f"?"m":"f";$("who").textContent=who==="f"?"Boy":"Girl";await stage.use(who)};
+$("who").onclick=async()=>{const k=who==="f"?"m":"f";$("who").disabled=true;try{await cast(k);who=k}catch(e){console.warn(e)}$("who").textContent=who==="f"?"Boy":"Girl";$("who").disabled=false};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing)pause()});
 window.PV={draw,hud,get vrm(){return vrm},get stage(){return stage},set:(w)=>{what=w},pos,get playing(){return playing}};
 </script>
