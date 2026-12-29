@@ -1,5 +1,5 @@
 // The two cartoon dancers of the game. createCast(kind) gives a dancer with the same frame call for every page.
-import { createVRM } from "./vrm.js?v=6";
+import { createVRM } from "./vrm.js?v=7";
 const FACE={calm:{MTH_Fun:1,BRW_Fun:.6},wild:{MTH_Joy:.75,MTH_Up:.3,BRW_Fun:1,EYE_Spread:.3}},HANDS={left:0xa8e62e,right:0x2fb0ee};
 const WHO={f:["./models/dancer-girl.vrm?v=1",{height:1.78,style:{...FACE,hair:2.8,fall:.5},dress:{baked:true,flat:true,legs:0x9a78d6,...HANDS}}],
   m:["./models/dancer-boy.vrm?v=3",{height:1.93,style:{...FACE,on:1,wide:.09,knee:.12,hips:.15,elbow:.1,fist:3},dress:{baked:true,bareLegs:true,legs:0x4a5ed6,...HANDS}}]};

@@ -11,7 +11,7 @@ export const DANCE = { from:4, to:147, hold:142, parts:[ [4,"roof",0],[12,"roof"
 export const DANCES = {
   medium: DANCE.parts,
   easy: [ [4,"roof",0],[12,"roof",0],[20,"open",0],[28,"open",0],[36,"roof",0],[44,"open",0],[52,"elbow",0],[60,"elbow",0],[68,"roof",0],[76,"open",0],[84,"elbow",0],[92,"open",0],[100,"wave",0],[108,"wave",0],[116,"roof",0],[124,"open",0],[132,"elbow",0],[140,"roof",0] ],
-  hard: [ [4,"groove",0,4],[12,"groove",0,4],[20,"uprock",0],[28,"uprock",0],[36,"knee",0],[44,"knee",0],[52,"shuffle",0],[60,"shuffle",0],[68,"uprock",0],[76,"groove",0,4],[84,"run",0],[92,"run",0],[100,"knee",0],[108,"shuffle",0],[116,"uprock",0],[124,"run",0],[132,"groove",0,4],[140,"roof",0] ] };
+  hard: [ [4,"groove",0,4],[12,"groove",0,4],[20,"uprock",0],[28,"uprock",0],[36,"elbow",0],[44,"elbow",0],[52,"groove",0,4],[60,"uprock",0],[68,"run",0],[76,"run",0],[84,"groove",0,4],[92,"groove",0,4],[100,"uprock",0],[108,"uprock",0],[116,"elbow",0],[124,"run",0],[132,"groove",0,4],[140,"roof",0] ] };
 export function setDance(k){ DANCE.parts = DANCES[k]; }
 const slerpInto = (out, i, a, ai, b, bi, f) => { let d = 0; for (let k = 0; k < 4; k++) d += a[ai+k]*b[bi+k]; const s = d < 0 ? -1 : 1; let l = 0; for (let k = 0; k < 4; k++){ const v = a[ai+k]*(1 - f) + b[bi+k]*s*f; out[i+k] = v; l += v*v; } l = Math.sqrt(l) || 1; for (let k = 0; k < 4; k++) out[i+k] /= l; };
 function sample(id, b){                      // one move at beat b (loops)

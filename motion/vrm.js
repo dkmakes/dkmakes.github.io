@@ -55,5 +55,5 @@ export async function createVRM(url,{height=1.72,progress,dress,style={}}={}){
     if(E){E.setValue("happy",style.calm?0:Math.min(.75,joy));E.setValue("blink",joy>.6&&!style.calm?0:Math.sin(Math.min(1,blink)*Math.PI))}
     amb.color.setHSL(hue/360,.5,.8);amb.intensity=.55+pulse*.12;
     if(first){vrm.springBoneManager&&vrm.springBoneManager.reset();first=false}vrm.update(Math.min(dt,.05));if(style.calm){grin+=((joy>.6?1:0)-grin)*Math.min(1,dt*6);for(const[o,l]of face)for(const[i,a,c]of l)o.morphTargetInfluences[i]=a+(c-a)*grin}}
-  return{vrm,scene,feet,update,reset(){first=true},over:(r,cam)=>{r.clearDepth();r.render(scene,cam)},hipX:()=>raw("hips").getWorldPosition(V()).x,bone:n=>raw(n).getWorldPosition(V())}
+  return{vrm,scene,feet,legs:rest.leg*k,wide:style.wide||0,update,reset(){first=true},over:(r,cam)=>{r.clearDepth();r.render(scene,cam)},hipX:()=>raw("hips").getWorldPosition(V()).x,bone:n=>raw(n).getWorldPosition(V())}
 }
