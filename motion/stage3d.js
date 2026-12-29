@@ -9,8 +9,8 @@ function applyMotion(D,m){const B=D.bones,I=D.idx,R=D.R;D.root.rotation.y=0;MBON
  // the shoes stay on the floor: lift the body if a foot would sink, by ankle or toe
  let low=9;for(const S of["Left","Right"]){low=Math.min(low,B[I[S+"Foot"]].getWorldPosition(V(0,0,0)).y-R.LeftFoot.y,B[I[S+"ToeBase"]].getWorldPosition(V(0,0,0)).y-R.LeftToeBase.y)}
  if(low<0){B[I.Hips].position.y-=low;D.root.updateMatrixWorld(true)}}
-export async function createStage(canvas,who){
-const r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:"high-performance"});r.autoClear=false;
+export async function createStage(canvas,who,opt={}){
+const r=new THREE.WebGLRenderer({canvas,antialias:!!opt.aa,powerPreference:"high-performance"});r.autoClear=false;
 const cam=new THREE.PerspectiveCamera(30,1,.1,60);
 const bg=new THREE.Scene();bg.background=new THREE.Color(0x07041a);
 const VS=`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`;
@@ -44,7 +44,7 @@ function frame(o){const dt=Math.min(.05,Math.max(.004,o.dt)),I=o.input;
  else{sm=null;D.resetFollow();const b=Math.sin(o.now/600);D.pose(Object.assign({},IDLE,{hip:[.012*b,-.03-.008*Math.abs(b),0],croll:-.02*b}))}
  D.colour(!!o.colour);D.hair(dt,o.now/1000);const hx=D.hipX();U.sx.value=hx;U.p.value=o.pulse;U.t.value=o.scroll;U.c.value.setHSL(o.hue/360,.85,.55);comp.u.cx.value=px(V(hx,1.2,0))[0]/W;comp.u.fl.value=o.flash;comp.u.ar.value=o.colour?2:o.limbs?1:0;
  rings.forEach((m,i)=>{const g=o.rings[i];m.visible=!!g;if(g){m.position.z=-g.z*13;m.material.opacity=g.a;m.material.color.setHSL((o.hue-(g.bar?60:0))/360,1,.7)}});
- if(o.stageOnly){U.sx.value=0;r.setRenderTarget(null);r.clear();r.render(bg,cam);return null}
+ if(o.stageOnly){U.sx.value=o.at||0;r.setRenderTarget(null);r.clear();r.render(bg,cam);if(o.over)o.over(r,cam);return null}
  r.setRenderTarget(rm);r.setClearColor(0,0);r.clear();r.render(cs,cam);if(o.limbs||o.colour){D.only.value=o.colour?2:1;r.setRenderTarget(rx);r.clear();r.render(cs,cam);D.only.value=0}
  const w=ra.width,h=ra.height,pass=(a,b,x,y)=>{blur.u.m.value=a.texture;blur.u.d.value.set(x/w,y/h);r.setRenderTarget(b);r.render(blur,cam)};pass(rm,rb,1,0);pass(rb,ra,0,1);pass(ra,rb,1.6,0);pass(rb,ra,0,1.6);
  r.setRenderTarget(null);r.clear();r.render(bg,cam);r.render(comp,cam);

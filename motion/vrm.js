@@ -1,0 +1,47 @@
+// A VRM character (made in VRoid Studio) that dances the recorded moves. Any new move works at once: the skeleton turns are copied bone by bone.
+import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"; import { VRMLoaderPlugin, VRMUtils } from "./lib/vrm/three-vrm.module.min.js";
+const MAP=["hips","spine","chest","upperChest","neck","head","leftShoulder","leftUpperArm","leftLowerArm","leftHand","rightShoulder","rightUpperArm","rightLowerArm","rightHand","leftUpperLeg","leftLowerLeg","leftFoot","leftToes","rightUpperLeg","rightLowerLeg","rightFoot","rightToes"];
+const V=()=>new THREE.Vector3();
+// new colours for a finished character: hair, clothes, gloves (character's left hand lime, right hand blue) and long leggings
+function tint(tex,hex,gain){const i=tex.image,c=document.createElement("canvas");c.width=Math.min(i.width,1024);c.height=Math.round(i.height*c.width/i.width);const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(i,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height),a=d.data,h=[hex>>16,hex>>8&255,hex&255];
+  for(let p=0;p<a.length;p+=4){const l=(a[p]*.3+a[p+1]*.59+a[p+2]*.11)/255*gain;for(let k=0;k<3;k++)a[p+k]=l<1?h[k]*l:h[k]+(255-h[k])*Math.min(1,l-1)}g.putImageData(d,0,0);const t=tex.clone();t.source=new THREE.Source(c);t.needsUpdate=true;return t}
+function recolour(root,D){const list=[];root.traverse(o=>o.isSkinnedMesh&&list.push(o));
+  const each=(o,f)=>(Array.isArray(o.material)?o.material:[o.material]).forEach(f),paint=(m,hex,gain)=>{if(!m.map)return;const t=tint(m.map,hex,gain);m.map=t;if(m.shadeMultiplyTexture)m.shadeMultiplyTexture=t;m.needsUpdate=true};
+  const flat=(m,hex)=>{const c=m.clone();c.color.set(hex);c.shadeColorFactor.set(hex).multiplyScalar(.55);c.map=null;c.shadeMultiplyTexture=null;c.normalMap=null;c.needsUpdate=true;return c};
+  for(const o of list){const n=(Array.isArray(o.material)?o.material[0]:o.material).name;
+    if(/HAIR/.test(n))each(o,m=>{paint(m,D.hair,/Back/.test(n)?2.9:3.0);m.shadeColorFactor.setRGB(.62,.6,.85)});
+    if(/Brow/.test(n))each(o,m=>paint(m,D.hair,1.6));
+    if(/Tops/.test(n))each(o,m=>{paint(m,D.top,1);m.shadeColorFactor.setRGB(.55,.38,.62)});
+    if(/Bottoms/.test(n))each(o,m=>{m.map=null;m.shadeMultiplyTexture=null;if(!m.isOutline){m.color.set(D.legs).multiplyScalar(.82);m.shadeColorFactor.set(D.legs).multiplyScalar(.5)}m.needsUpdate=true});
+    if(/Body.*SKIN/.test(n)){const g=o.geometry,ix=g.index.array,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,B=o.skeleton.bones,part=new Uint8Array(si.count);
+      const kind=b=>/_L_(Hand|Thumb|Index|Middle|Ring|Little)/.test(b)?1:/_R_(Hand|Thumb|Index|Middle|Ring|Little)/.test(b)?2:/_(UpperLeg|LowerLeg|Foot|ToeBase|Hips)/.test(b)?3:0;
+      for(let v=0;v<si.count;v++){const w=[0,0,0,0];for(let k=0;k<4;k++)w[kind(B[si.getComponent(v,k)].name)]+=sw.getComponent(v,k);part[v]=w.indexOf(Math.max(...w))}
+      const out=[[],[],[],[]];for(let t=0;t<ix.length;t+=3){const c=[part[ix[t]],part[ix[t+1]],part[ix[t+2]]];out[c[0]===c[1]||c[0]===c[2]?c[0]:c[1]===c[2]?c[1]:c[0]].push(ix[t],ix[t+1],ix[t+2])}
+      const col=[null,D.left,D.right,D.legs],M=Array.isArray(o.material)?o.material:[o.material];
+      for(let p=1;p<4;p++){const e=g.clone();e.setIndex(out[p]);e.clearGroups();const ms=M.map(m=>m.isOutline?m:flat(m,col[p]));ms.forEach((_,i)=>e.addGroup(0,out[p].length,i));const s=new THREE.SkinnedMesh(e,ms.length>1?ms:ms[0]);s.frustumCulled=false;s.layers.mask=o.layers.mask;s.bind(o.skeleton,o.bindMatrix);o.parent.add(s)}
+      const k=g.clone();k.setIndex(out[0]);k.clearGroups();M.forEach((_,i)=>k.addGroup(0,out[0].length,i));o.geometry=k}}}
+export async function createVRM(url,{height=1.72,progress,dress}={}){
+  const L=new GLTFLoader();L.register(p=>new VRMLoaderPlugin(p));
+  const gltf=await L.loadAsync(url,e=>progress&&e.total&&progress(e.loaded/e.total)),vrm=gltf.userData.vrm;
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);VRMUtils.combineSkeletons(gltf.scene);VRMUtils.rotateVRM0(vrm);
+  const scene=new THREE.Scene(),root=vrm.scene,H=vrm.humanoid;scene.add(root);root.traverse(o=>o.frustumCulled=false);
+  const key=new THREE.DirectionalLight(0xffffff,2.5);key.position.set(.6,1.6,2.4);scene.add(key);const amb=new THREE.AmbientLight(0xffffff,.55);scene.add(amb);
+  const bones=MAP.map(n=>H.getNormalizedBoneNode(n)),raw=n=>H.getRawBoneNode(n);
+  root.updateMatrixWorld(true);const y=n=>raw(n).getWorldPosition(V()).y,rest={hip:bones[0].position.clone(),leg:y("leftUpperLeg")-y("leftFoot"),foot:y("leftFoot"),toe:y("leftToes")};
+  // same height as the other dancers, measured to the top of the head
+  const box=new THREE.Box3().setFromObject(root),k=height/box.max.y;root.scale.setScalar(k);
+  const fing=[];for(const[S,s]of[["left",-1],["right",1]])for(const F of["Index","Middle","Ring","Little"])for(const[J,a]of[["Proximal",.2],["Intermediate",.3],["Distal",.2]]){const b=H.getNormalizedBoneNode(S+F+J);if(b)fing.push([b,new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,s*a))])}
+  if(dress)recolour(root,dress);
+  // calmer hair and sleeves: they swing, but do not fly in front of the face
+  if(vrm.springBoneManager)for(const j of vrm.springBoneManager.joints){const s=j.settings,hair=/Hair/.test(j.bone.name);s.dragForce=hair?.72:.6;s.stiffness*=hair?1.9:2.2;if(hair)s.gravityPower=Math.max(s.gravityPower,.35)}
+  const E=vrm.expressionManager;let blink=0,next=1.5,T=0,first=true;
+  function pose(m){bones.forEach((b,i)=>b&&b.quaternion.fromArray(m.q,i*4));for(const[b,q]of fing)b.quaternion.copy(q);
+    const s=rest.leg/m.leg;bones[0].position.set(rest.hip.x+m.h[0]*s,rest.hip.y+(m.h[1]-m.rest)*s,rest.hip.z+m.h[2]*s);H.update();root.updateMatrixWorld(true);
+    let low=0;for(const S of["left","right"])low=Math.min(low,y(S+"Foot")/k-rest.foot,y(S+"Toes")/k-rest.toe);if(low<0){bones[0].position.y-=low;H.update()}root.updateMatrixWorld(true)}
+  // joy: how wide the smile is; the eyes close now and then
+  function update(m,dt,{joy=.5,hue=265,pulse=0}={}){pose(m);T+=dt;if(T>next){blink=1;next=T+1.8+Math.random()*2.6}blink=Math.max(0,blink-dt*7);
+    if(E){E.setValue("happy",Math.min(.75,joy));E.setValue("blink",joy>.6?0:Math.sin(Math.min(1,blink)*Math.PI))}
+    amb.color.setHSL(hue/360,.5,.8);amb.intensity=.55+pulse*.12;
+    if(first){vrm.springBoneManager&&vrm.springBoneManager.reset();first=false}vrm.update(Math.min(dt,.05))}
+  return{vrm,scene,update,reset(){first=true},over:(r,cam)=>{r.clearDepth();r.render(scene,cam)},hipX:()=>raw("hips").getWorldPosition(V()).x,bone:n=>raw(n).getWorldPosition(V())}
+}
