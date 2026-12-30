@@ -212,7 +212,7 @@
   <div class="col">
     <div class="eyebrow"><span class="tag">POC</span> Design systems · AI workflow · 2026</div>
     <h1 class="hero">A design system that reads its own metrics.</h1>
-    <p class="lede">Most AI design tools wait for a prompt. This one starts a step earlier: it watches the business numbers, and when one slips, it helps the designer diagnose <em>why</em> in UX terms, then turns that judgement into a design-system-scoped prompt an AI tool can build, consistently, and measured end to end.</p>
+    <p class="lede">Most AI design tools wait for a prompt. This one starts a step earlier: it watches the business numbers, and when one slips, it helps the designer diagnose <em>why</em> in UX terms, then turns that judgment into a design-system-scoped prompt an AI tool can build, consistently, and measured end to end.</p>
     <div class="meta">
       <div><div class="k">Type</div><div class="v">POC</div></div>
       <div><div class="k">Role</div><div class="v">Concept, framework, design, build</div></div>
@@ -228,7 +228,7 @@
     <div class="kicker">The gap</div>
     <h2>AI can generate a screen. It can't tell you which screen the data needs.</h2>
     <p>The current generation of AI design tools (Figma Make, First Draft, Cursor) is genuinely good at turning a written prompt into a screen. But two things are still left entirely to the person: knowing <strong>what to change and why</strong>, and keeping every generated screen <strong>consistent</strong> with the rest of the product. Ask ten designers to prompt the same fix and you get ten different screens.</p>
-    <p>After twenty years building design systems and governance (from LG's UX Lab to Samsung Card), the interesting problem to me isn't "can AI draw the button." It's this: the senior judgement that decides <em>which</em> button, <em>why</em>, and <em>within which system</em> is exactly the part that never gets written down. So I tried to write it down, as a working system.</p>
+    <p>After twenty years building design systems and governance (from LG's UX Lab to Samsung Card), the interesting problem to me isn't "can AI draw the button." It's this: the senior judgment that decides <em>which</em> button, <em>why</em>, and <em>within which system</em> is exactly the part that never gets written down. So I tried to write it down, as a working system.</p>
   </div>
 </section>
 
@@ -250,7 +250,7 @@
   <div class="col">
     <div class="kicker">The idea</div>
     <h2>A closed loop, with the designer in the middle.</h2>
-    <p>The system keeps the design system stable and uses AI to move between the numbers and the screen. It doesn't replace the designer: it front-loads the monitoring and the boilerplate, and hands the judgement calls back at exactly the right moments.</p>
+    <p>The system keeps the design system stable and uses AI to move between the numbers and the screen. It doesn't replace the designer: it front-loads the monitoring and the boilerplate, and hands the judgment calls back at exactly the right moments.</p>
   </div>
   <div class="wide">
     <div class="loop">
@@ -296,7 +296,7 @@
     <div class="ds-show">
       <div class="ds-h">Live-commerce UI kit · excerpt</div>
       <div class="ds-title">A governed kit the system draws from</div>
-      <div class="ds-intro">Every pattern the framework proposes resolves to these tokens and components. Named states and colours are what let an AI tool generate a fix that lands inside the system, not beside it.</div>
+      <div class="ds-intro">Every pattern the framework proposes resolves to these tokens and components. Named states and colors are what let an AI tool generate a fix that lands inside the system, not beside it.</div>
       <div class="ds-grid">
 
         <!-- button states -->
@@ -374,7 +374,7 @@
         </div>
       </div>
       <div class="ds-foot">
-        When the system writes a prompt it names these explicitly: <b>button/primary</b>, <b>badge/timer</b>, <b>toast/purchase</b>, and their states, so whatever the AI tool generates inherits the same colours, spacing, and behaviour as the rest of the product.
+        When the system writes a prompt it names these explicitly: <b>button/primary</b>, <b>badge/timer</b>, <b>toast/purchase</b>, and their states, so whatever the AI tool generates inherits the same colors, spacing, and behavior as the rest of the product.
       </div>
     </div>
 
@@ -398,7 +398,7 @@
     <div class="kicker">Why the diagnosis step matters</div>
     <h2>The same low number can need three different screens.</h2>
     <p>If view-to-purchase conversion drops, the lazy move is to make the buy button bigger. But conversion can fall because there's <strong>no urgency</strong>, because buyers can't see <strong>social proof</strong>, or because the action simply doesn't <strong>stand out</strong>. Each cause points to a different design, and only a designer who knows the stream should decide which.</p>
-    <p>So the system never jumps from number to pattern. It proposes causes drawn from UX principles: Hick's Law, Scarcity, Social Proof, Von Restorff, Jakob's Law, and the designer selects, combines, or writes in one the system didn't suggest. Then, for the chosen cause, it offers directions for <em>how</em> to express it, and again leaves room for the designer's own idea. Judgement stays human at every branch.</p>
+    <p>So the system never jumps from number to pattern. It proposes causes drawn from UX principles: Hick's Law, Scarcity, Social Proof, Von Restorff, Jakob's Law, and the designer selects, combines, or writes in one the system didn't suggest. Then, for the chosen cause, it offers directions for <em>how</em> to express it, and again leaves room for the designer's own idea. Judgment stays human at every branch.</p>
     <div class="pillrow">
       <span class="pill">Sense of Urgency</span><span class="pill">Social Proof</span><span class="pill">Hick's Law</span>
       <span class="pill">Von Restorff Effect</span><span class="pill">Paradox of Choice</span><span class="pill">Validation &amp; Feedback</span><span class="pill">+ your own</span>
@@ -409,7 +409,7 @@
 <!-- PROMPT -->
 <section id="prototype" style="background:var(--paper);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
   <div class="col">
-    <div class="kicker">From judgement to prompt</div>
+    <div class="kicker">From judgment to prompt</div>
     <h2>The output is a prompt scoped to the design system.</h2>
     <p>Once the cause and direction are set, the system assembles a prompt carrying the diagnosis, the direction, and the exact design tokens to use, the constraints that AI tools need but people usually leave out. It targets whichever tool the team uses: Claude Code, Figma Make, or Cursor. Because the tokens are named, the generated screen stays consistent with everything else.</p>
     <div class="promptbox"><span class="k">Goal:</span> Improve <span class="s">view→purchase CVR (below 1.20% target)</span> on a live-commerce buy bar.
@@ -438,7 +438,7 @@
     <h2>A point of view on the designer's role in the AI era.</h2>
     <div class="principles">
       <div class="principle"><h3>Data starts the work</h3><p>The trigger is a business signal, not a prompt. Design begins where the numbers move.</p></div>
-      <div class="principle"><h3>Judgement is the scarce part</h3><p>AI can generate; it can't diagnose intent. The cause-and-direction step keeps the senior call human.</p></div>
+      <div class="principle"><h3>Judgment is the scarce part</h3><p>AI can generate; it can't diagnose intent. The cause-and-direction step keeps the senior call human.</p></div>
       <div class="principle"><h3>The system is the guardrail</h3><p>Every generation is scoped to named tokens, so speed never costs consistency.</p></div>
       <div class="principle"><h3>Nothing ships unmeasured</h3><p>The metric that triggered the change is the metric that judges it. Patterns earn their place.</p></div>
     </div>
