@@ -93,7 +93,7 @@ function renderHub() {
     <a class="go" href="deutsch/" style="background:#F59E0B;color:#1C1B19">${PLAY}${g && g.n ? "이어서 듣기" : "듣기"}</a>
   </section>
   <section class="card black ${d.w ? "done" : ""}">
-    <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">운동</span><span class="cmeta">3 rounds · 15세트</span>${chk("w", "#F59E0B", "운동")}</div>
+    <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">운동</span><span class="cmeta">3 rounds · 12세트</span>${chk("w", "#F59E0B", "운동")}</div>
     <div style="display:flex;gap:18px;font-size:13px;color:#A8A49B"><span>지난 기록 <b class="num" style="color:#F6F4EF">${last ? mmss(last.total) : "–"}</b></span>${lastWhen ? `<span>지난번 · ${lastWhen}</span>` : ""}</div>
     <a class="go" href="#workout" style="background:#F59E0B;color:#1C1B19">${PLAY}운동 시작</a>
   </section>
@@ -195,7 +195,7 @@ async function shareCard(p, share) {
 
 // ---------- workout ----------
 const EX = [["SQUATS", "스쿼트", [50, 30, 20], "squats"], ["PUSH-UPS", "푸쉬업", [25, 20, 15], "pushups"], ["LEG RAISES", "레그 레이즈", [25, 20, 15], "legraises"],
-  ["PULL-UPS", "풀업", [25, 20, 15], "pullups"], ["DUMBBELL PRESS", "덤벨 프레스", [25, 20, 15], "press"]];
+  ["PULL-UPS", "풀업", [20, 15, 10], "pullups"]];
 const clip = (e, r) => EX[e][3] + EX[e][2][r];
 const blank = () => EX.map(() => [null, null, null]);
 let W = { phase: "start" }, wTimer = null, wakeLock = null;
@@ -217,7 +217,7 @@ function wDone() {
   if (W.phase !== "go") return;
   const times = W.times; times[W.ex][W.r] = Date.now() - W.setStart;
   const finishedEx = W.ex, finishedR = W.r;
-  let ex = W.ex + 1, r = W.r; const newRound = ex === 5; if (newRound) { ex = 0; r++; }
+  let ex = W.ex + 1, r = W.r; const newRound = ex === EX.length; if (newRound) { ex = 0; r++; }
   if (r === 3) { wFinish(true); return; }
   const len = newRound ? 60 : 30;
   Object.assign(W, { phase: "rest", ex, nextR: r, newRound, restLen: len, restEnd: Date.now() + len * 1000 + 2000, w10: false, w3: false, ending: false, restMs: W.restMs + len * 1000, lastDone: { e: finishedEx, r: finishedR, ms: times[finishedEx][finishedR] } });
@@ -283,7 +283,7 @@ function wRunScreen() {
   <div class="top"><button class="stopb" id="wx"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>끝내기</button><div class="num" id="wround" style="font-size:15px;font-weight:700;letter-spacing:.06em"></div></div>
   <div style="display:flex;align-items:center;gap:12px">
     <div style="display:flex;flex-direction:column"><span class="label">전체 시간</span><span class="num" id="wtotal" style="font-size:26px;font-weight:700"></span></div>
-    <div style="flex:1;display:flex;flex-direction:column;gap:6px"><div class="segs" id="wsegs">${"<span></span>".repeat(15)}</div><span class="label" id="wsetno" style="text-align:right"></span></div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:6px"><div class="segs" id="wsegs">${"<span></span>".repeat(EX.length * 3)}</div><span class="label" id="wsetno" style="text-align:right"></span></div>
   </div>
   ${W.phase === "rest" ? `<div class="center" style="gap:10px">
     <div style="position:relative;width:230px;height:230px"><svg width="230" height="230" viewBox="0 0 230 230" role="img" aria-label="휴식 남은 시간"><circle cx="115" cy="115" r="100" fill="none" stroke="#2E2D29" stroke-width="14"/><circle id="wring" cx="115" cy="115" r="100" fill="none" stroke="#F6F4EF" stroke-width="14" stroke-linecap="round" stroke-dasharray="628.3" transform="rotate(-90 115 115)"/></svg>
@@ -311,15 +311,15 @@ function wRunScreen() {
 }
 function wUpdate() {
   const $ = (id) => document.getElementById(id), now = Date.now();
-  const r = W.phase === "rest" ? W.nextR : W.r, setIdx = r * 5 + W.ex;
+  const r = W.phase === "rest" ? W.nextR : W.r, setIdx = r * EX.length + W.ex;
   const doneCount = W.times.reduce((a, row) => a + row.filter((x) => x != null).length, 0);
   if ($("wround")) $("wround").textContent = `ROUND ${Math.min(3, r + 1)} / 3`;
   if ($("wtotal")) $("wtotal").textContent = mmss(now - W.t0);
-  if ($("wsetno")) $("wsetno").textContent = `${Math.min(15, doneCount + (W.phase === "rest" ? 0 : 1))} / 15 세트`;
-  const segs = $("wsegs"); if (segs) [...segs.children].forEach((s, i) => { const e = i % 5, rr = Math.floor(i / 5); s.style.background = W.times[e][rr] != null ? "#F59E0B" : (i === setIdx && W.phase !== "rest" ? "#F6F4EF" : "#2E2D29"); });
+  if ($("wsetno")) $("wsetno").textContent = `${Math.min(EX.length * 3, doneCount + (W.phase === "rest" ? 0 : 1))} / ${EX.length * 3} 세트`;
+  const segs = $("wsegs"); if (segs) [...segs.children].forEach((s, i) => { const e = i % EX.length, rr = Math.floor(i / EX.length); s.style.background = W.times[e][rr] != null ? "#F59E0B" : (i === setIdx && W.phase !== "rest" ? "#F6F4EF" : "#2E2D29"); });
   let ne, nr, pre = "";
   if (W.phase === "rest") { ne = W.ex; nr = W.nextR; if (W.newRound) pre = `ROUND ${nr + 1} · `; }
-  else { ne = W.ex + 1; nr = W.r; if (ne === 5) { ne = 0; nr++; pre = `ROUND ${nr + 1} · `; } }
+  else { ne = W.ex + 1; nr = W.r; if (ne === EX.length) { ne = 0; nr++; pre = `ROUND ${nr + 1} · `; } }
   if ($("wnext")) $("wnext").textContent = nr > 2 ? "마지막 세트예요" : pre + EX[ne][2][nr] + " " + EX[ne][0];
   if (W.phase === "rest") {
     const left = Math.max(0, (W.restEnd - now) / 1000), col = left <= 10 ? "#F59E0B" : "#F6F4EF";
