@@ -1,30 +1,12 @@
-// v5: hard-sentence loop, square icon
-const CACHE = "de1-v2";
-const CORE = ["./", "index.html", "app.js", "data.js", "files.js", "manifest.webmanifest", "icon.svg", "icon.png"];
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
-self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
-
-// Safari plays audio with Range requests: answer them from the cached file with a 206.
-async function rangeResponse(req, res) {
-  const range = req.headers.get("range"); if (!range) return res;
-  const buf = await res.arrayBuffer(); const m = /bytes=(\d*)-(\d*)/.exec(range);
-  let start = m && m[1] ? +m[1] : 0, end = m && m[2] ? +m[2] : buf.byteLength - 1; end = Math.min(end, buf.byteLength - 1);
-  return new Response(buf.slice(start, end + 1), { status: 206, headers: {
-    "Content-Type": res.headers.get("Content-Type") || "audio/mpeg", "Content-Range": `bytes ${start}-${end}/${buf.byteLength}`,
-    "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes" } });
-}
-self.addEventListener("fetch", e => {
-  const url = new URL(e.request.url); if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith((async () => {
-    const c = await caches.open(CACHE);
-    let hit = await c.match(e.request.url, { ignoreSearch: true });
-    if (!hit) {
-      try {
-        const net = await fetch(url.href);
-        if (net.ok && net.status === 200) { c.put(e.request.url, net.clone()); }
-        hit = net;
-      } catch (err) { return new Response("offline", { status: 503 }); }
-    }
-    return url.pathname.endsWith(".mp3") ? rangeResponse(e.request, hit) : hit;
-  })());
+// German section of the routine. Pages: newest first, saved copy when offline. Sound: saved copy first.
+const CORE = "a1-core-1", AUDIO = "a1-audio-1";
+const FILES = ["./", "index.html", "app.js", "days.js", "files.js", "qrcode.js", "icon.png", "icon.svg", "manifest.webmanifest", "listen/", "listen/index.html", "listen/app.js"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CORE).then((c) => c.addAll(FILES.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
+// drop the caches of the old phrase app (de1-) and of dkmakes.com/german (deutsch-a1-)
+self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => /^(de1-|deutsch-a1-)/.test(x) || (/^a1-/.test(x) && x !== CORE && x !== AUDIO)).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url); if (e.request.method !== "GET" || u.origin !== location.origin) return;
+  const key = u.origin + u.pathname;
+  if (u.pathname.endsWith(".mp3")) return e.respondWith(caches.open(AUDIO).then(async (c) => { const hit = await c.match(key); if (hit) return hit; const r = await fetch(e.request); if (r.status === 200) c.put(key, r.clone()); return r; }));
+  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(CORE).then((x) => x.put(key, c))); } return r; }).catch(() => caches.open(CORE).then((c) => c.match(key)).then((r) => r || new Response("offline", { status: 503 }))));
 });

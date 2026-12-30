@@ -15,7 +15,8 @@ function toast(msg) { const t = document.createElement("div"); t.className = "to
 // ---------- done state ----------
 function doneMap() { return store.get("rt_done", {}); }
 function setDone(k, v) { const m = doneMap(), d = dkey(); m[d] = m[d] || {}; m[d][k] = v; store.set("rt_done", m); }
-function germanAuto(day) { const log = store.get("de1_daylog", {}); return !!(log[day + "_done"] || (log[day] || 0) >= 3); }
+// German is done after three listening rounds, or when a study day was finished on that date
+function germanAuto(day) { const log = store.get("de1_daylog", {}); if (Object.values(store.get("deutsch-a1-v1", {}).days || {}).some((d) => d.finished === day)) return true; return !!(log[day + "_done"] || (log[day] || 0) >= 3); }
 function isDone(k, day = dkey()) { const m = doneMap()[day] || {}; if (k in m) return !!m[k]; return k === "d" ? germanAuto(day) : false; }
 
 // ---------- shared audio ----------
@@ -39,14 +40,12 @@ const passageAudio = (i) => "bible/b" + pad(i + 1) + ".mp3";
 const refShort = (p) => p.ref + " · WEB";
 
 // ---------- German ----------
+const PARTS = ["words", "rule", "read", "listen", "write", "speak"];
 function german() {
-  const D = window.DATA; if (!D) return null;
-  const L = store.get("de1_listens", {});
-  let day = D.days[D.days.length - 1].day; for (const d of D.days) if ((L[d.day] || 0) < 3) { day = d.day; break; }
-  const cur = store.get("de1_cur", null);
-  if (cur && D.days.some((x) => x.day === cur.day)) day = cur.date === dkey() ? cur.day : Math.min(D.days[D.days.length - 1].day, cur.day + 1);
-  const o = D.days.find((d) => d.day === day);
-  return { day, title: o ? o.title : "", n: Math.min(3, L[day] || 0), count: o ? o.ids.length : 0, last: D.days.length };
+  if (!self.DAYS) return null;
+  const S = store.get("deutsch-a1-v1", {}).days || {}, D = self.DAYS, fin = (d) => S[d.n] && S[d.n].finished;
+  const o = D.find((d) => fin(d) === dkey()) || D.find((d) => !fin(d)) || D[D.length - 1];
+  return { day: o.n, title: o.title, parts: fin(o) ? PARTS.length : PARTS.filter((k) => S[o.n] && S[o.n].done && S[o.n].done[k]).length, n: store.get("de1_daylog", {})[dkey()] || 0, last: self.PLAN.length };
 }
 
 // ---------- router ----------
@@ -88,9 +87,9 @@ function renderHub() {
     <div style="display:flex;gap:8px"><a class="go" href="#bible" style="flex:1;background:#0F766E;color:#fff">${PLAY}읽고 듣기</a></div>
   </section>
   <section class="card ${d.d ? "done" : ""}">
-    <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">독일어</span><span class="cmeta">${g ? `Tag ${g.day} · ${g.count}문장` : ""}</span>${chk("d", "#F59E0B", "독일어")}</div>
-    ${g && d.d ? `<div style="font-size:14px;font-weight:600;color:#0F766E">Tag ${g.day} 오늘 완료 ✓ · 계속 반복해서 들어도 돼요</div>` : g ? `<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:#6B675F"><span>${esc(g.title)}</span><span>전체 듣기 ${g.n} / 3회</span></div><div class="pbar"><div style="width:${(g.n / 3) * 100}%"></div></div></div>` : ""}
-    <a class="go" href="deutsch/" style="background:#F59E0B;color:#1C1B19">${PLAY}${g && g.n ? "이어서 듣기" : "듣기"}</a>
+    <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">독일어</span><span class="cmeta">${g ? `${g.day}일차 / ${g.last}일` : ""}</span>${chk("d", "#F59E0B", "독일어")}</div>
+    ${g ? `<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px;color:#6B675F"><span>${esc(g.title)}</span><span>공부 ${g.parts} / ${PARTS.length} · 듣기 ${g.n}회</span></div><div class="pbar"><div style="width:${(g.parts / PARTS.length) * 100}%"></div></div></div>` : ""}
+    <div style="display:flex;gap:8px"><a class="go" href="deutsch/" style="flex:1;background:#F59E0B;color:#1C1B19">공부하기</a><a class="go" href="deutsch/listen/" style="flex:1;background:#1C1B19;color:#fff">${PLAY}듣기</a></div>
   </section>
   <section class="card black ${d.w ? "done" : ""}">
     <div class="chead"><span class="dot" style="background:#F59E0B"></span><span class="ctitle">운동</span><span class="cmeta">3 rounds · 12세트</span>${chk("w", "#F59E0B", "운동")}</div>
@@ -104,16 +103,16 @@ function renderHub() {
   offlineStatus();
 }
 
-// offline: the routine part is cached by sw.js; German audio (~60 MB) is saved on request.
+// offline: the routine part is cached by sw.js; German audio is saved on request.
 async function offlineStatus() {
   const el = document.getElementById("off"); if (!el) return;
   if (!("caches" in window) || !self.FILES) { el.textContent = ""; return; }
   try {
-    const c = await caches.open("de1-v2"), keys = await c.keys(), have = new Set(keys.map((r) => new URL(r.url).pathname));
+    const c = await caches.open("a1-audio-1"), keys = await c.keys(), have = new Set(keys.map((r) => new URL(r.url).pathname));
     const base = new URL("deutsch/", location.href);
     const missing = self.FILES.filter((f) => !have.has(new URL(f, base).pathname));
     if (!missing.length) { el.textContent = "✓ 오프라인에서도 모두 들을 수 있어요"; return; }
-    el.innerHTML = `지하처럼 인터넷이 없는 곳에서도 쓰려면 와이파이에서 한 번 <button class="linkbtn" id="dl">독일어 음성 저장 (약 60MB)</button>`;
+    el.innerHTML = `지하처럼 인터넷이 없는 곳에서도 쓰려면 와이파이에서 한 번 <button class="linkbtn" id="dl">독일어 음성 모두 저장</button>`;
     document.getElementById("dl").onclick = () => saveGerman(missing, base, c);
   } catch (e) { el.textContent = ""; }
 }
