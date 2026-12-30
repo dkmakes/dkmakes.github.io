@@ -20,7 +20,7 @@ const load = (id) => buf[id] ||= fetch(`../audio/${id}.mp3`).then((r) => { if (!
 const plan = (x) => [...(x.word ? [x.word, "sil1", x.word + "g", "sil1"] : []), x.n, "sil1", ...(L.en ? [x.e, "sil1"] : []), ...(L.sl ? [x.s, "sil2"] : []), x.n, "sil2"];
 function list() {
   const day = DAYS.find((d) => d.n === L.d), h = get(HARD, []);
-  items = (mode === "hard" ? h.map((id) => item(id)) : [...new Set([...L.w, ...day.track])].map((id) => item(id, L.w.includes(id)))).filter((x) => x && DUR[x.n]);
+  items = (mode === "hard" ? h.map((id) => item(id)) : [...new Set([...L.w, ...day.track])].map((id) => item(id, L.w.includes(id)))).filter((x, i, all) => x && DUR[x.n] && all.findIndex((y) => y && y.de === x.de) === i);
   $("#h").textContent = mode === "hard" ? "어려운 문장" : `${day.n}일차 ${day.title}`;
   $$("[data-m]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === mode)); $("#step").hidden = mode === "hard";
   const i = ready.findIndex((d) => d.n === L.d); $("#pv").disabled = i <= 0; $("#nx").disabled = i >= ready.length - 1;
@@ -33,7 +33,7 @@ async function build(at = 0) {
   if (!items.length) { au.pause(); au.removeAttribute("src"); $("#go").disabled = true; $("#st").textContent = mode === "hard" ? "문장 옆의 ☆를 누르면 여기에 모입니다." : "이 날은 음성을 준비하고 있습니다."; return; }
   const ids = [], st = []; let t = 0;
   for (const x of items) { st.push(t); for (const id of plan(x)) if (DUR[id]) { ids.push(id); t += DUR[id]; } }
-  try { const parts = []; for (const id of ids) parts.push(await load(id)); if (me !== job) return; const old = au.src; au.src = URL.createObjectURL(new Blob(parts, { type: "audio/mpeg" })); if (old.startsWith("blob:")) URL.revokeObjectURL(old); }
+  try { const parts = await Promise.all(ids.map(load)); if (me !== job) return; const old = au.src; au.src = URL.createObjectURL(new Blob(parts, { type: "audio/mpeg" })); if (old.startsWith("blob:")) URL.revokeObjectURL(old); }
   catch { if (me === job) $("#st").textContent = "음성을 불러오지 못했습니다. 와이파이를 확인하고 다시 열어 주세요."; return; }
   starts = st; total = t; $("#go").disabled = false; status();
   if (at) au.addEventListener("loadedmetadata", () => { au.currentTime = starts[at]; }, { once: true });
