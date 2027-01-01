@@ -64,7 +64,7 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
 </head>
 <body>
 <main class="scr" id="home">
-  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 5</span></div>
+  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 6</span></div>
   <div class="box" id="dl" hidden>
     <strong id="dlt">처음 한 번만 받으면 됩니다</strong>
     <p class="note" id="dln">와이파이에서 받으세요. 받은 뒤에는 인터넷이 없어도 됩니다.</p>
@@ -81,6 +81,10 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
     <p class="note" id="vnote" aria-live="polite"></p>
     <label>오늘의 주제 (AI 번역에 반영)<input type="text" id="topic" maxlength="300" autocomplete="off" placeholder="예: 애플 Siri와 개인 AI에 관한 강연"></label>
     <label>이름·용어 (AI 번역에 반영, 쉼표로 구분)<textarea id="words" rows="2" maxlength="600" placeholder="예: Siri, Apple"></textarea></label>
+  </div>
+  <div class="box">
+    <div class="sw"><b>마이크 시험</b><span class="row"><button class="sec" id="mplay" hidden>녹음 듣기</button><button class="sec" id="mtry">5초 녹음</button></span></div>
+    <p class="note num" id="mnote" aria-live="polite" style="white-space:pre-line">앱이 실제로 듣는 소리를 확인합니다. 저장하지 않습니다.</p>
   </div>
   <button class="sec" id="toHist">지난 기록</button>
   <p class="note">통역 중에는 이 화면을 켜 두세요. 소리는 저장하지 않고 글만 이 기기에 남습니다.</p>

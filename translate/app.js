@@ -145,37 +145,83 @@ let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.p
 this.t=t-n;this.p=c[n-1];this.q=x[n-1];
 if(this.o.length>=1600){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}
 registerProcessor("p",P)`;
+let pctx = null, psrc = null;                               // plays samples on the start screen
 let mic = null, micId = "", picked = false;                 // picked: the person chose a microphone in this session
 const PHONE = /iphone|ipad|built-?in|macbook|내장/i;
 // The phone's own microphone first: an earphone's is made for its wearer's voice, and using it turns the sound into call quality.
-async function openMic() {
-  await connectMic();
-  if (picked || PHONE.test(mic.label)) return;
-  const own = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === "audioinput" && PHONE.test(d.label) && d.deviceId !== mic.id);
-  if (!own) return;
-  const was = micId; micId = own.deviceId;
-  try { await connectMic(); } catch { micId = was; await connectMic(); }
+const nap = ms => new Promise(r => setTimeout(r, ms));
+async function openMic(why = "시작") {
+  await pctx?.close().catch(() => {}); pctx = null;           // the voice sample's own player must not share the phone's sound system with the microphone
+  if (!picked && !micId) micId = store("phone") || "";
+  try { await connectMic(); } catch (e) { if (picked || !micId || e.name === "NotAllowedError") throw e; micId = ""; store("phone", null); await connectMic(); }
+  if (!picked && !PHONE.test(mic.label)) {
+    const own = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === "audioinput" && PHONE.test(d.label) && d.deviceId !== mic.id);
+    if (own) {
+      const was = micId; micId = own.deviceId;
+      // let the phone finish changing its sound route before starting afresh
+      await closeMic(); await nap(400);
+      try { await connectMic(); } catch { micId = was; await connectMic(); }
+    }
+  }
+  if (!picked && PHONE.test(mic.label) && mic.id) store("phone", micId = mic.id);
+  jot(`마이크 열기(${why}): ${mic.label || "이름 없음"} · ${mic.ctx.sampleRate}Hz${mic.rate ? `, 마이크 ${mic.rate}Hz` : ""} · 이어폰 ${ear ? earName : "없음"}`);
 }
+// Order matters on the iPhone: first the sound processor with its module, then the microphone. The other way round Safari
+// can garble the sound (WebKit bug 275801).
 async function connectMic() {
-  closeMic();
+  await closeMic();
   try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
-  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
-  if (micId) audio.deviceId = { exact: micId };
-  const stream = await navigator.mediaDevices.getUserMedia({ audio }), ctx = new AudioContext(), me = { stream, ctx, at: performance.now() };
-  mic = me;
-  const u = URL.createObjectURL(new Blob([PROC], { type: "text/javascript" }));
-  await ctx.audioWorklet.addModule(u); URL.revokeObjectURL(u);
+  const ctx = new AudioContext(); ctx.resume().catch(() => {});
+  let stream;
+  try {
+    const u = URL.createObjectURL(new Blob([PROC], { type: "text/javascript" }));
+    await ctx.audioWorklet.addModule(u); URL.revokeObjectURL(u);
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+    if (micId) audio.deviceId = { exact: micId };
+    stream = await navigator.mediaDevices.getUserMedia({ audio });
+  } catch (e) { ctx.close().catch(() => {}); throw e; }
+  const me = mic = { stream, ctx, at: performance.now(), t0: 0, n: 0, off: 0, speed: 0, loud: [], top: [], hp: [0, 0, 0, 0] };
   const node = new AudioWorkletNode(ctx, "p");
-  node.port.onmessage = ({ data }) => { if (mic === me) hear(data); };
+  node.port.onmessage = ({ data }) => { if (mic === me) { meter(me, data); hear(data); } };
   me.src = ctx.createMediaStreamSource(stream); me.node = node; me.src.connect(node);
-  if (ctx.state !== "running") await ctx.resume();
+  if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), nap(1500)]);
   const tr = stream.getAudioTracks()[0];
-  tr.onended = () => { if (mic === me) again(); };
-  tr.onmute = () => setTimeout(() => { if (mic === me && tr.muted) again(); }, 600);
-  me.label = tr.label; me.id = tr.getSettings?.().deviceId;
+  tr.onended = () => { if (mic === me) again("마이크 끊김"); };
+  tr.onmute = () => setTimeout(() => { if (mic === me && tr.muted) again("마이크 막힘"); }, 600);
+  const set = tr.getSettings?.() || {};
+  me.label = tr.label; me.id = set.deviceId; me.rate = set.sampleRate;
   await devices();
 }
-function closeMic() { const m = mic; mic = null; if (!m) return; m.stream.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); }); m.ctx.close().catch(() => {}); }
+function closeMic() { const m = mic; mic = null; if (!m) return; m.stream.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); }); return m.ctx.close().catch(() => {}); }
+// How the sound arrives: loudness, share above 4 kHz, and speed (sound received against the clock). A wrong speed means garbled sound.
+function meter(m, x) {
+  let e = 0, h = 0; const z = m.hp;
+  for (const v of x) {
+    e += v * v;
+    let y = 0.29289 * (v - 2 * z[0] + z[1]) - 0.17157 * z[3]; // second-order high-pass, 4 kHz at 16 kHz
+    z[1] = z[0]; z[0] = v; z[3] = z[2]; z[2] = y; h += y * y;
+  }
+  const db = a => 10 * Math.log10(a / x.length + 1e-10);
+  m.loud.push(db(e)); m.top.push(db(h)); if (m.loud.length > 600) { m.loud.shift(); m.top.shift(); }
+  const now = performance.now();
+  if (!m.t0) { if (now - m.at > 800) m.t0 = now; return; }
+  m.n += x.length; const t = now - m.t0;
+  if (t < 5000) return;
+  m.speed = m.n / 16 / t; m.t0 = now; m.n = 0;
+  m.off = Math.abs(m.speed - 1) > 0.06 ? m.off + 1 : 0;
+  if (m.off >= 2 && R?.live && !R.paused && R.fixes < 3) { m.off = 0; R.fixes++; again(`소리 속도 ${Math.round(m.speed * 100)}%`); }
+}
+function sound(m = mic) {
+  if (!m?.loud.length) return "-";
+  const a = m.loud.map((v, i) => [v, m.top[i]]).sort((p, q) => p[0] - q[0]), hi = a.slice(Math.floor(a.length * .8)), avg = (b, i) => b.reduce((p, q) => p + q[i], 0) / b.length;
+  return `말소리 ${Math.round(avg(hi, 0))}dB · 바닥 ${Math.round(a[Math.floor(a.length * .1)][0])}dB · 고음 ${Math.round(avg(hi, 1) - avg(hi, 0))}dB · 속도 ${m.speed ? Math.round(m.speed * 100) + "%" : "-"}`;
+}
+// a line in the record about the microphone, to compare good and bad runs
+function jot(t) {
+  if (!R) return;
+  R.log.push(`[${hms(heardFor())}] ${t}`); if (R.log.length > 300) R.log.splice(20, 1);
+  if (R.live) tx("sessions", "readwrite", s => s.put({ id: R.id, dir: R.dir, open: true, log: R.log })).catch(() => {});
+}
 
 /* earphones: speech only when one is confirmed */
 const EAR = /airpods|buds|head(phone|set)|ear(phone|pods|piece)|beats|hands-?free|이어폰|에어팟|헤드폰|헤드셋|버즈/i, NOTEAR = /speaker|스피커|homepod|car\b|display|default|iphone|ipad|macbook|built-?in|내장|internal|기본|communications|^(microphone|마이크|mikrofon)\b|^마이크|(front|back|bottom|top) microphone/i;
@@ -257,12 +303,13 @@ $("voice").onclick = () => {
 };
 
 /* a running interpretation */
-let R = null, lock = null, tick = 0;
+let R = null, lock = null, tick = 0, tape = null;
 const two = n => String(n).padStart(2, "0"), hms = s => (s >= 3600 ? Math.floor(s / 3600) + ":" : "") + two(Math.floor(s / 60) % 60) + ":" + two(Math.floor(s) % 60);
 const heardFor = () => R.before + R.fed / 16000;
 let flashT = 0;
 function flash(t) { if (R?.paused) return; const m = $("msg"); m.textContent = t; m.hidden = false; clearTimeout(flashT); flashT = setTimeout(() => { if (!R?.paused) m.hidden = true; }, 5000); }
 function hear(x) {
+  if (tape) { tape.push(x); return; }
   if (!R || R.paused || !R.live || joining) return;
   R.fed += x.length; R.last = performance.now();
   // when sample k arrived: the earliest clock reading wins, so a late message doesn't shift the times
@@ -270,22 +317,22 @@ function hear(x) {
   E.asr.postMessage({ type: "audio", x }, [x.buffer]);
 }
 async function begin(dir, old) {
-  if (R) return;
+  if (R || tape) return;
   picked = false; micId = ""; Say.off = Say.last = ""; Say.on = true;
   show("talk"); $("text").replaceChildren(); $("live").firstChild.textContent = ""; $("msg").hidden = true;
   const id = old?.id || Date.now();
-  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true, cuts: 0, bits: [], warned: 0 };
+  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true, cuts: 0, bits: [], warned: 0, log: old?.log || [], fixes: 0, heardBad: false, noted: 0 };
   const me = R;
   $("state").textContent = "준비 중"; $("clock").textContent = "00:00"; $("stats").textContent = "아직 측정값이 없습니다."; $("dot").style.opacity = .3;
   try {
     if (old) { for (const l of await linesOf(id)) { draw(l); R.n = l.n + 1; R.before = Math.max(R.before, l.end); } R.para = null; }
-    await openMic();
+    await openMic(old ? "이어서" : "시작");
     await engines(dir);
     if (R !== me) return;
     E.asr.onmessage = ({ data }) => onAsr(data);
     E.asr.onerror = () => pause("음성 인식이 멈췄습니다.");
     E.asr.postMessage({ type: "start", words: store("words") || "" });
-    await tx("sessions", "readwrite", s => s.put({ id, dir, open: true }));
+    await tx("sessions", "readwrite", s => s.put({ id, dir, open: true, log: me.log }));
     R.live = true; R.last = performance.now(); $("state").textContent = "듣는 중"; $("dot").style.opacity = 1;
     wake(); tick = setInterval(beat, 500);
     AI.n = 0; AI.last = ""; AI.fails = 0; AI.rest = 0;
@@ -298,18 +345,19 @@ async function begin(dir, old) {
 function beat() {
   if (!R) return;
   $("clock").textContent = hms(heardFor());
-  if (!R.paused && !joining && performance.now() - R.last > 1500) again();
+  if (!R.paused && !joining && performance.now() - R.last > 1500) again("소리가 안 들어옴");
+  if (!R.paused && !joining && heardFor() - R.before >= R.noted + (R.noted ? 60 : 15)) { R.noted = heardFor() - R.before; jot(sound()); }
 }
 // The microphone stopped: open it again by itself, and mark what was missed. Only when that fails does the person have to tap.
 let joining = false;
-async function again() {
+async function again(why) {
   if (!R?.live || R.paused || joining) return;
   if (document.visibilityState === "hidden") return;
-  joining = true; const me = R; Say.clear();
+  joining = true; const me = R; Say.clear(); jot(sound());
   $("state").textContent = "다시 연결 중"; $("dot").style.opacity = .3;
   let ok = false;
   for (let k = 0; k < 3 && !ok && R === me && !me.paused; k++) {
-    try { await openMic(); ok = true; } catch { await new Promise(r => setTimeout(r, 500)); }
+    try { await openMic(why); ok = true; } catch { await new Promise(r => setTimeout(r, 500)); }
   }
   joining = false;
   if (R !== me || me.paused) return;
@@ -337,14 +385,14 @@ async function goOn() {
   if (!R?.paused) return;
   $("msg").textContent = "다시 연결하는 중";
   try {
-    await openMic(); R.paused = false; rejoin(); $("msg").hidden = true; wake();
+    await openMic("계속"); R.paused = false; rejoin(); $("msg").hidden = true; wake();
   } catch (e) { $("msg").textContent = "마이크를 열지 못했습니다. 여기를 눌러 다시 시도하세요."; }
 }
 $("msg").onclick = () => R?.paused ? goOn() : ($("msg").hidden = true);
 async function wake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request("screen"); } catch {} }
 document.addEventListener("visibilitychange", () => {
   if (!R?.live) return;
-  if (document.visibilityState === "visible") { wake(); if (!R.paused && mic && (mic.ctx.state !== "running" || mic.stream.getAudioTracks()[0].muted || performance.now() - R.last > 1500)) again(); }
+  if (document.visibilityState === "visible") { wake(); if (!R.paused && mic && (mic.ctx.state !== "running" || mic.stream.getAudioTracks()[0].muted || performance.now() - R.last > 1500)) again("화면 복귀"); }
 });
 function onAsr(m) {
   if (!R) return;
@@ -359,7 +407,10 @@ function onAsr(m) {
 // several scraps in a row usually mean that the microphone hears badly, not that people speak in scraps
 function faint(s) {
   R.bits.push({ at: s.end, n: s.text.split(/\s+/).length }); R.bits = R.bits.filter(b => s.end - b.at < 30);
-  if (R.bits.length >= 3 && R.bits.slice(-3).every(b => b.n <= 3) && s.end - R.warned > 60) { R.warned = s.end || 1; flash(`소리가 잘 안 들립니다. 폰을 말하는 쪽에 가까이 두세요. 지금 마이크: ${mic?.label || "알 수 없음"}`); }
+  const bad = R.bits.length >= 3 && R.bits.slice(-3).every(b => b.n <= 3);
+  // right after the start: open the microphone once more by itself before asking the person to do anything
+  if (bad && !R.heardBad && s.end < 90) { R.heardBad = true; R.bits = []; again("말이 토막토막 들림"); return; }
+  if (bad && s.end - R.warned > 60) { R.warned = s.end || 1; flash(`소리가 잘 안 들립니다. 폰을 말하는 쪽에 가까이 두세요. 지금 마이크: ${mic?.label || "알 수 없음"}`); }
 }
 function translate(s) {
   const me = R, heard = me.zero === null ? performance.now() : me.zero + s.end * 1000, to = DIR[me.dir].to;
@@ -412,24 +463,24 @@ const mid = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? 
 function stats() {
   if (!R) return;
   const t = R.tr, k = Math.min(20, t.length);
-  $("stats").textContent = `AI 번역 ${AI.n}문장 · 오늘 ${Math.round(AI.used / 6e4)}분 / 180분${AI.last ? " · " + AI.last : ""}\n말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}${Say.off || Say.last ? " · " + (Say.off || Say.last) : ""}\n지금 마이크: ${mic?.label || "-"} · 끊김 ${R.cuts}번\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads} · 엔진 ${E.mt?.kind || "-"}\n기기: ${lastSet || "-"}` + (faults.length ? `\n번역 엔진 다시 켬 ${faults.length}번\n${faults.slice(-2).join("\n")}` : "");
+  $("stats").textContent = `AI 번역 ${AI.n}문장 · 오늘 ${Math.round(AI.used / 6e4)}분 / 180분${AI.last ? " · " + AI.last : ""}\n말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}${Say.off || Say.last ? " · " + (Say.off || Say.last) : ""}\n지금 마이크: ${mic?.label || "-"} · 끊김 ${R.cuts}번\n${sound()}\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads} · 엔진 ${E.mt?.kind || "-"}\n기기: ${lastSet || "-"}` + (faults.length ? `\n번역 엔진 다시 켬 ${faults.length}번\n${faults.slice(-2).join("\n")}` : "");
 }
 $("stats").style.whiteSpace = "pre-line";
 $("opt").onclick = () => { const h = $("panel").hidden; $("panel").hidden = !h; $("opt").setAttribute("aria-expanded", h); };
-$("mic").onchange = async () => { micId = $("mic").value; picked = true; if (!R?.live || R.paused) return; try { Say.clear(); joining = true; await openMic(); joining = false; rejoin(); flash("마이크를 바꿨습니다. 소리가 스피커로 나오면 음성을 꺼 주세요."); } catch { joining = false; micId = ""; picked = false; pause("그 마이크를 열지 못했습니다."); } };
+$("mic").onchange = async () => { micId = $("mic").value; picked = true; if (!R?.live || R.paused) return; try { Say.clear(); joining = true; await openMic("직접 고름"); joining = false; rejoin(); flash("마이크를 바꿨습니다. 소리가 스피커로 나오면 음성을 꺼 주세요."); } catch { joining = false; micId = ""; picked = false; pause("그 마이크를 열지 못했습니다."); } };
 $("stop").onclick = async () => {
   if (!R) return;
-  const me = R; $("state").textContent = "마무리 중"; clearInterval(tick); Say.clear(); closeMic(); me.paused = true;
+  const me = R; jot(`${sound()} · 통역 음성 ${me.say.length}번`); $("state").textContent = "마무리 중"; clearInterval(tick); Say.clear(); closeMic(); me.paused = true;
   if (me.live && E.asr) { await new Promise(ok => { me.stopped = ok; E.asr.postMessage({ type: "stop" }); setTimeout(ok, 8000); }); await me.pend; }
   R = null; lock?.release?.().catch(() => {}); lock = null;
-  if (me.n) await tx("sessions", "readwrite", s => s.put({ id: me.id, dir: me.dir, open: false })); else await drop(me.id);
+  if (me.n) await tx("sessions", "readwrite", s => s.put({ id: me.id, dir: me.dir, open: false, log: me.log })); else await drop(me.id);
   show("home"); home();
 };
 
 /* records */
 async function drop(id) { await tx("lines", "readwrite", s => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity]))); await tx("sessions", "readwrite", s => s.delete(id)); }
 const day = id => new Date(id).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n");
+const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 6) ---\n" + s.log.join("\n") : "");
 async function history() {
   show("hist");
   const ss = (await tx("sessions", "readonly", s => s.getAll())).reverse(), list = $("list"); list.replaceChildren();
@@ -444,7 +495,7 @@ async function history() {
     b[0].onclick = () => { pre.textContent = txt; pre.hidden = !pre.hidden; b[0].textContent = pre.hidden ? "보기" : "접기"; };
     b[1].onclick = async () => { try { await navigator.clipboard.writeText(txt); b[1].textContent = "복사됨"; } catch { b[1].textContent = "실패"; } };
     b[2].onclick = async () => {
-      const f = new File([txt], `interpret-${new Date(s.id).toISOString().slice(0, 10)}.txt`, { type: "text/plain" });
+      const f = new File([txt], `interpret-${new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" }).format(s.id).replace(/[ :]/g, "-")}.txt`, { type: "text/plain" });
       if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch {} return; }
       const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     };
@@ -489,7 +540,6 @@ $("login").onsubmit = async e => {
   } catch { $("pwE").textContent = "인터넷 연결을 확인해 주세요."; }
 };
 $("vsel").value = store("voice") || "Algieba"; $("vsel").onchange = () => store("voice", $("vsel").value);
-let pctx = null, psrc = null;
 $("vtry").onclick = async () => {
   const note = t => { $("vnote").textContent = t; };
   if (!AI.token()) { note("먼저 위에서 AI 번역을 연결해 주세요."); return; }
@@ -500,6 +550,31 @@ $("vtry").onclick = async () => {
     const b = await pctx.decodeAudioData(await Say.fetch("안녕하세요. 통역은 이 목소리로 들려 드립니다. 다음 회의는 오후 2시 30분에 시작합니다.", "ko", 1));
     psrc = pctx.createBufferSource(); psrc.buffer = b; psrc.connect(pctx.destination); psrc.onended = () => note(""); psrc.start(); note("재생 중");
   } catch (e) { note("들려 드리지 못했습니다: " + e.message); }
+};
+// microphone test: five seconds through the very same path as an interpretation, then played back. Kept in memory only.
+let heard5 = null;
+$("mtry").onclick = async () => {
+  if (R || tape) return;
+  const note = t => { $("mnote").textContent = t; }, b = $("mtry");
+  b.disabled = true; $("mplay").hidden = true; picked = false; micId = ""; tape = []; note("마이크를 여는 중");
+  try {
+    try { psrc?.stop(); } catch {}
+    await openMic(); tape = [];
+    const m = mic, t0 = performance.now();
+    for (let k = 5; k > 0; k--) { note(`녹음 중 ${k}`); await nap(1000); }
+    const all = tape, n = all.reduce((a, c) => a + c.length, 0); m.speed = n / 16 / (performance.now() - t0);
+    heard5 = new Float32Array(n); let o = 0; for (const c of all) { heard5.set(c, o); o += c.length; }
+    note(`${m.label || "이름 없는 마이크"} · ${m.ctx.sampleRate}Hz\n${sound(m)}`); $("mplay").hidden = !n;
+  } catch (e) { note(e.name === "NotAllowedError" ? "마이크를 허용해 주세요." : "마이크를 열지 못했습니다: " + e.message); }
+  await closeMic(); tape = null; b.disabled = false;
+};
+$("mplay").onclick = () => {
+  if (!heard5?.length || R || tape) return;
+  try { psrc?.stop(); } catch {}
+  try { if (navigator.audioSession) navigator.audioSession.type = "auto"; } catch {}
+  pctx ||= new AudioContext(); pctx.resume();
+  const b = pctx.createBuffer(1, heard5.length, 16000); b.copyToChannel(heard5, 0);
+  psrc = pctx.createBufferSource(); psrc.buffer = b; psrc.connect(pctx.destination); psrc.start();
 };
 $("topic").value = store("topic") || ""; $("topic").oninput = () => store("topic", $("topic").value.trim());
 $("words").value = store("words") || ""; $("words").oninput = () => store("words", $("words").value.trim());
