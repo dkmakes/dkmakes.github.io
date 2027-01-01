@@ -1,5 +1,5 @@
 // Recognition worker. Runs after vendor/tinyasr-threads.js in one blob: one model, one live session.
-let x = null, M = 0, S = 0, LANG = "";
+let x = null, M = 0, S = 0, LANG = "", WORDS = "";
 let q = [], busy = false, base = 0, done = 0;   // base: samples heard before this session; done: samples recognised in all
 const put = b => { const p = x.tinyasr_alloc(b.length); mem().set(b, p); return [p, b.length]; };
 const free = ([p, n]) => x.tinyasr_dealloc(p, n);
@@ -9,6 +9,7 @@ function newSession() {
   S = x.tinyasr_session_new(M, l[0], x.tinyasr_clock(), 1, 0, err, 512);
   const e = str(err); free(l); x.tinyasr_dealloc(err, 512);
   if (!S) throw new Error(e || "session");
+  if (WORDS) { const w = put(new TextEncoder().encode(WORDS + "\0")); x.tinyasr_session_set_context(S, w[0], 0, 0, 0); free(w); }
   base = done;
 }
 function finish() {
@@ -54,7 +55,7 @@ onmessage = async ({ data: m }) => {
       LANG = m.lang;
       postMessage({ type: "ready", threads: H + 1 });
     } else if (m.type === "start") {
-      finish(); q = []; done = 0; newSession();
+      finish(); q = []; done = 0; WORDS = m.words || ""; newSession();
     } else if (m.type === "audio") {
       if (S) { q.push(m.x); if (!busy) pump(); }
     } else if (m.type === "stop") {

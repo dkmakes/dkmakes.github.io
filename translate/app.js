@@ -107,6 +107,36 @@ async function engines(d) {
   E.asr = asr.value; E.mt = mt.value; E.dir = d;
 }
 
+/* AI translation (Gemini, through the vcall server). Only text is sent. Anything that goes wrong falls back to the phone's own engine. */
+const API = /^(localhost|127\.)/.test(location.hostname) ? "http://127.0.0.1:8787" : "https://vcall.dkmakes-com.workers.dev";
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem("translate." + k); v === null ? localStorage.removeItem("translate." + k) : localStorage.setItem("translate." + k, v); } catch {} return null; };
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(Date.now());
+const AI = {
+  on: store("ai") !== "off", rest: 0, fails: 0, used: 0, n: 0, last: "",
+  token() { const t = store("token"); return t && +t.split(".")[0] > Date.now() ? t : null; },
+  spent: () => store("spent") === today(),
+  ready() { return this.on && !!this.token() && !this.spent() && navigator.onLine !== false && performance.now() > this.rest; },
+  async ask(text, to, before) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3500);
+    try {
+      const r = await fetch(API + "/translate", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + this.token() }, body: JSON.stringify({ text, to, before, words: store("words") || "" }) });
+      const d = await r.json().catch(() => ({}));
+      if (d.used !== undefined) this.used = d.used;
+      if (r.ok && d.text) { this.fails = 0; this.n++; return d.text; }
+      if (r.status === 429 && d.error === "daily_limit") { if (!this.spent()) { store("spent", today()); flash("오늘 AI 번역 3시간을 다 썼습니다. 기기 번역으로 계속합니다."); } return null; }
+      if (r.status === 401) { store("token", null); flash("AI 번역 연결이 끝났습니다. 기기 번역으로 계속합니다."); return null; }
+      if (r.status === 501) { this.rest = Infinity; this.last = "서버에 Gemini 키가 아직 없습니다"; return null; }
+      throw new Error(`${r.status} ${d.error || ""} ${d.detail || ""}`);
+    } catch (e) {
+      this.last = e.name === "AbortError" ? "3.5초 안에 답이 없음" : e.message;
+      if (++this.fails >= 3) { this.fails = 0; this.rest = performance.now() + 20000; }   // the network is struggling: leave it alone for a while
+      return null;
+    } finally { clearTimeout(timer); }
+  }
+};
+// small spacing slips of the phone's engine
+const tidy = t => t.replace(/([을를])(하|했|합|할|해)/g, "$1 $2").replace(/움이(됩|되|될)/g, "움이 $1").replace(/려고(하|했|합|할)/g, "려고 $1").replace(/수(있|없)/g, "수 $1").replace(/([가-힣])기(시작)/g, "$1기 $2");
+
 /* microphone: the phone's own rate, resampled to 16 kHz in the worklet (after tinyasr's web demo) */
 const PROC = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}
 process(i){const c=i[0][0];if(!c)return true;const r=this.r,n=c.length,x=new Float32Array(n);
@@ -209,7 +239,7 @@ async function begin(dir, old) {
   Say.unlock();
   show("talk"); $("text").replaceChildren(); $("live").firstChild.textContent = ""; $("msg").hidden = true;
   const id = old?.id || Date.now();
-  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true };
+  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true };
   const me = R;
   $("state").textContent = "준비 중"; $("clock").textContent = "00:00"; $("stats").textContent = "아직 측정값이 없습니다."; $("dot").style.opacity = .3;
   try {
@@ -219,10 +249,11 @@ async function begin(dir, old) {
     if (R !== me) return;
     E.asr.onmessage = ({ data }) => onAsr(data);
     E.asr.onerror = () => pause("음성 인식이 멈췄습니다.");
-    E.asr.postMessage({ type: "start" });
+    E.asr.postMessage({ type: "start", words: store("words") || "" });
     await tx("sessions", "readwrite", s => s.put({ id, dir, open: true }));
     R.live = true; R.last = performance.now(); $("state").textContent = "듣는 중"; $("dot").style.opacity = 1;
     wake(); tick = setInterval(beat, 500);
+    AI.n = 0; AI.last = ""; AI.fails = 0; AI.rest = 0;
     if (!ear) flash(asking ? "연결된 기기가 이어폰인지 '이어폰 확인'을 눌러 알려 주세요." : "이어폰이 없어 자막만 표시합니다.");
   } catch (e) {
     const t = e.name === "NotAllowedError" ? "마이크를 허용해야 들을 수 있습니다. 주소창의 설정에서 마이크를 허용한 뒤 다시 눌러 주세요." : "시작하지 못했습니다: " + e.message;
@@ -265,13 +296,17 @@ function onAsr(m) {
   if (live !== null) $("live").firstChild.textContent = live;
 }
 function translate(s) {
-  const me = R, heard = me.zero === null ? performance.now() : me.zero + s.end * 1000;
+  const me = R, heard = me.zero === null ? performance.now() : me.zero + s.end * 1000, to = DIR[me.dir].to;
+  // asked at once, shown in order
+  const asked = AI.ready() ? AI.ask(s.text, to, me.said.slice(-4)) : null;
+  me.said.push(s.text); if (me.said.length > 8) me.said.shift();
   me.pend = me.pend.then(async () => {
-    let dst;
-    dst = await toTarget(s.text);
+    let dst = asked && await asked;
+    const ai = !!dst;
+    if (!ai) { dst = await toTarget(s.text); if (to === "ko") dst = tidy(dst); }
     if (R !== me) return;
     const bad = !dst; if (bad) dst = s.text;
-    const l = { sid: me.id, n: me.n++, start: me.before + s.start, end: me.before + s.end, src: s.text, dst, bad, ms: Math.max(0, Math.round(performance.now() - heard)) };
+    const l = { sid: me.id, n: me.n++, start: me.before + s.start, end: me.before + s.end, src: s.text, dst, bad, ai, ms: Math.max(0, Math.round(performance.now() - heard)) };
     me.tr.push(l.ms);
     l.el = draw(l); l.heard = heard;
     save(l); if (!bad) Say.add(l); stats();
@@ -293,7 +328,7 @@ function draw(l) {
   }
   p.end = l.end;
   const i = document.createElement("i"), ms = document.createElement("span");
-  i.textContent = l.dst; if (l.bad) i.className = "bad"; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초";
+  i.textContent = l.dst; if (l.bad) i.className = "bad"; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초" + (l.ai || l.ai === undefined ? "" : " 기기");
   p.el.children[1].append(i, ms, " "); p.el.children[2].append(l.src + " ");
   if (R.follow) box.scrollTop = box.scrollHeight;
   return i;
@@ -311,7 +346,7 @@ const mid = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? 
 function stats() {
   if (!R) return;
   const t = R.tr, k = Math.min(20, t.length);
-  $("stats").textContent = `말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads} · 엔진 ${E.mt?.kind || "-"}\n기기: ${lastSet || "-"}` + (faults.length ? `\n번역 엔진 다시 켬 ${faults.length}번\n${faults.slice(-2).join("\n")}` : "");
+  $("stats").textContent = `AI 번역 ${AI.n}문장 · 오늘 ${Math.round(AI.used / 6e4)}분 / 180분${AI.last ? " · " + AI.last : ""}\n말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads} · 엔진 ${E.mt?.kind || "-"}\n기기: ${lastSet || "-"}` + (faults.length ? `\n번역 엔진 다시 켬 ${faults.length}번\n${faults.slice(-2).join("\n")}` : "");
 }
 $("stats").style.whiteSpace = "pre-line";
 $("opt").onclick = () => { const h = $("panel").hidden; $("panel").hidden = !h; $("opt").setAttribute("aria-expanded", h); };
@@ -356,6 +391,7 @@ $("toHist").onclick = history; $("back").onclick = () => { show("home"); home();
 /* start screen */
 function show(id) { for (const s of ["home", "talk", "hist"]) $(s).hidden = s !== id; window.scrollTo(0, 0); }
 async function home() {
+  aiBox();
   const need = await missing(), shell = !!navigator.serviceWorker?.controller;
   $("dl").hidden = !need.length; $("dlb").hidden = !need.length;
   if (need.length) { $("dlb").textContent = `받기 (약 ${Math.round(need.reduce((a, f) => a + SIZE[f], 0) / 1e6)}MB)`; $("dlp").hidden = true; }
@@ -365,6 +401,28 @@ async function home() {
   $("resume").hidden = !open || !!need.length;
   if (open) { $("resume").textContent = `중단된 통역 이어서 하기 (${DIR[open.dir].name})`; $("resume").onclick = () => begin(open.dir, open); }
 }
+function aiBox() {
+  const t = AI.token();
+  $("aiB").setAttribute("aria-checked", AI.on && !!t);
+  $("aiN").textContent = !t ? "연결하면 문맥을 살려 더 자연스럽게 번역합니다" : !AI.on ? "끔 · 글자도 밖으로 나가지 않습니다" : AI.spent() ? "오늘 3시간을 다 썼습니다 · 내일 다시 켜집니다" : "켬 · 글자만 Google로 보냅니다 · 하루 3시간";
+  if (t) $("login").hidden = true;
+}
+$("aiB").onclick = () => {
+  if (!AI.token()) { AI.on = true; store("ai", "on"); $("login").hidden = !$("login").hidden; if (!$("login").hidden) $("pw").focus(); return; }
+  AI.on = !AI.on; store("ai", AI.on ? "on" : "off"); aiBox();
+};
+$("pw").oninput = () => { $("pwE").textContent = ""; };
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  if (!$("pw").value) { $("pwE").textContent = "비밀번호를 입력해 주세요."; return; }
+  $("pwE").textContent = "연결하는 중";
+  try {
+    const r = await fetch(API + "/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value, remember: true }) }), d = await r.json();
+    if (r.ok && d.token) { store("token", d.token); $("pw").value = ""; $("pwE").textContent = ""; $("pw").blur(); aiBox(); }
+    else $("pwE").textContent = d.error === "locked" ? "여러 번 틀려 15분 동안 막혔습니다." : d.error === "wrong_password" ? `비밀번호가 다릅니다. ${d.left}번 남았습니다.` : "연결하지 못했습니다.";
+  } catch { $("pwE").textContent = "인터넷 연결을 확인해 주세요."; }
+};
+$("words").value = store("words") || ""; $("words").oninput = () => store("words", $("words").value.trim());
 $("dlb").onclick = download;
 for (const b of document.querySelectorAll(".go")) b.onclick = () => begin(b.dataset.dir);
 (async () => {
