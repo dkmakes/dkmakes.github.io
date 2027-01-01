@@ -180,9 +180,9 @@ async function connectMic() {
     if (micId) audio.deviceId = { exact: micId };
     stream = await navigator.mediaDevices.getUserMedia({ audio });
   } catch (e) { ctx.close().catch(() => {}); throw e; }
-  const me = mic = { stream, ctx, at: performance.now(), t0: 0, n: 0, off: 0, speed: 0, loud: [], top: [], hp: [0, 0, 0, 0] };
+  const me = mic = { stream, ctx, at: performance.now(), t0: 0, n: 0, off: 0, speed: 0, gain: new Gain(), loud: [], top: [], hp: [0, 0, 0, 0] };
   const node = new AudioWorkletNode(ctx, "p");
-  node.port.onmessage = ({ data }) => { if (mic === me) { meter(me, data); hear(data); } };
+  node.port.onmessage = ({ data }) => { if (mic === me) { meter(me, data); hear(me.gain.run(data)); } };
   me.src = ctx.createMediaStreamSource(stream); me.node = node; me.src.connect(node);
   if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), nap(1500)]);
   const tr = stream.getAudioTracks()[0];
@@ -214,7 +214,7 @@ function meter(m, x) {
 function sound(m = mic) {
   if (!m?.loud.length) return "-";
   const a = m.loud.map((v, i) => [v, m.top[i]]).sort((p, q) => p[0] - q[0]), hi = a.slice(Math.floor(a.length * .8)), avg = (b, i) => b.reduce((p, q) => p + q[i], 0) / b.length;
-  return `말소리 ${Math.round(avg(hi, 0))}dB · 바닥 ${Math.round(a[Math.floor(a.length * .1)][0])}dB · 고음 ${Math.round(avg(hi, 1) - avg(hi, 0))}dB · 속도 ${m.speed ? Math.round(m.speed * 100) + "%" : "-"}`;
+  return `말소리 ${Math.round(avg(hi, 0))}dB · 바닥 ${Math.round(a[Math.floor(a.length * .1)][0])}dB · 고음 ${Math.round(avg(hi, 1) - avg(hi, 0))}dB · 속도 ${m.speed ? Math.round(m.speed * 100) + "%" : "-"} · 키움 +${Math.round(m.gain.db || 0)}dB`;
 }
 // a line in the record about the microphone, to compare good and bad runs
 function jot(t) {
@@ -321,7 +321,7 @@ async function begin(dir, old) {
   picked = false; micId = ""; Say.off = Say.last = ""; Say.on = true;
   show("talk"); $("text").replaceChildren(); $("live").firstChild.textContent = ""; $("msg").hidden = true;
   const id = old?.id || Date.now();
-  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true, cuts: 0, bits: [], warned: 0, log: old?.log || [], fixes: 0, heardBad: false, noted: 0 };
+  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true, cuts: 0, bits: [], warned: 0, log: old?.log || [], fixes: 0, heardBad: false, quiet: false, noted: 0 };
   const me = R;
   $("state").textContent = "준비 중"; $("clock").textContent = "00:00"; $("stats").textContent = "아직 측정값이 없습니다."; $("dot").style.opacity = .3;
   try {
@@ -402,6 +402,9 @@ function onAsr(m) {
   R.lag = R.fed / 16000 - m.done;
   const { segs, live } = R.seg.feed(m.ev, m.base, m.done);
   for (const s of segs) { translate(s); faint(s); }
+  // speech is coming in, but hardly louder than the room: say so once
+  const g = mic?.gain;
+  if (segs.length && !R.quiet && g && g.b.length > 100 && R.seg.cut > 10 && g.hi < -55 && g.hi - g.lo < 16) { R.quiet = true; jot("소리가 작아 안내함"); flash("소리가 작습니다. 폰을 말하는 쪽이나 스피커에 더 가까이 두면 훨씬 잘 듣습니다."); }
   if (live !== null) $("live").firstChild.textContent = live;
 }
 // several scraps in a row usually mean that the microphone hears badly, not that people speak in scraps
@@ -480,7 +483,7 @@ $("stop").onclick = async () => {
 /* records */
 async function drop(id) { await tx("lines", "readwrite", s => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity]))); await tx("sessions", "readwrite", s => s.delete(id)); }
 const day = id => new Date(id).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 6) ---\n" + s.log.join("\n") : "");
+const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 7) ---\n" + s.log.join("\n") : "");
 async function history() {
   show("hist");
   const ss = (await tx("sessions", "readonly", s => s.getAll())).reverse(), list = $("list"); list.replaceChildren();
