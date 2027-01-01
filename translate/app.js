@@ -66,19 +66,35 @@ async function openAsr(d) {
   URL.revokeObjectURL(u);
   return w;
 }
+// Translation engine with a way back: if it fails, it is started again (the other build next) and the sentence is retried.
+const KINDS = ["b", "a"];
+let kindAt = 0, faults = [];
+try { kindAt = +localStorage.getItem("translate.kind") || 0; } catch {}
 async function openMt(d) {
-  const w = new Worker("vendor/translator-worker.js"), wait = {}; let id = 0;
+  const D = DIR[d], kind = TEST.get("mt") || KINDS[kindAt % 2], w = new Worker("mt.js"), wait = {}; let id = 0;
   const fail = e => { for (const k in wait) { wait[k][1](e); delete wait[k]; } };
-  w.onerror = e => fail(new Error(e.message || "translation worker"));
-  w.onmessage = ({ data: m }) => { const p = wait[m.id]; delete wait[m.id]; p && (m.error ? p[1](new Error(m.error.message)) : p[0](m.result)); };
-  const call = (name, ...args) => new Promise((ok, no) => { wait[++id] = [ok, no]; w.postMessage({ id, name, args }); });
-  const D = DIR[d], pair = { from: D.from, to: D.to };
-  await call("initialize", { cacheSize: 0 });
-  const [m, lex, ...vocabs] = await Promise.all([D.mt, D.lex, ...D.vocabs].map(model));
-  await call("loadTranslationModel", pair, { model: m, shortlist: lex, vocabs, qualityModel: null, config: {} });
-  const run = async t => (await call("translate", { models: [pair], texts: [{ text: t, html: false, qualityScores: false }] }))[0].target.text.trim();
-  await run(d === "enko" ? "Hello." : "안녕하세요.");        // the first run is slow: do it before anyone speaks
-  return { w, run };
+  w.onerror = e => { e.preventDefault?.(); fail(new Error(e.message || "worker stopped")); };
+  w.onmessage = ({ data: m }) => { const p = wait[m.id]; delete wait[m.id]; if (p) m.error !== undefined ? p[1](new Error(m.error)) : p[0](m.out); };
+  const call = (m, tr = [], ms = 30000) => new Promise((ok, no) => { m.id = ++id; wait[m.id] = [ok, no]; w.postMessage(m, tr); setTimeout(() => { if (wait[m.id]) { delete wait[m.id]; no(new Error("no answer")); } }, ms); });
+  try {
+    const [wasm, m, lex, ...vocabs] = await Promise.all([bytes(kind === "b" ? "vendor/bergamot-b.wasm" : "vendor/bergamot-translator-worker.wasm"), ...[D.mt, D.lex, ...D.vocabs].map(model)]);
+    await call({ type: "init", kind, wasm, model: m, lex, vocabs, first: d === "enko" ? "Hello." : "안녕하세요." }, [wasm, m, lex, ...vocabs]);
+  } catch (e) { w.terminate(); throw e; }
+  return { w, kind, count: 0, run: async t => { const o = (await call({ type: "run", text: t })).trim(); if (!o) throw new Error("empty result"); return o; } };
+}
+async function toTarget(t) {
+  for (let k = 0; k < 3; k++) {
+    try {
+      if (!E.mt) { const d = E.dir; E.mt = await openMt(d); }
+      const o = await E.mt.run(t); E.mt.count++; return o;
+    } catch (e) {
+      const m = E.mt; E.mt = null; m?.w.terminate();
+      faults.push(`엔진 ${m ? m.kind : KINDS[kindAt % 2]}, ${m ? m.count : 0}문장 뒤: ${e.message}`); if (faults.length > 20) faults.shift();
+      if (!m || m.count < 30) { kindAt++; try { localStorage.setItem("translate.kind", kindAt % 2); } catch {} }
+      stats();
+    }
+  }
+  return "";
 }
 async function engines(d) {
   if (E.dir === d) return;
@@ -121,7 +137,7 @@ async function openMic() {
 function closeMic() { const m = mic; mic = null; if (!m) return; m.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); m.ctx.close().catch(() => {}); }
 
 /* earphones: speech only when one is confirmed */
-const EAR = /airpods|buds|head(phone|set)|ear(phone|pods|piece)|beats|hands-?free|이어폰|에어팟|헤드폰|헤드셋|버즈/i, NOTEAR = /speaker|스피커|homepod|car\b|display|default|iphone|ipad|macbook|built-?in|내장|internal|기본|communications/i;
+const EAR = /airpods|buds|head(phone|set)|ear(phone|pods|piece)|beats|hands-?free|이어폰|에어팟|헤드폰|헤드셋|버즈/i, NOTEAR = /speaker|스피커|homepod|car\b|display|default|iphone|ipad|macbook|built-?in|내장|internal|기본|communications|^(microphone|마이크|mikrofon)\b|^마이크|(front|back|bottom|top) microphone/i;
 let ear = false, earName = "", manual = false, known = {}, asking = "", lastSet = "";
 try { known = JSON.parse(localStorage.getItem("translate.ears") || "{}"); } catch {}
 async function devices() {
@@ -252,13 +268,13 @@ function translate(s) {
   const me = R, heard = me.zero === null ? performance.now() : me.zero + s.end * 1000;
   me.pend = me.pend.then(async () => {
     let dst;
-    try { dst = await E.mt.run(s.text); } catch (e) { dst = ""; }
+    dst = await toTarget(s.text);
     if (R !== me) return;
-    if (!dst) dst = "(번역하지 못했습니다) " + s.text;
-    const l = { sid: me.id, n: me.n++, start: me.before + s.start, end: me.before + s.end, src: s.text, dst, ms: Math.max(0, Math.round(performance.now() - heard)) };
+    const bad = !dst; if (bad) dst = s.text;
+    const l = { sid: me.id, n: me.n++, start: me.before + s.start, end: me.before + s.end, src: s.text, dst, bad, ms: Math.max(0, Math.round(performance.now() - heard)) };
     me.tr.push(l.ms);
     l.el = draw(l); l.heard = heard;
-    save(l); Say.add(l); stats();
+    save(l); if (!bad) Say.add(l); stats();
   });
 }
 function save(l, more) {
@@ -277,18 +293,25 @@ function draw(l) {
   }
   p.end = l.end;
   const i = document.createElement("i"), ms = document.createElement("span");
-  i.textContent = l.dst; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초";
+  i.textContent = l.dst; if (l.bad) i.className = "bad"; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초";
   p.el.children[1].append(i, ms, " "); p.el.children[2].append(l.src + " ");
   if (R.follow) box.scrollTop = box.scrollHeight;
   return i;
 }
-box.addEventListener("scroll", () => { if (!R) return; R.follow = box.scrollTop + box.clientHeight >= box.scrollHeight - 60; $("now").hidden = R.follow; });
+// only a finger or wheel stops the auto-scroll, not the page's own movements
+let hand = 0; for (const e of ["touchmove", "wheel"]) box.addEventListener(e, () => { hand = performance.now(); }, { passive: true });
+box.addEventListener("scroll", () => {
+  if (!R) return;
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 60) R.follow = true; else if (performance.now() - hand < 1500) R.follow = false;
+  $("now").hidden = R.follow;
+});
 new ResizeObserver(() => { if (R?.follow) box.scrollTop = box.scrollHeight; }).observe(box);
 $("now").onclick = () => { R.follow = true; box.scrollTop = box.scrollHeight; $("now").hidden = true; };
 const mid = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? (b[b.length >> 1] / 1000).toFixed(1) + "초" : "-"; };
 function stats() {
+  if (!R) return;
   const t = R.tr, k = Math.min(20, t.length);
-  $("stats").textContent = `말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads}`;
+  $("stats").textContent = `말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads} · 엔진 ${E.mt?.kind || "-"}\n기기: ${lastSet || "-"}` + (faults.length ? `\n번역 엔진 다시 켬 ${faults.length}번\n${faults.slice(-2).join("\n")}` : "");
 }
 $("stats").style.whiteSpace = "pre-line";
 $("opt").onclick = () => { const h = $("panel").hidden; $("panel").hidden = !h; $("opt").setAttribute("aria-expanded", h); };
@@ -346,6 +369,8 @@ $("dlb").onclick = download;
 for (const b of document.querySelectorAll(".go")) b.onclick = () => begin(b.dataset.dir);
 (async () => {
   if ("serviceWorker" in navigator && isSecureContext) {
+    // a new version takes over by itself, except in the middle of an interpretation
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { if (!R && $("dlp").hidden) location.reload(); });
     try {
       await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
       // one reload on the first visit, so the page gets the headers that allow threads
