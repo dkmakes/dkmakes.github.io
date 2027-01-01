@@ -62,7 +62,7 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
 </head>
 <body>
 <main class="scr" id="home">
-  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 3</span></div>
+  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 4</span></div>
   <div class="box" id="dl" hidden>
     <strong id="dlt">처음 한 번만 받으면 됩니다</strong>
     <p class="note" id="dln">와이파이에서 받으세요. 받은 뒤에는 인터넷이 없어도 됩니다.</p>
@@ -75,6 +75,7 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
   <div class="box" id="ai">
     <div class="sw"><span><b id="aiT">AI 번역</b><br><span class="note" id="aiN"></span></span><button id="aiB" role="switch" aria-checked="false" aria-labelledby="aiT"><i></i></button></div>
     <form id="login" hidden><input type="text" name="username" autocomplete="username" value="vcall" hidden><label>vcall 비밀번호<input type="password" id="pw" autocomplete="current-password" aria-describedby="pwE"></label><p id="pwE" class="err" aria-live="polite"></p><button class="sec">연결</button></form>
+    <label>오늘의 주제 (AI 번역에 반영)<input type="text" id="topic" maxlength="300" autocomplete="off" placeholder="예: 애플 Siri와 개인 AI에 관한 강연"></label>
     <label>이름·용어 (AI 번역에 반영, 쉼표로 구분)<textarea id="words" rows="2" maxlength="600" placeholder="예: Siri, Apple"></textarea></label>
   </div>
   <button class="sec" id="toHist">지난 기록</button>

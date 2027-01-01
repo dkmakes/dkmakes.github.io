@@ -119,7 +119,7 @@ const AI = {
   async ask(text, to, before) {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3500);
     try {
-      const r = await fetch(API + "/translate", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + this.token() }, body: JSON.stringify({ text, to, before, words: store("words") || "" }) });
+      const r = await fetch(API + "/translate", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + this.token() }, body: JSON.stringify({ text, to, before, words: store("words") || "", topic: store("topic") || "" }) });
       const d = await r.json().catch(() => ({}));
       if (d.used !== undefined) this.used = d.used;
       if (r.ok && d.text) { this.fails = 0; this.n++; return d.text; }
@@ -422,6 +422,7 @@ $("login").onsubmit = async e => {
     else $("pwE").textContent = d.error === "locked" ? "여러 번 틀려 15분 동안 막혔습니다." : d.error === "wrong_password" ? `비밀번호가 다릅니다. ${d.left}번 남았습니다.` : "연결하지 못했습니다.";
   } catch { $("pwE").textContent = "인터넷 연결을 확인해 주세요."; }
 };
+$("topic").value = store("topic") || ""; $("topic").oninput = () => store("topic", $("topic").value.trim());
 $("words").value = store("words") || ""; $("words").oninput = () => store("words", $("words").value.trim());
 $("dlb").onclick = download;
 for (const b of document.querySelectorAll(".go")) b.onclick = () => begin(b.dataset.dir);
