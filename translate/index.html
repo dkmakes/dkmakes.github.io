@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="통역">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F6F4EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121211" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>통역</title>
+<style>
+:root{color-scheme:light dark;--bg:#F6F4EF;--card:#fff;--ink:#1C1B19;--sub:#625E56;--line:#DAD5C9;--teal:#0F766E;--tealbg:#D9EEEA;--red:#B42318;--redbg:#FBE4E1;--warnbg:#FFF1CC}
+@media (prefers-color-scheme:dark){:root{--bg:#121211;--card:#1E1D1B;--ink:#F3F1EC;--sub:#B0ABA0;--line:#3A3833;--teal:#5FD0C3;--tealbg:#123F3A;--red:#FF9C91;--redbg:#48201B;--warnbg:#43350F}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
+button,select{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.scr{max-width:640px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 16px);gap:14px}
+#home,#hist{height:auto;min-height:100vh;min-height:100dvh}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--sub)}
+.num{font-variant-numeric:tabular-nums}
+.go{flex:1;min-height:150px;max-height:240px;border:1px solid var(--line);border-radius:20px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.go b{font-size:27px;font-weight:600}.go span{font-size:15px;color:var(--sub)}
+.go:active{background:var(--tealbg)}
+.sec{min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0 16px}
+.note{font-size:14px;line-height:1.55;color:var(--sub);margin:0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+progress{width:100%;height:10px;accent-color:var(--teal)}
+#text{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative}
+.p{margin:0 0 20px;cursor:pointer}
+.p time{display:block;font-size:13px;color:var(--sub);margin-bottom:3px}
+.p .t{font-size:21px;line-height:1.65}
+.p .t i{font-style:normal;border-radius:5px;padding:1px 0}
+.p .t i.now{background:var(--tealbg);box-shadow:0 0 0 3px var(--tealbg)}
+.p .o{display:none;font-size:15px;line-height:1.55;color:var(--sub);margin-top:6px}
+.p.open .o{display:block}
+.ms{font-size:11px;color:var(--sub);margin:0 4px 0 2px;vertical-align:2px}
+#live{border-top:1px solid var(--line);padding-top:10px;font-size:15px;line-height:1.45;color:var(--sub);min-height:54px;max-height:76px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#msg{background:var(--warnbg);border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.45;border:0;text-align:left;width:100%}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btns button{min-height:58px;border-radius:16px;border:1px solid var(--line);background:var(--card);font-size:17px}
+.btns #voice[aria-pressed=true]{background:var(--tealbg);border-color:transparent;color:var(--teal);font-weight:600}
+.btns #stop{background:var(--redbg);border-color:transparent;color:var(--red);font-weight:600}
+#now{position:absolute;right:18px;bottom:calc(env(safe-area-inset-bottom) + 170px);border:0;border-radius:99px;background:var(--ink);color:var(--bg);padding:12px 18px;font-size:15px;z-index:2}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:6px}
+.item{display:flex;flex-direction:column;gap:8px}.item pre{white-space:pre-wrap;font:inherit;font-size:16px;line-height:1.6;margin:0;max-height:50vh;overflow:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row .sec{flex:1;font-size:15px;padding:0 8px;white-space:nowrap}
+label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;width:100%}
+</style>
+</head>
+<body>
+<main class="scr" id="home">
+  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판</span></div>
+  <div class="box" id="dl" hidden>
+    <strong id="dlt">처음 한 번만 받으면 됩니다</strong>
+    <p class="note" id="dln">와이파이에서 받으세요. 받은 뒤에는 인터넷이 없어도 됩니다.</p>
+    <progress id="dlp" max="1" value="0" hidden aria-label="내려받기 진행"></progress>
+    <button class="sec" id="dlb">받기</button>
+  </div>
+  <button class="go" data-dir="enko"><b>영어 → 한국어</b><span>영어를 듣고 한국어로</span></button>
+  <button class="go" data-dir="koen"><b>한국어 → 영어</b><span>한국어를 듣고 영어로</span></button>
+  <button class="sec" id="resume" hidden></button>
+  <button class="sec" id="toHist">지난 기록</button>
+  <p class="note">통역 중에는 이 화면을 켜 두세요. 소리는 저장하지 않고 글만 이 기기에 남습니다.</p>
+</main>
+<main class="scr" id="talk" hidden>
+  <div class="bar"><span><span class="dot" id="dot"></span><span id="state">준비 중</span> <span class="num" id="clock">00:00</span></span><button class="sec" id="opt" style="min-height:40px;font-size:14px" aria-expanded="false">마이크·지연</button></div>
+  <div class="box" id="panel" hidden>
+    <label>마이크<select id="mic"></select></label>
+    <p class="note num" id="stats">아직 측정값이 없습니다.</p>
+  </div>
+  <button id="msg" hidden aria-live="polite"></button>
+  <div id="text"></div>
+  <button id="now" hidden>지금으로</button>
+  <div id="live"><div></div></div>
+  <div class="btns"><button id="voice" aria-pressed="false">음성 꺼짐</button><button id="stop">멈추기</button></div>
+</main>
+<main class="scr" id="hist" hidden>
+  <div class="bar"><strong style="font-size:20px;color:var(--ink)">지난 기록</strong><button class="sec" id="back">닫기</button></div>
+  <div id="list" style="display:grid;gap:12px"></div>
+</main>
+<script src="segment.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

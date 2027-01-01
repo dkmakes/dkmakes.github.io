@@ -1,0 +1,356 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const DIR = {
+  enko: { from: "en", to: "ko", say: "ko-KR", name: "영어 → 한국어", asr: "en-ru-uk.tzf", mt: "model.enko.intgemm.alphas.bin", lex: "lex.50.50.enko.s2t.bin", vocabs: ["srcvocab.enko.spm", "trgvocab.enko.spm"] },
+  koen: { from: "ko", to: "en", say: "en-US", name: "한국어 → 영어", asr: "ko.tzf", mt: "model.koen.intgemm.alphas.bin", lex: "lex.50.50.koen.s2t.bin", vocabs: ["vocab.koen.spm"] }
+};
+const SIZE = { "silero_vad.onnx": 1936861, "en-ru-uk.tzf": 33400935, "ko.tzf": 37771646, "model.enko.intgemm.alphas.bin": 33695786, "lex.50.50.enko.s2t.bin": 3368988, "srcvocab.enko.spm": 404236, "trgvocab.enko.spm": 412353, "model.koen.intgemm.alphas.bin": 32118749, "lex.50.50.koen.s2t.bin": 4285458, "vocab.koen.spm": 701668 };
+const TEST = new URLSearchParams(location.search);
+
+/* storage: models, sessions, lines */
+let dbp;
+const db = () => dbp ||= new Promise((ok, no) => {
+  const r = indexedDB.open("translate", 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore("models"); r.result.createObjectStore("sessions", { keyPath: "id" }); r.result.createObjectStore("lines", { keyPath: ["sid", "n"] }); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+async function tx(store, mode, f) {
+  const d = await db();
+  return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error); });
+}
+const linesOf = sid => tx("lines", "readonly", s => s.getAll(IDBKeyRange.bound([sid, 0], [sid, Infinity])));
+
+/* models */
+async function missing() { const have = new Set(await tx("models", "readonly", s => s.getAllKeys())); return Object.keys(SIZE).filter(f => !have.has(f)); }
+async function download() {
+  $("dlb").hidden = true; $("dlp").hidden = false;
+  const need = await missing(), total = need.reduce((a, f) => a + SIZE[f], 0); let got = 0;
+  try {
+    for (const f of need) {
+      const r = await fetch("models/" + f + ".gz");
+      if (!r.ok) throw new Error(r.status);
+      const rd = r.body.getReader(), parts = []; let n = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $("dlp").value = (got + n) / total; $("dln").textContent = `${Math.round((got + n) / 1e6)} / ${Math.round(total / 1e6)} MB · 이 화면을 켜 두세요`; }
+      if (n !== SIZE[f]) throw new Error("size " + f);
+      const buf = await new Blob(parts).arrayBuffer();
+      await tx("models", "readwrite", s => s.put(buf, f));
+      got += n;
+    }
+    navigator.storage?.persist?.().catch(() => {});
+  } catch (e) {
+    $("dln").textContent = "받다가 끊겼습니다. 다시 누르면 이어서 받습니다. (" + e.message + ")";
+    $("dlb").textContent = "이어서 받기"; $("dlb").hidden = false; return;
+  }
+  home();
+}
+async function model(f) {
+  const buf = await tx("models", "readonly", s => s.get(f));
+  if (!buf) throw new Error("모델이 없습니다: " + f);
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
+/* engines */
+const E = { dir: null, asr: null, mt: null, threads: 1 };
+const text = u => fetch(u).then(r => r.text()), bytes = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); });
+const pick = n => bytes(`vendor/${n}-relaxed.wasm`).catch(() => null).then(b => b && WebAssembly.validate(b) ? b : bytes(`vendor/${n}.wasm`));
+function closeEngines() { E.asr?.terminate(); E.mt?.w.terminate(); E.asr = E.mt = E.dir = null; }
+async function openAsr(d) {
+  const want = self.crossOriginIsolated ? Math.max(1, Math.min(+TEST.get("threads") || 2, navigator.hardwareConcurrency || 1)) : 1;
+  const [a, b, helper, wasm, mt, mdl, vad] = await Promise.all([text("vendor/tinyasr-threads.js"), text("asr.js"), text("vendor/tinyasr-helper.js"), pick("tinyasr"), want > 1 ? pick("tinyasr-mt") : null, model(DIR[d].asr), model("silero_vad.onnx")]);
+  const u = URL.createObjectURL(new Blob([a, "\n", b], { type: "text/javascript" })), w = new Worker(u);
+  await new Promise((ok, no) => {
+    w.onerror = e => no(new Error(e.message || "recognition worker"));
+    w.onmessage = ({ data }) => data.type === "ready" ? (E.threads = data.threads, ok()) : no(new Error(data.text));
+    w.postMessage({ type: "init", wasm, mt, threads: want, helper, model: mdl, vad, lang: DIR[d].from }, [wasm, mdl, vad].concat(mt ? [mt] : []));
+  });
+  URL.revokeObjectURL(u);
+  return w;
+}
+async function openMt(d) {
+  const w = new Worker("vendor/translator-worker.js"), wait = {}; let id = 0;
+  const fail = e => { for (const k in wait) { wait[k][1](e); delete wait[k]; } };
+  w.onerror = e => fail(new Error(e.message || "translation worker"));
+  w.onmessage = ({ data: m }) => { const p = wait[m.id]; delete wait[m.id]; p && (m.error ? p[1](new Error(m.error.message)) : p[0](m.result)); };
+  const call = (name, ...args) => new Promise((ok, no) => { wait[++id] = [ok, no]; w.postMessage({ id, name, args }); });
+  const D = DIR[d], pair = { from: D.from, to: D.to };
+  await call("initialize", { cacheSize: 0 });
+  const [m, lex, ...vocabs] = await Promise.all([D.mt, D.lex, ...D.vocabs].map(model));
+  await call("loadTranslationModel", pair, { model: m, shortlist: lex, vocabs, qualityModel: null, config: {} });
+  const run = async t => (await call("translate", { models: [pair], texts: [{ text: t, html: false, qualityScores: false }] }))[0].target.text.trim();
+  await run(d === "enko" ? "Hello." : "안녕하세요.");        // the first run is slow: do it before anyone speaks
+  return { w, run };
+}
+async function engines(d) {
+  if (E.dir === d) return;
+  closeEngines();
+  const [asr, mt] = await Promise.allSettled([openAsr(d), openMt(d)]);
+  if (asr.status === "rejected" || mt.status === "rejected") {
+    asr.value?.terminate(); mt.value?.w.terminate();
+    throw asr.reason || mt.reason;
+  }
+  E.asr = asr.value; E.mt = mt.value; E.dir = d;
+}
+
+/* microphone: the phone's own rate, resampled to 16 kHz in the worklet (after tinyasr's web demo) */
+const PROC = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}
+process(i){const c=i[0][0];if(!c)return true;const r=this.r,n=c.length,x=new Float32Array(n);
+for(let j=0;j<n;j++){const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];x[j]=r>=2?(a+b+d)/3:b}
+let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.push(a+(x[k+1]-a)*f);t+=r}
+this.t=t-n;this.p=c[n-1];this.q=x[n-1];
+if(this.o.length>=1600){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}
+registerProcessor("p",P)`;
+let mic = null, micId = "";
+async function openMic() {
+  closeMic();
+  try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
+  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+  if (micId) audio.deviceId = { exact: micId };
+  const stream = await navigator.mediaDevices.getUserMedia({ audio }), ctx = new AudioContext(), me = { stream, ctx, at: performance.now() };
+  mic = me;
+  const u = URL.createObjectURL(new Blob([PROC], { type: "text/javascript" }));
+  await ctx.audioWorklet.addModule(u); URL.revokeObjectURL(u);
+  const node = new AudioWorkletNode(ctx, "p");
+  node.port.onmessage = ({ data }) => { if (mic === me) hear(data); };
+  me.src = ctx.createMediaStreamSource(stream); me.node = node; me.src.connect(node);
+  if (ctx.state !== "running") await ctx.resume();
+  const tr = stream.getAudioTracks()[0];
+  tr.onended = () => { if (mic === me) pause("마이크가 끊겼습니다."); };
+  me.label = tr.label;
+  await devices();
+}
+function closeMic() { const m = mic; mic = null; if (!m) return; m.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); m.ctx.close().catch(() => {}); }
+
+/* earphones: speech only when one is confirmed */
+const EAR = /airpods|buds|head(phone|set)|ear(phone|pods|piece)|beats|hands-?free|이어폰|에어팟|헤드폰|헤드셋|버즈/i, NOTEAR = /speaker|스피커|homepod|car\b|display|default|iphone|ipad|macbook|built-?in|내장|internal|기본|communications/i;
+let ear = false, earName = "", manual = false, known = {}, asking = "", lastSet = "";
+try { known = JSON.parse(localStorage.getItem("translate.ears") || "{}"); } catch {}
+async function devices() {
+  const all = await navigator.mediaDevices.enumerateDevices(), ins = all.filter(d => d.kind === "audioinput");
+  const names = [...new Set(all.filter(d => d.kind !== "videoinput" && d.label).map(d => d.label))];
+  const set = names.slice().sort().join("|");
+  if (lastSet && set !== lastSet) manual = false;              // something was plugged or unplugged: ask again
+  lastSet = set;
+  const hit = names.find(n => known[n] === true || (known[n] === undefined && EAR.test(n)));
+  asking = hit ? "" : names.find(n => known[n] === undefined && !NOTEAR.test(n)) || "";
+  const was = ear; ear = !!hit || manual; earName = hit || (manual ? "이어폰" : "");
+  if (was && !ear) { Say.clear(); flash("이어폰이 빠져 자막만 표시합니다."); }
+  const cur = mic?.label || "";
+  $("mic").replaceChildren(...ins.map((d, i) => { const o = new Option(d.label || `마이크 ${i + 1}`, d.deviceId); o.selected = micId ? d.deviceId === micId : d.label === cur; return o; }));
+  voiceBtn();
+}
+navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (R) setTimeout(() => devices().catch(() => {}), 400); });
+
+/* speech: the voice chosen in the iPhone's settings (language only, no voice named) */
+const Say = {
+  q: [], cur: null, on: true, timer: 0,
+  ok() { return this.on && ear && R && !R.paused; },
+  unlock() { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {} },
+  add(l) { if (!this.ok()) return; this.q.push(l); while (this.q.length > 3) this.q.shift(); this.next(); },
+  next() {
+    if (this.cur || !this.q.length) return;
+    if (!this.ok()) { this.q = []; return; }
+    const l = this.q.shift(), u = new SpeechSynthesisUtterance(l.dst), me = { l, u };
+    u.lang = DIR[R.dir].say;
+    const wait = l.dst.length + this.q.reduce((a, b) => a + b.dst.length, 0), full = R.dir === "enko" ? 45 : 110;
+    u.rate = Math.min(1.3, 1 + 0.3 * Math.max(0, wait - full) / (full * 2));
+    this.cur = me;
+    const end = () => { if (this.cur !== me) return; clearTimeout(this.timer); this.cur = null; l.el.classList.remove("now"); this.next(); };
+    u.onstart = () => { if (this.cur !== me) return; l.said = performance.now(); l.el.classList.add("now"); const d = l.said - l.heard; R.say.push(d); save(l, { say: Math.round(d) }); };
+    u.onend = u.onerror = end;
+    this.timer = setTimeout(() => { if (this.cur === me) { speechSynthesis.cancel(); end(); } }, 6000 + l.dst.length * (R.dir === "enko" ? 260 : 120));
+    speechSynthesis.speak(u);
+  },
+  clear() { clearTimeout(this.timer); this.q = []; const c = this.cur; this.cur = null; c?.l.el.classList.remove("now"); try { speechSynthesis.cancel(); } catch {} }
+};
+function voiceBtn() {
+  const b = $("voice"), on = Say.on && ear;
+  b.setAttribute("aria-pressed", on); b.textContent = on ? "음성 켜짐" : ear ? "음성 꺼짐" : asking ? "이어폰 확인" : "자막만 표시 중";
+}
+$("voice").onclick = () => {
+  if (ear) { Say.on = !Say.on; if (!Say.on) Say.clear(); voiceBtn(); return; }
+  if (asking) {
+    known[asking] = confirm(`'${asking}'이(가) 이어폰인가요?\n\n이어폰이면 확인을 누르세요. 스피커면 취소를 누르세요.`);
+    try { localStorage.setItem("translate.ears", JSON.stringify(known)); } catch {}
+  } else if (confirm("연결된 이어폰을 찾지 못했습니다.\n\n지금 이어폰을 끼고 있으면 확인을 누르세요. 스피커로 나오면 통역 소리를 다시 듣고 번역하게 됩니다.")) manual = true;
+  Say.on = true; devices();
+};
+
+/* a running interpretation */
+let R = null, lock = null, tick = 0;
+const two = n => String(n).padStart(2, "0"), hms = s => (s >= 3600 ? Math.floor(s / 3600) + ":" : "") + two(Math.floor(s / 60) % 60) + ":" + two(Math.floor(s) % 60);
+const heardFor = () => R.before + R.fed / 16000;
+let flashT = 0;
+function flash(t) { if (R?.paused) return; const m = $("msg"); m.textContent = t; m.hidden = false; clearTimeout(flashT); flashT = setTimeout(() => { if (!R?.paused) m.hidden = true; }, 5000); }
+function hear(x) {
+  if (!R || R.paused || !R.live) return;
+  R.fed += x.length; R.last = performance.now();
+  // when sample k arrived: the earliest clock reading wins, so a late message doesn't shift the times
+  const z = R.last - R.fed / 16; R.zero = R.zero === null ? z : Math.min(z, R.zero + 0.05);
+  E.asr.postMessage({ type: "audio", x }, [x.buffer]);
+}
+async function begin(dir, old) {
+  if (R) return;
+  Say.unlock();
+  show("talk"); $("text").replaceChildren(); $("live").firstChild.textContent = ""; $("msg").hidden = true;
+  const id = old?.id || Date.now();
+  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true };
+  const me = R;
+  $("state").textContent = "준비 중"; $("clock").textContent = "00:00"; $("stats").textContent = "아직 측정값이 없습니다."; $("dot").style.opacity = .3;
+  try {
+    if (old) { for (const l of await linesOf(id)) { draw(l); R.n = l.n + 1; R.before = Math.max(R.before, l.end); } R.para = null; }
+    await openMic();
+    await engines(dir);
+    if (R !== me) return;
+    E.asr.onmessage = ({ data }) => onAsr(data);
+    E.asr.onerror = () => pause("음성 인식이 멈췄습니다.");
+    E.asr.postMessage({ type: "start" });
+    await tx("sessions", "readwrite", s => s.put({ id, dir, open: true }));
+    R.live = true; R.last = performance.now(); $("state").textContent = "듣는 중"; $("dot").style.opacity = 1;
+    wake(); tick = setInterval(beat, 500);
+    if (!ear) flash(asking ? "연결된 기기가 이어폰인지 '이어폰 확인'을 눌러 알려 주세요." : "이어폰이 없어 자막만 표시합니다.");
+  } catch (e) {
+    const t = e.name === "NotAllowedError" ? "마이크를 허용해야 들을 수 있습니다. 주소창의 설정에서 마이크를 허용한 뒤 다시 눌러 주세요." : "시작하지 못했습니다: " + e.message;
+    closeMic(); closeEngines(); R = null; show("home"); await home(); alert(t);
+  }
+}
+function beat() {
+  if (!R) return;
+  $("clock").textContent = hms(heardFor());
+  if (!R.paused && performance.now() - R.last > 4000) pause("마이크 소리가 들어오지 않습니다.");
+}
+function pause(why) {
+  if (!R || R.paused || !R.live) return;
+  R.paused = true; Say.clear(); closeMic();
+  $("state").textContent = "멈춤"; $("dot").style.opacity = .3;
+  $("msg").textContent = why + " 여기를 눌러 계속하세요."; $("msg").hidden = false;
+}
+async function goOn() {
+  if (!R?.paused) return;
+  Say.unlock(); $("msg").textContent = "다시 연결하는 중";
+  try {
+    await openMic(); R.zero = null; R.last = performance.now(); R.paused = false;
+    $("msg").hidden = true; $("state").textContent = "듣는 중"; $("dot").style.opacity = 1; wake();
+  } catch (e) { $("msg").textContent = "마이크를 열지 못했습니다. 여기를 눌러 다시 시도하세요."; }
+}
+$("msg").onclick = () => R?.paused ? goOn() : ($("msg").hidden = true);
+async function wake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => {
+  if (!R?.live) return;
+  if (document.visibilityState === "visible") { wake(); if (!R.paused && mic && mic.ctx.state !== "running") pause("다른 앱을 여는 동안 멈췄습니다."); R.last = performance.now(); }
+});
+function onAsr(m) {
+  if (!R) return;
+  if (m.type === "error") return pause("음성 인식에 문제가 생겼습니다.");
+  if (m.type === "stopped") return R.stopped?.();
+  if (m.type !== "events") return;
+  R.lag = R.fed / 16000 - m.done;
+  const { segs, live } = R.seg.feed(m.ev, m.base, m.done);
+  for (const s of segs) translate(s);
+  if (live !== null) $("live").firstChild.textContent = live;
+}
+function translate(s) {
+  const me = R, heard = me.zero === null ? performance.now() : me.zero + s.end * 1000;
+  me.pend = me.pend.then(async () => {
+    let dst;
+    try { dst = await E.mt.run(s.text); } catch (e) { dst = ""; }
+    if (R !== me) return;
+    if (!dst) dst = "(번역하지 못했습니다) " + s.text;
+    const l = { sid: me.id, n: me.n++, start: me.before + s.start, end: me.before + s.end, src: s.text, dst, ms: Math.max(0, Math.round(performance.now() - heard)) };
+    me.tr.push(l.ms);
+    l.el = draw(l); l.heard = heard;
+    save(l); Say.add(l); stats();
+  });
+}
+function save(l, more) {
+  if (more) Object.assign(l, more);
+  const { el, heard, said, ...rec } = l;
+  tx("lines", "readwrite", s => s.put(rec)).catch(() => flash("기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요."));
+}
+const box = $("text");
+function draw(l) {
+  let p = R.para;
+  if (!p || l.start - p.end > 3 || l.start - p.start > 60) {
+    const el = document.createElement("div"); el.className = "p";
+    el.innerHTML = '<time class="num"></time><div class="t"></div><div class="o"></div>';
+    el.firstChild.textContent = hms(l.start); el.onclick = () => el.classList.toggle("open");
+    box.append(el); p = R.para = { el, start: l.start };
+  }
+  p.end = l.end;
+  const i = document.createElement("i"), ms = document.createElement("span");
+  i.textContent = l.dst; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초";
+  p.el.children[1].append(i, ms, " "); p.el.children[2].append(l.src + " ");
+  if (R.follow) box.scrollTop = box.scrollHeight;
+  return i;
+}
+box.addEventListener("scroll", () => { if (!R) return; R.follow = box.scrollTop + box.clientHeight >= box.scrollHeight - 60; $("now").hidden = R.follow; });
+new ResizeObserver(() => { if (R?.follow) box.scrollTop = box.scrollHeight; }).observe(box);
+$("now").onclick = () => { R.follow = true; box.scrollTop = box.scrollHeight; $("now").hidden = true; };
+const mid = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? (b[b.length >> 1] / 1000).toFixed(1) + "초" : "-"; };
+function stats() {
+  const t = R.tr, k = Math.min(20, t.length);
+  $("stats").textContent = `말이 끝난 뒤 자막까지: 처음 ${mid(t.slice(0, 20))} · 최근 ${mid(t.slice(-k))}\n음성까지: 최근 ${mid(R.say.slice(-20))}\n밀린 소리 ${Math.max(0, R.lag).toFixed(1)}초 · 문장 ${t.length}개 · 스레드 ${E.threads}`;
+}
+$("stats").style.whiteSpace = "pre-line";
+$("opt").onclick = () => { const h = $("panel").hidden; $("panel").hidden = !h; $("opt").setAttribute("aria-expanded", h); };
+$("mic").onchange = async () => { micId = $("mic").value; if (!R?.live || R.paused) return; try { Say.clear(); await openMic(); R.zero = null; flash("마이크를 바꿨습니다. 소리가 스피커로 나오면 음성을 꺼 주세요."); } catch { micId = ""; pause("그 마이크를 열지 못했습니다."); } };
+$("stop").onclick = async () => {
+  if (!R) return;
+  const me = R; $("state").textContent = "마무리 중"; clearInterval(tick); Say.clear(); closeMic(); me.paused = true;
+  if (me.live && E.asr) { await new Promise(ok => { me.stopped = ok; E.asr.postMessage({ type: "stop" }); setTimeout(ok, 8000); }); await me.pend; }
+  R = null; lock?.release?.().catch(() => {}); lock = null;
+  if (me.n) await tx("sessions", "readwrite", s => s.put({ id: me.id, dir: me.dir, open: false })); else await drop(me.id);
+  show("home"); home();
+};
+
+/* records */
+async function drop(id) { await tx("lines", "readwrite", s => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity]))); await tx("sessions", "readwrite", s => s.delete(id)); }
+const day = id => new Date(id).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n");
+async function history() {
+  show("hist");
+  const ss = (await tx("sessions", "readonly", s => s.getAll())).reverse(), list = $("list"); list.replaceChildren();
+  if (!ss.length) { const p = document.createElement("p"); p.className = "note"; p.textContent = "아직 기록이 없습니다."; list.append(p); }
+  for (const s of ss) {
+    const ls = await linesOf(s.id); if (!ls.length) continue;
+    const el = document.createElement("div"); el.className = "box item";
+    el.innerHTML = '<strong></strong><p class="note num"></p><pre hidden></pre><div class="row"><button class="sec">보기</button><button class="sec">복사</button><button class="sec">파일</button><button class="sec">삭제</button></div>';
+    const [t, n, pre, row] = el.children, b = row.children, ms = ls.map(l => l.ms), txt = asText(s, ls);
+    t.textContent = `${day(s.id)} · ${DIR[s.dir].name}`;
+    n.textContent = `${hms(ls[ls.length - 1].end)} · 문장 ${ls.length}개 · 자막 지연 처음 ${mid(ms.slice(0, 20))}, 끝 ${mid(ms.slice(-20))}`;
+    b[0].onclick = () => { pre.textContent = txt; pre.hidden = !pre.hidden; b[0].textContent = pre.hidden ? "보기" : "접기"; };
+    b[1].onclick = async () => { try { await navigator.clipboard.writeText(txt); b[1].textContent = "복사됨"; } catch { b[1].textContent = "실패"; } };
+    b[2].onclick = async () => {
+      const f = new File([txt], `interpret-${new Date(s.id).toISOString().slice(0, 10)}.txt`, { type: "text/plain" });
+      if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch {} return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    b[3].onclick = async () => { if (confirm("이 기록을 삭제할까요? 되돌릴 수 없습니다.")) { await drop(s.id); el.remove(); } };
+    list.append(el);
+  }
+}
+$("toHist").onclick = history; $("back").onclick = () => { show("home"); home(); };
+
+/* start screen */
+function show(id) { for (const s of ["home", "talk", "hist"]) $(s).hidden = s !== id; window.scrollTo(0, 0); }
+async function home() {
+  const need = await missing(), shell = !!navigator.serviceWorker?.controller;
+  $("dl").hidden = !need.length; $("dlb").hidden = !need.length;
+  if (need.length) { $("dlb").textContent = `받기 (약 ${Math.round(need.reduce((a, f) => a + SIZE[f], 0) / 1e6)}MB)`; $("dlp").hidden = true; }
+  $("ready").textContent = need.length ? "처음 준비가 필요합니다" : shell ? "오프라인 준비됨" : "준비됨 (한 번 더 열면 오프라인 가능)";
+  for (const b of document.querySelectorAll(".go")) b.hidden = !!need.length;
+  const open = (await tx("sessions", "readonly", s => s.getAll())).filter(s => s.open).pop();
+  $("resume").hidden = !open || !!need.length;
+  if (open) { $("resume").textContent = `중단된 통역 이어서 하기 (${DIR[open.dir].name})`; $("resume").onclick = () => begin(open.dir, open); }
+}
+$("dlb").onclick = download;
+for (const b of document.querySelectorAll(".go")) b.onclick = () => begin(b.dataset.dir);
+(async () => {
+  if ("serviceWorker" in navigator && isSecureContext) {
+    try {
+      await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+      // one reload on the first visit, so the page gets the headers that allow threads
+      if (!self.crossOriginIsolated && !sessionStorage.getItem("translate.coi")) { sessionStorage.setItem("translate.coi", "1"); location.reload(); return; }
+    } catch (e) { console.warn(e); }
+  }
+  await home();
+})().catch(e => { $("ready").textContent = "열지 못했습니다: " + e.message; });
