@@ -2,9 +2,14 @@
 const $ = id => document.getElementById(id);
 const DIR = {
   enko: { from: "en", to: "ko", say: "ko-KR", name: "영어 → 한국어", asr: "en-ru-uk.tzf", mt: "model.enko.intgemm.alphas.bin", lex: "lex.50.50.enko.s2t.bin", vocabs: ["srcvocab.enko.spm", "trgvocab.enko.spm"] },
-  koen: { from: "ko", to: "en", say: "en-US", name: "한국어 → 영어", asr: "ko.tzf", mt: "model.koen.intgemm.alphas.bin", lex: "lex.50.50.koen.s2t.bin", vocabs: ["vocab.koen.spm"] }
+  koen: { from: "ko", to: "en", say: "en-US", name: "한국어 → 영어", asr: "ko.tzf", mt: "model.koen.intgemm.alphas.bin", lex: "lex.50.50.koen.s2t.bin", vocabs: ["vocab.koen.spm"] },
+  // German has no translation engine on the phone: Gemini translates it directly, never through English, so it needs the internet
+  deko: { from: "de", to: "ko", say: "ko-KR", name: "독일어 → 한국어", asr: "fr-de.tzf", net: true },
+  kode: { from: "ko", to: "de", say: "de-DE", name: "한국어 → 독일어", asr: "ko.tzf", net: true }
 };
-const SIZE = { "silero_vad.onnx": 1936861, "en-ru-uk.tzf": 33400935, "ko.tzf": 37771646, "model.enko.intgemm.alphas.bin": 33695786, "lex.50.50.enko.s2t.bin": 3368988, "srcvocab.enko.spm": 404236, "trgvocab.enko.spm": 412353, "model.koen.intgemm.alphas.bin": 32118749, "lex.50.50.koen.s2t.bin": 4285458, "vocab.koen.spm": 701668 };
+const PAIR = { en: ["enko", "koen"], de: ["deko", "kode"] };
+const needs = d => ["silero_vad.onnx", DIR[d].asr].concat(DIR[d].net ? [] : [DIR[d].mt, DIR[d].lex, ...DIR[d].vocabs]);
+const SIZE = { "silero_vad.onnx": 1936861, "en-ru-uk.tzf": 33400935, "ko.tzf": 37771646, "fr-de.tzf": 32274593, "model.enko.intgemm.alphas.bin": 33695786, "lex.50.50.enko.s2t.bin": 3368988, "srcvocab.enko.spm": 404236, "trgvocab.enko.spm": 412353, "model.koen.intgemm.alphas.bin": 32118749, "lex.50.50.koen.s2t.bin": 4285458, "vocab.koen.spm": 701668 };
 const TEST = new URLSearchParams(location.search);
 
 /* storage: models, sessions, lines */
@@ -21,7 +26,7 @@ async function tx(store, mode, f) {
 const linesOf = sid => tx("lines", "readonly", s => s.getAll(IDBKeyRange.bound([sid, 0], [sid, Infinity])));
 
 /* models */
-async function missing() { const have = new Set(await tx("models", "readonly", s => s.getAllKeys())); return Object.keys(SIZE).filter(f => !have.has(f)); }
+async function missing() { const have = new Set(await tx("models", "readonly", s => s.getAllKeys())); return [...new Set(PAIR[pair].flatMap(needs))].filter(f => !have.has(f)); }
 async function download() {
   $("dlb").hidden = true; $("dlp").hidden = false;
   const need = await missing(), total = need.reduce((a, f) => a + SIZE[f], 0); let got = 0;
@@ -99,9 +104,9 @@ async function toTarget(t) {
 async function engines(d) {
   if (E.dir === d) return;
   closeEngines();
-  const [asr, mt] = await Promise.allSettled([openAsr(d), openMt(d)]);
+  const [asr, mt] = await Promise.allSettled([openAsr(d), DIR[d].net ? null : openMt(d)]);
   if (asr.status === "rejected" || mt.status === "rejected") {
-    asr.value?.terminate(); mt.value?.w.terminate();
+    asr.value?.terminate(); mt.value?.w?.terminate();
     throw asr.reason || mt.reason;
   }
   E.asr = asr.value; E.mt = mt.value; E.dir = d;
@@ -110,21 +115,24 @@ async function engines(d) {
 /* AI translation (Gemini, through the vcall server). Only text is sent. Anything that goes wrong falls back to the phone's own engine. */
 const API = /^(localhost|127\.)/.test(location.hostname) ? "http://127.0.0.1:8787" : "https://vcall.dkmakes-com.workers.dev";
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem("translate." + k); v === null ? localStorage.removeItem("translate." + k) : localStorage.setItem("translate." + k, v); } catch {} return null; };
+const instead = () => R && DIR[R.dir].net ? "들은 글만 표시합니다." : "기기 번역으로 계속합니다.";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(Date.now());
 const AI = {
-  on: store("ai") !== "off", rest: 0, fails: 0, used: 0, n: 0, last: "",
+  on: store("ai") !== "off", said: false, rest: 0, fails: 0, used: 0, n: 0, last: "",
   token() { const t = store("token"); return t && +t.split(".")[0] > Date.now() ? t : null; },
   spent: () => store("spent") === today(),
   ready() { return this.on && !!this.token() && !this.spent() && navigator.onLine !== false && performance.now() > this.rest; },
   async ask(text, to, before) {
+    this.said = false;                                        // true: the server answered, but without a usable translation
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3500);
     try {
-      const r = await fetch(API + "/translate", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + this.token() }, body: JSON.stringify({ text, to, before, words: store("words") || "", topic: store("topic") || "" }) });
+      const r = await fetch(API + "/translate", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + this.token() }, body: JSON.stringify({ text, from: R ? DIR[R.dir].from : undefined, to, before, words: store("words") || "", topic: store("topic") || "" }) });
       const d = await r.json().catch(() => ({}));
+      this.said = r.status === 502 && !!d.detail && /source|empty/.test(d.detail);
       if (d.used !== undefined) this.used = d.used;
       if (r.ok && d.text) { this.fails = 0; this.n++; return d.text; }
-      if (r.status === 429 && d.error === "daily_limit") { if (!this.spent()) { store("spent", today()); flash("오늘 AI 번역 3시간을 다 썼습니다. 기기 번역으로 계속합니다."); } return null; }
-      if (r.status === 401) { store("token", null); flash("AI 번역 연결이 끝났습니다. 기기 번역으로 계속합니다."); return null; }
+      if (r.status === 429 && d.error === "daily_limit") { if (!this.spent()) { store("spent", today()); flash("오늘 AI 번역 3시간을 다 썼습니다. " + instead()); } return null; }
+      if (r.status === 401) { store("token", null); flash("AI 번역 연결이 끝났습니다. " + instead()); return null; }
       if (r.status === 501) { this.rest = Infinity; this.last = "서버에 Gemini 키가 아직 없습니다"; return null; }
       throw new Error(`${r.status} ${d.error || ""} ${d.detail || ""}`);
     } catch (e) {
@@ -145,6 +153,7 @@ let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.p
 this.t=t-n;this.p=c[n-1];this.q=x[n-1];
 if(this.o.length>=1600){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}
 registerProcessor("p",P)`;
+let pair = PAIR[store("pair")] ? store("pair") : "en";
 let pctx = null, psrc = null;                               // plays samples on the start screen
 let mic = null, micId = "", picked = false;                 // picked: the person chose a microphone in this session
 const PHONE = /iphone|ipad|built-?in|macbook|내장/i;
@@ -318,14 +327,15 @@ function hear(x) {
 }
 async function begin(dir, old) {
   if (R || tape) return;
+  if (DIR[dir].net && (!AI.on || !AI.token())) { $("aiE").textContent = "독일어는 AI 번역이 있어야 합니다. " + (AI.token() ? "위 스위치를 켜 주세요." : "vcall 비밀번호로 연결해 주세요."); if (!AI.token()) { $("login").hidden = false; $("pw").focus(); } $("ai").scrollIntoView({ block: "center" }); return; }
   picked = false; micId = ""; Say.off = Say.last = ""; Say.on = true;
   show("talk"); $("text").replaceChildren(); $("live").firstChild.textContent = ""; $("msg").hidden = true;
   const id = old?.id || Date.now();
-  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true, cuts: 0, bits: [], warned: 0, log: old?.log || [], fixes: 0, heardBad: false, quiet: false, noted: 0 };
+  R = { id, dir, n: 0, before: 0, fed: 0, zero: null, last: performance.now(), paused: false, live: false, seg: new Segmenter({ lang: DIR[dir].from }), tr: [], said: [], say: [], lag: 0, para: null, pend: Promise.resolve(), follow: true, cuts: 0, bits: [], warned: 0, log: old?.log || [], owe: [], fixes: 0, heardBad: false, quiet: false, noted: 0 };
   const me = R;
   $("state").textContent = "준비 중"; $("clock").textContent = "00:00"; $("stats").textContent = "아직 측정값이 없습니다."; $("dot").style.opacity = .3;
   try {
-    if (old) { for (const l of await linesOf(id)) { draw(l); R.n = l.n + 1; R.before = Math.max(R.before, l.end); } R.para = null; }
+    if (old) { for (const l of await linesOf(id)) { const el = draw(l); if (l.bad && DIR[dir].net) R.owe.push({ l: Object.assign(l, { el }), before: [], tries: 0 }); R.n = l.n + 1; R.before = Math.max(R.before, l.end); } R.para = null; }
     await openMic(old ? "이어서" : "시작");
     await engines(dir);
     if (R !== me) return;
@@ -335,6 +345,8 @@ async function begin(dir, old) {
     await tx("sessions", "readwrite", s => s.put({ id, dir, open: true, log: me.log }));
     R.live = true; R.last = performance.now(); $("state").textContent = "듣는 중"; $("dot").style.opacity = 1;
     wake(); tick = setInterval(beat, 500);
+    $("owe").hidden = true; owing();
+    if (DIR[dir].net && (navigator.onLine === false || AI.spent())) flash(AI.spent() ? "오늘 3시간을 다 써서 들은 글만 표시합니다." : "인터넷이 없어 들은 글만 표시합니다. 연결되면 번역을 채웁니다.");
     AI.n = 0; AI.last = ""; AI.fails = 0; AI.rest = 0;
     if (!ear) flash(asking ? "연결된 기기가 이어폰인지 '이어폰 확인'을 눌러 알려 주세요." : "이어폰이 없어 자막만 표시합니다.");
   } catch (e) {
@@ -345,6 +357,7 @@ async function begin(dir, old) {
 function beat() {
   if (!R) return;
   $("clock").textContent = hms(heardFor());
+  if (R.owe.length) fill(R);
   if (!R.paused && !joining && performance.now() - R.last > 1500) again("소리가 안 들어옴");
   if (!R.paused && !joining && heardFor() - R.before >= R.noted + (R.noted ? 60 : 15)) { R.noted = heardFor() - R.before; jot(sound()); }
 }
@@ -419,18 +432,37 @@ function translate(s) {
   const me = R, heard = me.zero === null ? performance.now() : me.zero + s.end * 1000, to = DIR[me.dir].to;
   // asked at once, shown in order
   const asked = AI.ready() ? AI.ask(s.text, to, me.said.slice(-4)) : null;
+  const before = me.said.slice(-4);
   me.said.push(s.text); if (me.said.length > 8) me.said.shift();
   me.pend = me.pend.then(async () => {
     let dst = asked && await asked;
     const ai = !!dst;
-    if (!ai) { dst = await toTarget(s.text); if (to === "ko") dst = tidy(dst); }
+    if (!ai && !DIR[me.dir].net) { dst = await toTarget(s.text); if (to === "ko") dst = tidy(dst); }
     if (R !== me) return;
     const bad = !dst; if (bad) dst = s.text;
     const l = { sid: me.id, n: me.n++, start: me.before + s.start, end: me.before + s.end, src: s.text, dst, bad, ai, ms: Math.max(0, Math.round(performance.now() - heard)) };
     me.tr.push(l.ms);
     l.el = draw(l); l.heard = heard;
-    save(l); if (!bad) Say.add(l); stats();
+    save(l); if (!bad) Say.add(l); else if (DIR[me.dir].net) { me.owe.push({ l, before, tries: 0 }); owing(); }
+    stats();
   });
+}
+// German lines that could not be translated at the time (no internet): filled in, oldest first, as soon as it works again. Text only.
+let filling = false;
+async function fill(me, force) {
+  if (filling || !me.owe.length || !(force || me === R) || !AI.ready()) return;
+  filling = true;
+  try {
+    const o = me.owe[0], t = await AI.ask(o.l.src, DIR[me.dir].to, o.before);
+    if (t) { o.l.dst = t; o.l.bad = false; o.l.ai = true; if (o.l.el) { o.l.el.textContent = t; o.l.el.className = ""; } save(o.l); me.owe.shift(); }
+    else if (AI.said && ++o.tries >= 3) me.owe.shift();
+    else await nap(1500);
+  } finally { filling = false; }
+  if (me === R) owing();
+}
+function owing() {
+  const n = R?.owe.length || 0, w = $("owe"); w.hidden = !n; if (!n) return;
+  w.textContent = (AI.spent() ? "오늘 3시간을 다 썼습니다" : !AI.token() ? "AI 번역 연결이 끝났습니다" : navigator.onLine === false ? "인터넷이 없습니다" : "번역을 기다리는 중") + ` · 번역 안 된 문장 ${n}개`;
 }
 function save(l, more) {
   if (more) Object.assign(l, more);
@@ -448,7 +480,7 @@ function draw(l) {
   }
   p.end = l.end;
   const i = document.createElement("i"), ms = document.createElement("span");
-  i.textContent = l.dst; if (l.bad) i.className = "bad"; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초" + (l.ai || l.ai === undefined ? "" : " 기기");
+  i.textContent = l.dst; if (l.bad) i.className = "bad"; ms.className = "ms num"; ms.textContent = (l.ms / 1000).toFixed(1) + "초" + (l.ai || l.ai === undefined || l.bad ? "" : " 기기");
   p.el.children[1].append(i, ms, " "); p.el.children[2].append(l.src + " ");
   if (R.follow) box.scrollTop = box.scrollHeight;
   return i;
@@ -475,6 +507,8 @@ $("stop").onclick = async () => {
   if (!R) return;
   const me = R; jot(`${sound()} · 통역 음성 ${me.say.length}번`); $("state").textContent = "마무리 중"; clearInterval(tick); Say.clear(); closeMic(); me.paused = true;
   if (me.live && E.asr) { await new Promise(ok => { me.stopped = ok; E.asr.postMessage({ type: "stop" }); setTimeout(ok, 8000); }); await me.pend; }
+  for (const t0 = performance.now(); me.owe.length && AI.ready() && performance.now() - t0 < 12000;) await fill(me, true);
+  $("owe").hidden = true;
   R = null; lock?.release?.().catch(() => {}); lock = null;
   if (me.n) await tx("sessions", "readwrite", s => s.put({ id: me.id, dir: me.dir, open: false, log: me.log })); else await drop(me.id);
   show("home"); home();
@@ -483,7 +517,7 @@ $("stop").onclick = async () => {
 /* records */
 async function drop(id) { await tx("lines", "readwrite", s => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity]))); await tx("sessions", "readwrite", s => s.delete(id)); }
 const day = id => new Date(id).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 7) ---\n" + s.log.join("\n") : "");
+const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 8) ---\n" + s.log.join("\n") : "");
 async function history() {
   show("hist");
   const ss = (await tx("sessions", "readonly", s => s.getAll())).reverse(), list = $("list"); list.replaceChildren();
@@ -512,15 +546,20 @@ $("toHist").onclick = history; $("back").onclick = () => { show("home"); home();
 function show(id) { for (const s of ["home", "talk", "hist"]) $(s).hidden = s !== id; window.scrollTo(0, 0); }
 async function home() {
   aiBox();
+  document.querySelectorAll(".go").forEach((b, i) => { const d = PAIR[pair][i], [f, t] = DIR[d].name.split(" → "); b.dataset.dir = d; b.children[0].textContent = DIR[d].name; b.children[1].textContent = `${f}를 듣고 ${t}로`; });
+  document.querySelectorAll("#langs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === pair));
+  $("netn").hidden = pair !== "de"; $("aiE").textContent = "";
   const need = await missing(), shell = !!navigator.serviceWorker?.controller;
   $("dl").hidden = !need.length; $("dlb").hidden = !need.length;
-  if (need.length) { $("dlb").textContent = `받기 (약 ${Math.round(need.reduce((a, f) => a + SIZE[f], 0) / 1e6)}MB)`; $("dlp").hidden = true; }
-  $("ready").textContent = need.length ? "처음 준비가 필요합니다" : shell ? "오프라인 준비됨" : "준비됨 (한 번 더 열면 오프라인 가능)";
+  if (need.length) { $("dln").textContent = pair === "de" ? "독일어 듣기 파일입니다. 와이파이에서 받으세요." : "와이파이에서 받으세요. 받은 뒤에는 인터넷이 없어도 됩니다."; $("dlb").textContent = `받기 (약 ${Math.round(need.reduce((a, f) => a + SIZE[f], 0) / 1e6)}MB)`; $("dlp").hidden = true; }
+  $("ready").textContent = need.length ? "처음 준비가 필요합니다" : pair === "de" ? "준비됨 · 인터넷 필요" : shell ? "오프라인 준비됨" : "준비됨 (한 번 더 열면 오프라인 가능)";
   for (const b of document.querySelectorAll(".go")) b.hidden = !!need.length;
   const open = (await tx("sessions", "readonly", s => s.getAll())).filter(s => s.open).pop();
-  $("resume").hidden = !open || !!need.length;
-  if (open) { $("resume").textContent = `중단된 통역 이어서 하기 (${DIR[open.dir].name})`; $("resume").onclick = () => begin(open.dir, open); }
+  const have = new Set(await tx("models", "readonly", s => s.getAllKeys())), can = open && needs(open.dir).every(f => have.has(f));
+  $("resume").hidden = !can;
+  if (can) { $("resume").textContent = `중단된 통역 이어서 하기 (${DIR[open.dir].name})`; $("resume").onclick = () => begin(open.dir, open); }
 }
+for (const b of document.querySelectorAll("#langs button")) b.onclick = () => { if (!$("dlp").hidden) return; store("pair", pair = b.dataset.p); home(); };
 function aiBox() {
   const t = AI.token();
   $("aiB").setAttribute("aria-checked", AI.on && !!t);

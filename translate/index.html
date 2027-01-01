@@ -58,24 +58,30 @@ progress{width:100%;height:10px;accent-color:var(--teal)}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #aiB{flex:none;width:58px;height:34px;border:0;border-radius:99px;background:var(--line);padding:3px}#aiB i{display:block;width:28px;height:28px;border-radius:50%;background:#fff;transition:transform .15s}#aiB[aria-checked=true]{background:#0F766E}#aiB[aria-checked=true] i{transform:translateX(24px)}
 input,textarea{font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:11px 12px;width:100%;resize:vertical}
+#aiE:empty{display:none}
+#langs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--card)}#langs button{min-height:44px;border:0;border-radius:10px;background:none;color:var(--sub)}#langs button[aria-pressed=true]{background:var(--tealbg);color:var(--teal);font-weight:600}
+#owe{margin:0;font-size:14px;color:var(--sub);text-align:center}
 #login{display:grid;gap:8px}.err{color:var(--red);font-size:14px;margin:0}
 label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;width:100%}
 </style>
 </head>
 <body>
 <main class="scr" id="home">
-  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 7</span></div>
+  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 8</span></div>
   <div class="box" id="dl" hidden>
     <strong id="dlt">처음 한 번만 받으면 됩니다</strong>
     <p class="note" id="dln">와이파이에서 받으세요. 받은 뒤에는 인터넷이 없어도 됩니다.</p>
     <progress id="dlp" max="1" value="0" hidden aria-label="내려받기 진행"></progress>
     <button class="sec" id="dlb">받기</button>
   </div>
+  <div id="langs" role="group" aria-label="한국어와 통역할 언어"><button data-p="en">영어</button><button data-p="de">독일어</button></div>
+  <p class="note" id="netn" hidden>독일어는 인터넷이 있어야 번역됩니다. 영어를 거치지 않고 바로 번역합니다.</p>
   <button class="go" data-dir="enko"><b>영어 → 한국어</b><span>영어를 듣고 한국어로</span></button>
   <button class="go" data-dir="koen"><b>한국어 → 영어</b><span>한국어를 듣고 영어로</span></button>
   <button class="sec" id="resume" hidden></button>
   <div class="box" id="ai">
     <div class="sw"><span><b id="aiT">AI 번역</b><br><span class="note" id="aiN"></span></span><button id="aiB" role="switch" aria-checked="false" aria-labelledby="aiT"><i></i></button></div>
+    <p id="aiE" class="err" aria-live="polite"></p>
     <form id="login" hidden><input type="text" name="username" autocomplete="username" value="vcall" hidden><label>vcall 비밀번호<input type="password" id="pw" autocomplete="current-password" aria-describedby="pwE"></label><p id="pwE" class="err" aria-live="polite"></p><button class="sec">연결</button></form>
     <div class="vo"><label>통역 음성<select id="vsel"><optgroup label="남자"><option>Algieba</option><option>Charon</option><option>Orus</option><option>Puck</option><option>Fenrir</option></optgroup><optgroup label="여자"><option>Kore</option><option>Aoede</option><option>Leda</option></optgroup></select></label><button class="sec" id="vtry">들어보기</button></div>
     <p class="note" id="vnote" aria-live="polite"></p>
@@ -96,6 +102,7 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
     <p class="note num" id="stats">아직 측정값이 없습니다.</p>
   </div>
   <button id="msg" hidden aria-live="polite"></button>
+  <p id="owe" class="num" hidden aria-live="polite"></p>
   <div id="text"></div>
   <button id="now" hidden>지금으로</button>
   <div id="live"><div></div></div>
