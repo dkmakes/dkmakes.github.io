@@ -53,6 +53,8 @@ progress{width:100%;height:10px;accent-color:var(--teal)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:6px}
 .item{display:flex;flex-direction:column;gap:8px}.item pre{white-space:pre-wrap;font:inherit;font-size:16px;line-height:1.6;margin:0;max-height:50vh;overflow:auto}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row .sec{flex:1;font-size:15px;padding:0 8px;white-space:nowrap}
+.vo{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}#vnote:empty{display:none}
+.gap{text-align:center;font-size:14px;color:var(--sub);margin:0 0 20px;padding:6px;border:1px dashed var(--line);border-radius:10px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #aiB{flex:none;width:58px;height:34px;border:0;border-radius:99px;background:var(--line);padding:3px}#aiB i{display:block;width:28px;height:28px;border-radius:50%;background:#fff;transition:transform .15s}#aiB[aria-checked=true]{background:#0F766E}#aiB[aria-checked=true] i{transform:translateX(24px)}
 input,textarea{font:inherit;font-size:16px;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:11px 12px;width:100%;resize:vertical}
@@ -62,7 +64,7 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
 </head>
 <body>
 <main class="scr" id="home">
-  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 4</span></div>
+  <div class="bar"><span id="ready" aria-live="polite">확인 중</span><span id="ear0">시험판 5</span></div>
   <div class="box" id="dl" hidden>
     <strong id="dlt">처음 한 번만 받으면 됩니다</strong>
     <p class="note" id="dln">와이파이에서 받으세요. 받은 뒤에는 인터넷이 없어도 됩니다.</p>
@@ -75,6 +77,8 @@ label{font-size:14px;color:var(--sub);display:grid;gap:6px}select{min-height:46p
   <div class="box" id="ai">
     <div class="sw"><span><b id="aiT">AI 번역</b><br><span class="note" id="aiN"></span></span><button id="aiB" role="switch" aria-checked="false" aria-labelledby="aiT"><i></i></button></div>
     <form id="login" hidden><input type="text" name="username" autocomplete="username" value="vcall" hidden><label>vcall 비밀번호<input type="password" id="pw" autocomplete="current-password" aria-describedby="pwE"></label><p id="pwE" class="err" aria-live="polite"></p><button class="sec">연결</button></form>
+    <div class="vo"><label>통역 음성<select id="vsel"><optgroup label="남자"><option>Algieba</option><option>Charon</option><option>Orus</option><option>Puck</option><option>Fenrir</option></optgroup><optgroup label="여자"><option>Kore</option><option>Aoede</option><option>Leda</option></optgroup></select></label><button class="sec" id="vtry">들어보기</button></div>
+    <p class="note" id="vnote" aria-live="polite"></p>
     <label>오늘의 주제 (AI 번역에 반영)<input type="text" id="topic" maxlength="300" autocomplete="off" placeholder="예: 애플 Siri와 개인 AI에 관한 강연"></label>
     <label>이름·용어 (AI 번역에 반영, 쉼표로 구분)<textarea id="words" rows="2" maxlength="600" placeholder="예: Siri, Apple"></textarea></label>
   </div>
