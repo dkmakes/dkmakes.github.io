@@ -1,12 +1,13 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>통역 업데이트</title>
+<!doctype html><html lang="ko"><meta charset="utf-8"><script>/* the microphone and offline use need a secure address */if(location.protocol==="http:"&&/(^|\.)dkmakes\.com$/.test(location.hostname))location.replace("https:"+location.href.slice(5))</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>통역 업데이트</title>
 <body style="font:18px/1.6 -apple-system,system-ui,sans-serif;padding:40px 24px"><p id="m">새 버전으로 바꾸는 중입니다.</p><p><a href="/translate/" id="a" hidden>통역 열기</a></p>
 <script>
 // Drops the stored app files of /translate/ (not the models or records, which are in IndexedDB) and opens the newest version.
 (async () => {
+  if (location.protocol === "http:" && location.hostname !== "localhost") return;
   try {
     for (const r of await navigator.serviceWorker.getRegistrations()) if (new URL(r.scope).pathname === "/translate/") await r.unregister();
     for (const k of await caches.keys()) if (k.startsWith("translate-")) await caches.delete(k);
-    for (const f of ["", "app.js", "segment.js", "asr.js", "mt.js", "sw.js"]) { const r = await fetch("/translate/" + f, { cache: "reload" }); if (!r.ok) throw new Error(f + " " + r.status); }
+    for (const f of ["", "app.js", "gain.js", "segment.js", "asr.js", "mt.js", "sw.js"]) { const r = await fetch("/translate/" + f, { cache: "reload" }); if (!r.ok) throw new Error(f + " " + r.status); }
     sessionStorage.removeItem("translate.coi");
     location.replace("/translate/");
   } catch (e) { m.textContent = "바꾸지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요. (" + e.message + ")"; a.hidden = false; }

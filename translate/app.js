@@ -350,7 +350,7 @@ async function begin(dir, old) {
     AI.n = 0; AI.last = ""; AI.fails = 0; AI.rest = 0;
     if (!ear) flash(asking ? "연결된 기기가 이어폰인지 '이어폰 확인'을 눌러 알려 주세요." : "이어폰이 없어 자막만 표시합니다.");
   } catch (e) {
-    const t = e.name === "NotAllowedError" ? "마이크를 허용해야 들을 수 있습니다. 주소창의 설정에서 마이크를 허용한 뒤 다시 눌러 주세요." : "시작하지 못했습니다: " + e.message;
+    const t = !isSecureContext ? "보안 연결이 아닌 주소라 마이크를 쓸 수 없습니다. https://dkmakes.com/translate/ 로 열어 주세요." : e.name === "NotAllowedError" ? "마이크를 허용해야 들을 수 있습니다. 주소창의 설정에서 마이크를 허용한 뒤 다시 눌러 주세요." : "시작하지 못했습니다: " + e.message;
     closeMic(); closeEngines(); R = null; show("home"); await home(); alert(t);
   }
 }
@@ -517,7 +517,7 @@ $("stop").onclick = async () => {
 /* records */
 async function drop(id) { await tx("lines", "readwrite", s => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity]))); await tx("sessions", "readwrite", s => s.delete(id)); }
 const day = id => new Date(id).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 8) ---\n" + s.log.join("\n") : "");
+const asText = (s, ls) => `${day(s.id)} · ${DIR[s.dir].name}\n\n` + ls.map(l => `[${hms(l.start)}] ${l.dst}\n${l.src}`).join("\n\n") + (s.log?.length ? "\n\n--- 마이크 기록 (시험판 9) ---\n" + s.log.join("\n") : "");
 async function history() {
   show("hist");
   const ss = (await tx("sessions", "readonly", s => s.getAll())).reverse(), list = $("list"); list.replaceChildren();
